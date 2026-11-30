@@ -1,0 +1,162 @@
+From 2849729bc2f04145f3efe3d41ad4c5682a9b4095 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Mon, 30 Nov 2026 20:32:30 +0800
+Subject: [PATCH 3/3] linux-postmarketos-mediatek-mt6785: support reboot to
+ fastboot
+
+Add 0002-rtc-mt6397-reboot-mode-for-begonia-fastboot.patch: register the
+PMIC RTC with the generic reboot-mode framework and describe
+mode-bootloader = <0x2000> (RTC_PDN1 bit 13, as downstream rtc_mark_fast())
+on begonia. Tested on hardware: "reboot bootloader" enters LK fastboot
+in ~10 s and "fastboot reboot" returns to Linux.
+---
+ ...397-reboot-mode-for-begonia-fastboot.patch | 109 ++++++++++++++++++
+ .../APKBUILD                                  |   4 +-
+ 2 files changed, 112 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0002-rtc-mt6397-reboot-mode-for-begonia-fastboot.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0002-rtc-mt6397-reboot-mode-for-begonia-fastboot.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0002-rtc-mt6397-reboot-mode-for-begonia-fastboot.patch
+new file mode 100644
+index 0000000000..99076a4f63
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0002-rtc-mt6397-reboot-mode-for-begonia-fastboot.patch
+@@ -0,0 +1,109 @@
++From: begonia port <dev@redmi-nura>
++Subject: [PATCH] rtc: mt6397: support reboot-mode for begonia fastboot
++
++The MediaTek LK bootloader on MT6785 (Redmi Note 8 Pro) enters fastboot
++when bit 13 ("Fast Boot") of the always-on RTC_PDN1 register is set, as
++the downstream kernel does in rtc_mark_fast(). Register the RTC with the
++generic reboot-mode framework when the node has mode-* properties, and
++describe mode-bootloader = <0x2000> on begonia, so that
++"systemctl reboot bootloader" enters fastboot.
++
++RTC_PDN1 is at RTC base + 0x2c (0x5b4 on MT6358/MT6359, matching the
++downstream PMIC register headers), next to the already used RTC_PDN2.
++---
++diff -ruN a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts	2026-11-30 20:27:51.818262012 +0800
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts	2026-11-30 20:27:51.837261668 +0800
++@@ -776,3 +776,8 @@
++ 		alloc-ranges = <0 0x40000000 0 0x80000000>;
++ 	};
++ };
+++
+++&mt6359rtc {
+++	/* RTC_PDN1 bit 13: LK enters fastboot (as rtc_mark_fast() downstream) */
+++	mode-bootloader = <0x2000>;
+++};
++diff -ruN a/drivers/rtc/rtc-mt6397.c b/drivers/rtc/rtc-mt6397.c
++--- a/drivers/rtc/rtc-mt6397.c	2026-11-30 20:27:51.807262211 +0800
+++++ b/drivers/rtc/rtc-mt6397.c	2026-11-30 20:27:51.837261668 +0800
++@@ -11,6 +11,7 @@
++ #include <linux/mutex.h>
++ #include <linux/of.h>
++ #include <linux/platform_device.h>
+++#include <linux/reboot-mode.h>
++ #include <linux/regmap.h>
++ #include <linux/rtc.h>
++ #include <linux/mfd/mt6397/rtc.h>
++@@ -244,6 +245,28 @@
++ 	.set_alarm  = mtk_rtc_set_alarm,
++ };
++ 
+++/*
+++ * The bootloader reads boot-mode flags (for example "Fast Boot") from the
+++ * always-on RTC_PDN1 register. Let the generic reboot-mode framework set
+++ * them, with the magic values described by "mode-*" properties of the RTC
+++ * node, so that e.g. "reboot bootloader" enters fastboot.
+++ */
+++static int mtk_rtc_reboot_mode_write(struct reboot_mode_driver *reboot,
+++				     unsigned int magic)
+++{
+++	struct mt6397_rtc *rtc = container_of(reboot, struct mt6397_rtc, reboot);
+++	int ret;
+++
+++	mutex_lock(&rtc->lock);
+++	ret = regmap_update_bits(rtc->regmap, rtc->addr_base + RTC_PDN1,
+++				 magic, magic);
+++	if (!ret)
+++		ret = mtk_rtc_write_trigger(rtc);
+++	mutex_unlock(&rtc->lock);
+++
+++	return ret;
+++}
+++
++ static int mtk_rtc_probe(struct platform_device *pdev)
++ {
++ 	struct resource *res;
++@@ -294,6 +317,15 @@
++ 	rtc->rtc_dev->start_secs = mktime64(1968, 1, 2, 0, 0, 0);
++ 	rtc->rtc_dev->set_start_time = true;
++ 
+++	if (IS_REACHABLE(CONFIG_REBOOT_MODE) &&
+++	    of_property_present(pdev->dev.of_node, "mode-bootloader")) {
+++		rtc->reboot.dev = &pdev->dev;
+++		rtc->reboot.write = mtk_rtc_reboot_mode_write;
+++		ret = devm_reboot_mode_register(&pdev->dev, &rtc->reboot);
+++		if (ret)
+++			dev_warn(&pdev->dev, "failed to register reboot mode: %d\n", ret);
+++	}
+++
++ 	return devm_rtc_register_device(rtc->rtc_dev);
++ }
++ 
++diff -ruN a/include/linux/mfd/mt6397/rtc.h b/include/linux/mfd/mt6397/rtc.h
++--- a/include/linux/mfd/mt6397/rtc.h	2026-11-30 20:27:51.813262103 +0800
+++++ b/include/linux/mfd/mt6397/rtc.h	2026-11-30 20:27:51.837261668 +0800
++@@ -11,6 +11,7 @@
++ 
++ #include <linux/jiffies.h>
++ #include <linux/mutex.h>
+++#include <linux/reboot-mode.h>
++ #include <linux/regmap.h>
++ #include <linux/rtc.h>
++ 
++@@ -57,6 +58,8 @@
++ #define RTC_AL_MTH_MASK        0x000f
++ #define RTC_AL_YEA_MASK        0x007f
++ 
+++#define RTC_PDN1               0x002c
+++
++ #define RTC_PDN2               0x002e
++ #define RTC_PDN2_PWRON_ALARM   BIT(4)
++ 
++@@ -76,6 +79,7 @@
++ 	int                     irq;
++ 	u32                     addr_base;
++ 	const struct mtk_rtc_data *data;
+++	struct reboot_mode_driver reboot;
++ };
++ 
++ #endif /* _LINUX_MFD_MT6397_RTC_H_ */
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index cad1ae243e..49b2e158c1 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=6.16.4
+-pkgrel=2
++pkgrel=3
+ pkgdesc="Mainline kernel fork for MT6785 (with begonia conn/WiFi forward-port)"
+ arch="aarch64"
+ _carch="arm64"
+@@ -40,6 +40,7 @@ source="
+ 	https://gitlab.postmarketos.org/minorum/linux/-/archive/$_commit/linux-$_commit.tar.gz
+ 	$_config
+ 	0001-begonia-wifi-add-void-prototypes-for-clang.patch
++	0002-rtc-mt6397-reboot-mode-for-begonia-fastboot.patch
+ "
+ builddir="$srcdir/linux-$_commit"
+ 
+@@ -74,4 +75,5 @@ sha512sums="
+ 47ae3ae3d879fb1929ca5e74977688f9933c162324fab12f493a9f0fd813d7437eb8427fb4865b6513daca747b69874a5aa8d298989fc6409606399865e9a4fd  linux-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
+ bb913044d3d312fbd1a7000231dcc212f08f109c13d9cba39da25af9c3f0f3cb7c945c327673c56a80420a5839af19e8be69bfbc57285596ee3fe37346896db5  config-postmarketos-mediatek-mt6785.aarch64
+ 49eff49de6e561ce02f6b64a2cd374d0f3275e16b1bd35e518bf44c467f4bbc492e3ad97b5cb864b33d3ee7ad7013f5ce73191fc363da65537af4d1aba52ee50  0001-begonia-wifi-add-void-prototypes-for-clang.patch
++38b6e88612098b9f2eee31bcf91e89251a44c98fd99058afa0d0129df8b0b2b09fa0d3ed0346829d1350d0a4af43aa42aa453eb2fcf999e9f03132ef722f86a0  0002-rtc-mt6397-reboot-mode-for-begonia-fastboot.patch
+ "
+-- 
+2.43.0
+

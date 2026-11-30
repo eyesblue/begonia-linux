@@ -1,7 +1,7 @@
 From ccbf06db6f6b3379434d305aceb2a7f6bc94455f Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Mon, 30 Nov 2026 19:53:34 +0800
-Subject: [PATCH 2/2] device-xiaomi-begonia: keep NetworkManager off extra
+Subject: [PATCH 2/3] device-xiaomi-begonia: keep NetworkManager off extra
  gen4m interfaces
 
 The vendor gen4m driver creates wlan1, p2p0 and ap0 next to wlan0.
