@@ -1,0 +1,11 @@
+#!/bin/sh
+# Power key on the framebuffer console: switch the display (panel and
+# backlight) off when it is on, back on when it is off. Run by keyd,
+# which grabs the power key, so the kernel does not also unblank on it.
+if grep -qx On /sys/class/drm/card*-*/dpms 2>/dev/null; then
+	TERM=linux exec setterm --blank force </dev/tty1 >/dev/tty1
+fi
+# Unblanking redraws the whole console (synchronously, before setterm
+# returns), keyboard area included; have buffyboard redraw right away.
+TERM=linux setterm --blank poke </dev/tty1 >/dev/tty1
+exec systemctl kill -s SIGUSR1 --kill-whom=main buffyboard.service

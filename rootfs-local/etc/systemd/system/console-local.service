@@ -1,0 +1,18 @@
+[Unit]
+Description=Console font and screen blanking (local)
+After=getty@tty1.service
+Before=buffyboard.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# systemd-vconsole-setup skips the font while plymouth holds tty1
+ExecStart=/bin/sh -c '. /etc/vconsole.conf && setfont -C /dev/tty1 "$FONT"'
+# Blank the console (panel and backlight off) after 1 minute without input
+ExecStart=/bin/sh -c 'TERM=linux setterm --blank 1 </dev/tty1 >/dev/tty1'
+# Full brightness. systemd-backlight cannot restore it: the backlight's
+# sysfs path (lm36274-backlight.N.auto) changes from boot to boot.
+ExecStart=/bin/sh -c 'for b in /sys/class/backlight/*; do cat $b/max_brightness > $b/brightness; done'
+
+[Install]
+WantedBy=multi-user.target
