@@ -58,7 +58,7 @@ ccflags-y += -DCFG_WIFI_IP_SET=2
 ccflags-y += -DCFG_BUILT_IN_DRIVER=0
 ccflags-y += -DCONFIG_WLAN_DRV_BUILD_IN=0
 ccflags-y += -DCFG_ENABLE_HOST_BUS_TIMEOUT=0
-ccflags-y += -DCFG_SUPPORT_DUAL_STA=1
+ccflags-y += -DCFG_SUPPORT_DUAL_STA=0
 ccflags-y += -DCFG_SUPPORT_CHNL_CONFLICT_REVISE=0
 ccflags-y += -DCFG_SUPPORT_AEE=0
 ccflags-y += -DBUILD_QA_DBG=0
