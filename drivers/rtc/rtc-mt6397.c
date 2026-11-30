@@ -13,6 +13,7 @@
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/reboot-mode.h>
 #include <linux/regmap.h>
 #include <linux/rtc.h>
 #include <linux/mfd/mt6397/rtc.h>
@@ -317,6 +318,28 @@ out:
 	return ret;
 }
 
+/*
+ * The bootloader reads boot-mode flags (for example "Fast Boot") from the
+ * always-on RTC_PDN1 register. Let the generic reboot-mode framework set
+ * them, with the magic values described by "mode-*" properties of the RTC
+ * node, so that e.g. "reboot bootloader" enters fastboot.
+ */
+static int mtk_rtc_reboot_mode_write(struct reboot_mode_driver *reboot,
+				     unsigned int magic)
+{
+	struct mt6397_rtc *rtc = container_of(reboot, struct mt6397_rtc, reboot);
+	int ret;
+
+	mutex_lock(&rtc->lock);
+	ret = regmap_update_bits(rtc->regmap, rtc->addr_base + RTC_PDN1,
+				 magic, magic);
+	if (!ret)
+		ret = mtk_rtc_write_trigger(rtc);
+	mutex_unlock(&rtc->lock);
+
+	return ret;
+}
+
 static int mtk_rtc_probe(struct platform_device *pdev)
 {
 	struct resource *res;
@@ -375,6 +398,15 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	rtc->rtc_dev->range_max = mktime64(2027, 12, 31, 23, 59, 59);
 	rtc->rtc_dev->start_secs = mktime64(1968, 1, 2, 0, 0, 0);
 	rtc->rtc_dev->set_start_time = true;
+
+	if (IS_REACHABLE(CONFIG_REBOOT_MODE) &&
+	    of_property_present(pdev->dev.of_node, "mode-bootloader")) {
+		rtc->reboot.dev = &pdev->dev;
+		rtc->reboot.write = mtk_rtc_reboot_mode_write;
+		ret = devm_reboot_mode_register(&pdev->dev, &rtc->reboot);
+		if (ret)
+			dev_warn(&pdev->dev, "failed to register reboot mode: %d\n", ret);
+	}
 
 	ret = devm_rtc_register_device(rtc->rtc_dev);
 	if (ret)
