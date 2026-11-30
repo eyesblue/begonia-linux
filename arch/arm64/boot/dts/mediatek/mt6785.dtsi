@@ -1178,6 +1178,20 @@
 			status = "disabled";
 		};
 
+		btif: btif@1100c000 {
+			compatible = "mediatek,btif";
+			reg = <0 0x1100c000 0 0x1000>,
+			      <0 0x11000b80 0 0x80>,
+			      <0 0x11000c00 0 0x80>;
+			interrupts = <GIC_SPI 138 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 155 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 154 IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&infracfg CLK_INFRA_BTIF>,
+				 <&infracfg CLK_INFRA_AP_DMA>;
+			clock-names = "btifc", "apdmac";
+			status = "disabled";
+		};
+
 		pwm1: pwm@1100e000 {
 			compatible = "mediatek,mt6785-disp-pwm",
 				     "mediatek,mt8183-disp-pwm";
@@ -1947,6 +1961,46 @@
 			clocks = <&vencsys CLK_VENC_LARB>, <&vencsys CLK_VENC_LARB>;
 			clock-names = "apb", "smi";
 			power-domains = <&spm MT6785_POWER_DOMAIN_VENC>;
+		};
+
+		wifi: wifi@18000000 {
+			compatible = "mediatek,wifi";
+			reg = <0 0x18000000 0 0x100000>;
+			interrupts = <GIC_SPI 322 IRQ_TYPE_LEVEL_LOW>;
+			power-domains = <&spm MT6785_POWER_DOMAIN_CONN>;
+			status = "disabled";
+		};
+
+		consys: consys@18002000 {
+			compatible = "mediatek,mt6785-consys";
+			/*
+			 * The vendor WMT driver maps these by index
+			 * (CONSYS_BASE_ADDRESS_INDEX), in the stock order:
+			 * MCU config, TOP_RGU, INFRACFG_AO, SPM, CONN_HIF_ON,
+			 * TOP_MISC_OFF, MCU_CFG_ON, MCU_CIRQ, TOP_MISC_ON,
+			 * CONN_HIF_PDMA, AP2MD_PCCIF4, INFRA_AO_PERICFG.
+			 */
+			reg = <0 0x18002000 0 0x1000>,
+			      <0 0x10007000 0 0x0100>,
+			      <0 0x10001000 0 0x1000>,
+			      <0 0x10006000 0 0x1000>,
+			      <0 0x18007000 0 0x1000>,
+			      <0 0x180b1000 0 0x1000>,
+			      <0 0x180a3000 0 0x1000>,
+			      <0 0x180a5000 0 0x0800>,
+			      <0 0x180c1000 0 0x1000>,
+			      <0 0x18004000 0 0x1000>,
+			      <0 0x1024c000 0 0x0040>,
+			      <0 0x10003000 0 0x1000>;
+			/* BGF_EINT, WDT_EINT, conn2ap_sw_irq (stock order) */
+			interrupts = <GIC_SPI 321 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 78 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 323 IRQ_TYPE_EDGE_RISING>;
+			clocks = <&infracfg CLK_INFRA_CCIF4_AP>;
+			clock-names = "ccif";
+			power-domains = <&spm MT6785_POWER_DOMAIN_CONN>;
+			mediatek,btif = <&btif>;
+			status = "disabled";
 		};
 
 		apu_conn: clock-controller@19000000 {
