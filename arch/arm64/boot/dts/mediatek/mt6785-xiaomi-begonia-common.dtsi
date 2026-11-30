@@ -4,6 +4,7 @@
  */
 
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/iio/adc/mediatek,mt6359-auxadc.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/leds/common.h>
 #include <dt-bindings/regulator/mediatek,mt6360-regulator.h>
@@ -14,6 +15,40 @@
 
 / {
 	chassis-type = "handset";
+
+	/*
+	 * 4500 mAh Li-ion battery (BM4J). The OCV table is the 25 degC
+	 * profile of the vendor fuel gauge data (battery id 0; the other two
+	 * cell vendors differ by less than 10 mV), with 0% at 3.40 V, the
+	 * vendor shutdown voltage. The charge voltage matches the MT6360
+	 * charger setting. The internal resistance is the one seen by the
+	 * PMIC (cell, PCB and connector), measured as 218 mOhm from a
+	 * 1.4 A load step at 25 degC.
+	 */
+	battery: battery {
+		compatible = "simple-battery";
+		device-chemistry = "lithium-ion-polymer";
+		charge-full-design-microamp-hours = <4500000>;
+		voltage-min-design-microvolt = <3400000>;
+		constant-charge-voltage-max-microvolt = <4350000>;
+		factory-internal-resistance-micro-ohms = <220000>;
+		ocv-capacity-celsius = <25>;
+		ocv-capacity-table-0 = <4372000 100 4312570 95 4254948 90 4198303 85
+					4143911 80 4090775 75 4043531 70 3993914 65
+					3953229 60 3896886 55 3862401 50 3836353 45
+					3816212 40 3799299 35 3784669 30 3762644 25
+					3744056 20 3721671 15 3693228 10 3689621 8
+					3685070 6 3658981 4 3572048 2 3400000 0>;
+	};
+
+	fuel-gauge {
+		compatible = "adc-battery";
+		io-channels = <&pmic_adc MT6359_AUXADC_VBAT>,
+			      <&pmic_adc MT6359_AUXADC_IBAT>;
+		io-channel-names = "voltage", "current";
+		monitored-battery = <&battery>;
+		power-supplies = <&mt6360_charger>;
+	};
 
 	chosen {
 		#address-cells = <2>;
@@ -288,7 +323,7 @@
 			#io-channel-cells = <1>;
 		};
 
-		charger {
+		mt6360_charger: charger {
 			compatible = "mediatek,mt6360-chg";
 			richtek,vinovp-microvolt = <14500000>;
 
