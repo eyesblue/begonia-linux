@@ -6532,7 +6532,7 @@ int mtk_cfg_change_iface(struct wiphy *wiphy,
 }
 
 int mtk_cfg_add_key(struct wiphy *wiphy,
-		    struct net_device *ndev,
+		    MTK_CFG_NDEV_PARAM,
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
 		    int link_id,
 #endif
@@ -6540,12 +6540,15 @@ int mtk_cfg_add_key(struct wiphy *wiphy,
 		    bool pairwise, const u8 *mac_addr,
 		    struct key_params *params)
 {
+	MTK_CFG_GET_NDEV()
 	struct GLUE_INFO *prGlueInfo = NULL;
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
 	(void)link_id;	/* single-link device */
 #endif
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
+	if (!ndev)
+		return -EOPNOTSUPP;
 
 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
 		DBGLOG(REQ, WARN, "driver is not ready\n");
@@ -6563,7 +6566,7 @@ int mtk_cfg_add_key(struct wiphy *wiphy,
 }
 
 int mtk_cfg_get_key(struct wiphy *wiphy,
-		    struct net_device *ndev,
+		    MTK_CFG_NDEV_PARAM,
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
 		    int link_id,
 #endif
@@ -6571,12 +6574,15 @@ int mtk_cfg_get_key(struct wiphy *wiphy,
 		    bool pairwise, const u8 *mac_addr, void *cookie,
 		    void (*callback)(void *cookie, struct key_params *))
 {
+	MTK_CFG_GET_NDEV()
 	struct GLUE_INFO *prGlueInfo = NULL;
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
 	(void)link_id;	/* single-link device */
 #endif
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
+	if (!ndev)
+		return -EOPNOTSUPP;
 
 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
 		DBGLOG(REQ, WARN, "driver is not ready\n");
@@ -6593,19 +6599,22 @@ int mtk_cfg_get_key(struct wiphy *wiphy,
 }
 
 int mtk_cfg_del_key(struct wiphy *wiphy,
-		    struct net_device *ndev,
+		    MTK_CFG_NDEV_PARAM,
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
 		    int link_id,
 #endif
 		    u8 key_index,
 		    bool pairwise, const u8 *mac_addr)
 {
+	MTK_CFG_GET_NDEV()
 	struct GLUE_INFO *prGlueInfo = NULL;
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
 	(void)link_id;	/* single-link device */
 #endif
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
+	if (!ndev)
+		return -EOPNOTSUPP;
 
 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
 		DBGLOG(REQ, WARN, "driver is not ready\n");
@@ -6650,18 +6659,21 @@ int mtk_cfg_set_default_key(struct wiphy *wiphy,
 }
 
 int mtk_cfg_set_default_mgmt_key(struct wiphy *wiphy,
-		struct net_device *ndev,
+		MTK_CFG_NDEV_PARAM,
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
 		int link_id,
 #endif
 		u8 key_index)
 {
+	MTK_CFG_GET_NDEV()
 	struct GLUE_INFO *prGlueInfo = NULL;
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
 	(void)link_id;	/* single-link device */
 #endif
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
+	if (!ndev)
+		return -EOPNOTSUPP;
 
 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
 		DBGLOG(REQ, WARN, "driver is not ready\n");
@@ -6677,17 +6689,20 @@ int mtk_cfg_set_default_mgmt_key(struct wiphy *wiphy,
 
 #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
 int mtk_cfg_get_station(struct wiphy *wiphy,
-			struct net_device *ndev,
+			MTK_CFG_NDEV_PARAM,
 			const u8 *mac, struct station_info *sinfo)
 #else
 int mtk_cfg_get_station(struct wiphy *wiphy,
-			struct net_device *ndev,
+			MTK_CFG_NDEV_PARAM,
 			u8 *mac, struct station_info *sinfo)
 #endif
 {
+	MTK_CFG_GET_NDEV()
 	struct GLUE_INFO *prGlueInfo = NULL;
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
+	if (!ndev)
+		return -EOPNOTSUPP;
 
 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
 		DBGLOG(REQ, WARN, "driver is not ready\n");
@@ -6704,17 +6719,20 @@ int mtk_cfg_get_station(struct wiphy *wiphy,
 #if CFG_SUPPORT_TDLS
 #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
 int mtk_cfg_change_station(struct wiphy *wiphy,
-			   struct net_device *ndev,
+			   MTK_CFG_NDEV_PARAM,
 			   const u8 *mac, struct station_parameters *params)
 #else
 int mtk_cfg_change_station(struct wiphy *wiphy,
-			   struct net_device *ndev,
+			   MTK_CFG_NDEV_PARAM,
 			   u8 *mac, struct station_parameters *params)
 #endif
 {
+	MTK_CFG_GET_NDEV()
 	struct GLUE_INFO *prGlueInfo = NULL;
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
+	if (!ndev)
+		return -EOPNOTSUPP;
 
 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
 		DBGLOG(REQ, WARN, "driver is not ready\n");
@@ -6732,17 +6750,20 @@ int mtk_cfg_change_station(struct wiphy *wiphy,
 
 #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
 int mtk_cfg_add_station(struct wiphy *wiphy,
-			struct net_device *ndev,
+			MTK_CFG_NDEV_PARAM,
 			const u8 *mac, struct station_parameters *params)
 #else
 int mtk_cfg_add_station(struct wiphy *wiphy,
-			struct net_device *ndev,
+			MTK_CFG_NDEV_PARAM,
 			u8 *mac, struct station_parameters *params)
 #endif
 {
+	MTK_CFG_GET_NDEV()
 	struct GLUE_INFO *prGlueInfo = NULL;
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
+	if (!ndev)
+		return -EOPNOTSUPP;
 
 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
 		DBGLOG(REQ, WARN, "driver is not ready\n");
@@ -6846,20 +6867,23 @@ int mtk_cfg_tdls_mgmt(struct wiphy *wiphy,
 
 #if KERNEL_VERSION(3, 19, 0) <= CFG80211_VERSION_CODE
 int mtk_cfg_del_station(struct wiphy *wiphy,
-			struct net_device *ndev,
+			MTK_CFG_NDEV_PARAM,
 			struct station_del_parameters *params)
 #elif KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
 int mtk_cfg_del_station(struct wiphy *wiphy,
-			struct net_device *ndev,
+			MTK_CFG_NDEV_PARAM,
 			const u8 *mac)
 #else
 int mtk_cfg_del_station(struct wiphy *wiphy,
-			struct net_device *ndev, u8 *mac)
+			MTK_CFG_NDEV_PARAM, u8 *mac)
 #endif
 {
+	MTK_CFG_GET_NDEV()
 	struct GLUE_INFO *prGlueInfo = NULL;
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
+	if (!ndev)
+		return -EOPNOTSUPP;
 
 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
 		DBGLOG(REQ, WARN, "driver is not ready\n");
@@ -7513,6 +7537,9 @@ int mtk_cfg_stop_ap(struct wiphy *wiphy,
 }
 
 int mtk_cfg_set_wiphy_params(struct wiphy *wiphy,
+#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
+			     int radio_idx,
+#endif
 			     u32 changed)
 {
 	struct GLUE_INFO *prGlueInfo = NULL;
@@ -7559,6 +7586,9 @@ int mtk_cfg_set_bitrate_mask(struct wiphy *wiphy,
 
 int mtk_cfg_set_txpower(struct wiphy *wiphy,
 			struct wireless_dev *wdev,
+#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
+			int radio_idx,
+#endif
 			enum nl80211_tx_power_setting type, int mbm)
 {
 	struct GLUE_INFO *prGlueInfo = NULL;
@@ -7570,6 +7600,10 @@ int mtk_cfg_set_txpower(struct wiphy *wiphy,
 		return -EFAULT;
 	}
 
+	/* nl80211 passes no wdev for a per-wiphy setting */
+	if (!wdev || !wdev->netdev)
+		return -EOPNOTSUPP;
+
 	if (mtk_IsP2PNetDevice(prGlueInfo, wdev->netdev) <= 0) {
 		DBGLOG(REQ, WARN, "STA doesn't support this function\n");
 		return -EFAULT;
@@ -7580,6 +7614,9 @@ int mtk_cfg_set_txpower(struct wiphy *wiphy,
 
 int mtk_cfg_get_txpower(struct wiphy *wiphy,
 			struct wireless_dev *wdev,
+#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
+			int radio_idx,
+#endif
 #if KERNEL_VERSION(6, 0, 0) <= CFG80211_VERSION_CODE
 			unsigned int link_id,
 #endif

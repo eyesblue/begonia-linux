@@ -314,7 +314,7 @@ INT32 wmt_gpio_init(struct platform_device *pdev)
 	gpio_ctrl_info.pinctrl_info = devm_pinctrl_get(&pdev->dev);
 	if (gpio_ctrl_info.pinctrl_info) {
 		for (i = 0; i < GPIO_PIN_ID_MAX; i++) {
-			gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = of_get_named_gpio(node,
+			gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = wmt_of_get_named_gpio(node,
 					gpio_pin_name[i], 0);
 			if (gpio_ctrl_info.gpio_ctrl_state[i].gpio_num < 0)
 				gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = DEFAULT_PIN_ID;
