@@ -1618,7 +1618,11 @@ kalP2PGOStationUpdate(IN struct GLUE_INFO *prGlueInfo,
 			rStationInfo.assoc_req_ies_len =
 				prCliStaRec->u2AssocReqIeLen;
 
+#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
+			cfg80211_new_sta(prP2pGlueInfo->aprRoleHandler->ieee80211_ptr,
+#else
 			cfg80211_new_sta(prP2pGlueInfo->aprRoleHandler,
+#endif
 				/* struct net_device * dev, */
 				prCliStaRec->aucMacAddr,
 				&rStationInfo, GFP_KERNEL);
@@ -1632,7 +1636,11 @@ kalP2PGOStationUpdate(IN struct GLUE_INFO *prGlueInfo,
 				if (prCliStaRec->fgIsConnected == FALSE)
 					break;
 				prCliStaRec->fgIsConnected = FALSE;
+#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
+				cfg80211_del_sta(prP2pGlueInfo->aprRoleHandler->ieee80211_ptr,
+#else
 				cfg80211_del_sta(prP2pGlueInfo->aprRoleHandler,
+#endif
 					/* struct net_device * dev, */
 					prCliStaRec->aucMacAddr, GFP_KERNEL);
 			}

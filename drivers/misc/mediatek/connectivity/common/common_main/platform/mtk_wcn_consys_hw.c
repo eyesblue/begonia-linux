@@ -42,8 +42,9 @@
 #include "wmt_ic.h"
 #include <linux/of_reserved_mem.h>
 #include <linux/pinctrl/consumer.h>
-#include <linux/of_gpio.h>
+#include "wmt_gpio.h"
 #include <linux/syscore_ops.h>
+#include <linux/version.h>
 #include <connectivity_build_in_adapter.h>
 #include "wmt_lib.h"
 
@@ -151,10 +152,36 @@ static struct platform_driver mtk_wmt_dev_drv = {
 		   },
 };
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+/* 7.1: syscore callbacks take a data pointer and register via struct syscore */
+static int mtk_wmt_syscore_suspend(void *data)
+{
+	return mtk_wmt_suspend();
+}
+
+static void mtk_wmt_syscore_resume(void *data)
+{
+	mtk_wmt_resume();
+}
+
+static const struct syscore_ops wmt_dbg_syscore_ops = {
+	.suspend = mtk_wmt_syscore_suspend,
+	.resume = mtk_wmt_syscore_resume,
+};
+
+static struct syscore wmt_dbg_syscore = {
+	.ops = &wmt_dbg_syscore_ops,
+};
+#define wmt_register_syscore()		register_syscore(&wmt_dbg_syscore)
+#define wmt_unregister_syscore()	unregister_syscore(&wmt_dbg_syscore)
+#else
 static struct syscore_ops wmt_dbg_syscore_ops = {
 	.suspend = mtk_wmt_suspend,
 	.resume = mtk_wmt_resume,
 };
+#define wmt_register_syscore()		register_syscore_ops(&wmt_dbg_syscore_ops)
+#define wmt_unregister_syscore()	unregister_syscore_ops(&wmt_dbg_syscore_ops)
+#endif
 
 /* GPIO part */
 struct pinctrl *consys_pinctrl;
@@ -397,7 +424,7 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
 		}
 	}
 
-	wifi_ant_swap_gpio_pin_num = of_get_named_gpio(pdev->dev.of_node, "wifi_ant_swap_gpio", 0);
+	wifi_ant_swap_gpio_pin_num = wmt_of_get_named_gpio(pdev->dev.of_node, "wifi_ant_swap_gpio", 0);
 	WMT_PLAT_PR_DBG("ant swap pin number:%d\n", wifi_ant_swap_gpio_pin_num);
 
 	if (wmt_consys_ic_ops->consys_ic_store_reset_control)
@@ -955,7 +982,7 @@ INT32 mtk_wcn_consys_hw_init(VOID)
 			retry++;
 			WMT_PLAT_PR_INFO("g_probe_called = 0, retry = %d\n", retry);
 		}
-		register_syscore_ops(&wmt_dbg_syscore_ops);
+		wmt_register_syscore();
 	}
 
 	return iRet;
@@ -974,7 +1001,7 @@ INT32 mtk_wcn_consys_hw_deinit(VOID)
 #endif
 
 	platform_driver_unregister(&mtk_wmt_dev_drv);
-	unregister_syscore_ops(&wmt_dbg_syscore_ops);
+	wmt_unregister_syscore();
 
 	if (wmt_consys_ic_ops)
 		wmt_consys_ic_ops = NULL;

@@ -16,7 +16,24 @@
 #define _WMT_GPIO_H_
 
 #include <linux/of.h>
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+#include <linux/gpio.h>
+#include <linux/of.h>
+/*
+ * of_get_named_gpio() was removed together with <linux/of_gpio.h>. The
+ * begonia DT does not describe any of the legacy combo GPIOs, so the lookup
+ * only has to report that the property is absent, as it did on 6.16.
+ */
+static inline int wmt_of_get_named_gpio(const struct device_node *np,
+					const char *propname, int index)
+{
+	return of_property_present(np, propname) ? -EOPNOTSUPP : -ENOENT;
+}
+#else
 #include <linux/of_gpio.h>
+#define wmt_of_get_named_gpio of_get_named_gpio
+#endif
 #include <linux/pinctrl/consumer.h>
 #include <linux/pinctrl/pinctrl.h>
 #include <linux/gpio.h>
