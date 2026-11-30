@@ -1,4 +1,4 @@
-From 44b4196be16800b8c6ec3727c929470d20aa1763 Mon Sep 17 00:00:00 2001
+From ccbf06db6f6b3379434d305aceb2a7f6bc94455f Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Mon, 30 Nov 2026 19:53:34 +0800
 Subject: [PATCH 2/2] device-xiaomi-begonia: keep NetworkManager off extra
@@ -6,16 +6,17 @@ Subject: [PATCH 2/2] device-xiaomi-begonia: keep NetworkManager off extra
 
 The vendor gen4m driver creates wlan1, p2p0 and ap0 next to wlan0.
 NetworkManager picked ap0 for a client connection and failed with
-ssid-not-found. Mark them unmanaged, following the existing pattern in
-device-samsung-a51 (swlan0/p2p0).
+ssid-not-found. Mark them unmanaged with a [device] section
+(managed=0). The [keyfile] unmanaged-devices form used by
+device-samsung-a51 had no effect with NetworkManager 1.58 here.
 ---
- device/testing/device-xiaomi-begonia/APKBUILD               | 6 +++++-
- .../NetworkManager-conf.d-mediatek-wifi-unmanaged.conf      | 4 ++++
- 2 files changed, 9 insertions(+), 1 deletion(-)
+ device/testing/device-xiaomi-begonia/APKBUILD              | 6 +++++-
+ .../NetworkManager-conf.d-mediatek-wifi-unmanaged.conf     | 7 +++++++
+ 2 files changed, 12 insertions(+), 1 deletion(-)
  create mode 100644 device/testing/device-xiaomi-begonia/NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
 
 diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
-index 3e6a35f578..bfe0d1d6b3 100644
+index 3e6a35f578..a16769eb3e 100644
 --- a/device/testing/device-xiaomi-begonia/APKBUILD
 +++ b/device/testing/device-xiaomi-begonia/APKBUILD
 @@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
@@ -23,7 +24,7 @@ index 3e6a35f578..bfe0d1d6b3 100644
  pkgdesc="Xiaomi Redmi Note 8 Pro"
  pkgver=6
 -pkgrel=1
-+pkgrel=2
++pkgrel=3
  url="https://postmarketos.org"
  license="MIT"
  arch="aarch64"
@@ -47,20 +48,23 @@ index 3e6a35f578..bfe0d1d6b3 100644
  }
  
  sha512sums="
-+dc8a293f511cc159d8be3f987ef052d7fb360c46b893637ccf47375c871551561a1d36954f3385566bb9c8fbd213b744e5f4a53a15a5ca34bfb763229d0ab441  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
++9d2ebe2f8a62282d5e2802c61392381585be6ca506b0025cd39c247c6340043f05f8b7296802935339b758a35fe32793e50ed6a86587c8605a42ba6a007e73d8  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
  fd1e2f16accb71086e49311966e9fb41f9c626bfea6e9dc8b649cc0a4cb7935a0ac2fc23da6c5ff7effff0dc33ab3aa7bdcf036be8d56888609bf5bc6c05d6cf  deviceinfo
  d89b08ef9888faae6cb96a378421669e6119023307a3b5a109e18b7f9e2c70e1f8b240ba8f9b9d22d319fa28e416565d06074d34382f482c9b037b7ab3f4861c  kernel-cmdline.conf
  75696f62acc16b72678892e3a520f7210fc58f66d1d4db03f43706681b1eed43890e768f1bdc6e0093b374e15e059ddd351c5d3bf42e9f407e670588a23936d6  mediatek-wifi.initd
 diff --git a/device/testing/device-xiaomi-begonia/NetworkManager-conf.d-mediatek-wifi-unmanaged.conf b/device/testing/device-xiaomi-begonia/NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
 new file mode 100644
-index 0000000000..0d3e050f4d
+index 0000000000..025b438d41
 --- /dev/null
 +++ b/device/testing/device-xiaomi-begonia/NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
-@@ -0,0 +1,4 @@
+@@ -0,0 +1,7 @@
 +# The vendor gen4m driver also creates wlan1, p2p0 and ap0 next to wlan0.
 +# Without this, NetworkManager may try to join networks through ap0 and fail.
-+[keyfile]
-+unmanaged-devices=interface-name:wlan1;interface-name:p2p0;interface-name:ap0
++# NetworkManager 1.58 ignores [keyfile] unmanaged-devices for these
++# interfaces, so use a [device] section instead (tested on hardware).
++[device-mediatek-wifi-extra]
++match-device=interface-name:wlan1;interface-name:p2p0;interface-name:ap0
++managed=0
 -- 
 2.43.0
 
