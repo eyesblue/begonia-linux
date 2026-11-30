@@ -20,6 +20,8 @@
 #include <linux/of.h>
 #include <linux/devm-helpers.h>
 
+#include "adc-battery-helper.h"
+
 #define JITTER_DEFAULT 10 /* hope 10ms is enough */
 
 enum gab_chan_type {
@@ -42,6 +44,9 @@ static const char *const gab_chan_name[] = {
 };
 
 struct gab {
+	/* Must be the first member, see adc-battery-helper.h */
+	struct adc_battery_helper helper;
+	bool use_helper;
 	struct power_supply *psy;
 	struct power_supply_desc psy_desc;
 	struct iio_channel *channel[GAB_MAX_CHAN_TYPE];
@@ -125,6 +130,39 @@ static int gab_get_property(struct power_supply *psy,
 	}
 }
 
+static int gab_get_voltage_and_current_now(struct power_supply *psy,
+					   int *volt, int *curr)
+{
+	struct gab *adc_bat = to_generic_bat(psy);
+	int ret;
+
+	ret = gab_read_channel(adc_bat, GAB_VOLTAGE, volt);
+	if (ret < 0)
+		return ret;
+
+	ret = gab_read_channel(adc_bat, GAB_CURRENT, curr);
+	if (ret < 0)
+		return ret;
+
+	return 0;
+}
+
+static int gab_helper_get_property(struct power_supply *psy,
+				   enum power_supply_property psp,
+				   union power_supply_propval *val)
+{
+	struct gab *adc_bat = to_generic_bat(psy);
+
+	switch (psp) {
+	case POWER_SUPPLY_PROP_POWER_NOW:
+		return gab_read_channel(adc_bat, GAB_POWER, &val->intval);
+	case POWER_SUPPLY_PROP_TEMP:
+		return gab_read_channel(adc_bat, GAB_TEMP, &val->intval);
+	default:
+		return adc_battery_helper_get_property(psy, psp, val);
+	}
+}
+
 static void gab_work(struct work_struct *work)
 {
 	struct gab *adc_bat;
@@ -187,7 +225,7 @@ static int gab_probe(struct platform_device *pdev)
 	 * the extra configurable properties received from platform data.
 	 */
 	properties = devm_kzalloc_objs(&pdev->dev, *properties,
-				       ARRAY_SIZE(gab_props) + ARRAY_SIZE(gab_chan_name));
+				       ADC_HELPER_NUM_PROPERTIES + ARRAY_SIZE(gab_chan_name));
 	if (!properties)
 		return -ENOMEM;
 
@@ -223,6 +261,28 @@ static int gab_probe(struct platform_device *pdev)
 		return dev_err_probe(&pdev->dev, -ENODEV, "Failed to get any ADC channel\n");
 
 	/*
+	 * With both battery voltage and current available, estimate the
+	 * open-circuit voltage and from that the capacity using the
+	 * adc-battery-helper and the monitored-battery data.
+	 */
+	if (adc_bat->channel[GAB_VOLTAGE] && adc_bat->channel[GAB_CURRENT]) {
+		adc_bat->use_helper = true;
+
+		memcpy(properties, adc_battery_helper_properties,
+		       sizeof(adc_battery_helper_properties[0]) *
+		       ADC_HELPER_NUM_PROPERTIES);
+		index = ADC_HELPER_NUM_PROPERTIES;
+		if (adc_bat->channel[GAB_POWER])
+			properties[index++] = POWER_SUPPLY_PROP_POWER_NOW;
+		if (adc_bat->channel[GAB_TEMP])
+			properties[index++] = POWER_SUPPLY_PROP_TEMP;
+
+		psy_desc->get_property = gab_helper_get_property;
+		psy_desc->external_power_changed =
+			adc_battery_helper_external_power_changed;
+	}
+
+	/*
 	 * Total number of properties is equal to static properties
 	 * plus the dynamic properties.Some properties may not be set
 	 * as come channels may be not be supported by the device.So
@@ -234,6 +294,26 @@ static int gab_probe(struct platform_device *pdev)
 	adc_bat->psy = devm_power_supply_register(&pdev->dev, psy_desc, &psy_cfg);
 	if (IS_ERR(adc_bat->psy))
 		return dev_err_probe(&pdev->dev, PTR_ERR(adc_bat->psy), "Failed to register power-supply device\n");
+
+	if (adc_bat->use_helper) {
+		struct gpio_desc *charged;
+
+		charged = devm_gpiod_get_optional(&pdev->dev, "charged", GPIOD_IN);
+		if (IS_ERR(charged))
+			return dev_err_probe(&pdev->dev, PTR_ERR(charged),
+					     "Failed to get charged GPIO\n");
+
+		platform_set_drvdata(pdev, adc_bat);
+
+		ret = adc_battery_helper_init(&adc_bat->helper, adc_bat->psy,
+					      gab_get_voltage_and_current_now,
+					      charged);
+		if (ret)
+			return dev_err_probe(&pdev->dev, ret,
+					     "Failed to init capacity estimation\n");
+
+		return 0;
+	}
 
 	ret = devm_delayed_work_autocancel(&pdev->dev, &adc_bat->bat_work, gab_work);
 	if (ret)
@@ -266,6 +346,9 @@ static int __maybe_unused gab_suspend(struct device *dev)
 {
 	struct gab *adc_bat = dev_get_drvdata(dev);
 
+	if (adc_bat->use_helper)
+		return adc_battery_helper_suspend(dev);
+
 	cancel_delayed_work_sync(&adc_bat->bat_work);
 	adc_bat->status = POWER_SUPPLY_STATUS_UNKNOWN;
 	return 0;
@@ -274,6 +357,9 @@ static int __maybe_unused gab_suspend(struct device *dev)
 static int __maybe_unused gab_resume(struct device *dev)
 {
 	struct gab *adc_bat = dev_get_drvdata(dev);
+
+	if (adc_bat->use_helper)
+		return adc_battery_helper_resume(dev);
 
 	/* Schedule timer to check current status */
 	schedule_delayed_work(&adc_bat->bat_work,
