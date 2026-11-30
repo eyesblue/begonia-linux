@@ -1,0 +1,476 @@
+From 1d823d0efe2cefbada08db506a1cd8d03f42d56c Mon Sep 17 00:00:00 2001
+From: Nura begonia port <noreply@example.invalid>
+Date: Mon, 30 Nov 2026 17:10:10 +0800
+Subject: [PATCH] xiaomi-begonia: enable internal Wi-Fi (MR !2 forward-port)
+ and USB OTG peripherals
+
+- linux-postmarketos-mediatek-mt6785: build mt6785-mainline/linux MR !2
+  (minorum begonia-conn-wifi @ 3a1ea769) with a 5-line clang prototype fix;
+  enable MTK WMT/BTIF/gen4m, CFG80211_WEXT, CDC EEM and CH341/FTDI/PL2303.
+- firmware-xiaomi-begonia: firmware MR !1 (33aa9fe1), new -connectivity
+  subpackage with the 7 blobs in the firmware root.
+- device-xiaomi-begonia: depend on -connectivity, add mediatek-wifi bring-up
+  for OpenRC and systemd.
+---
+ device/testing/device-xiaomi-begonia/APKBUILD | 27 ++++++++-
+ .../device-xiaomi-begonia.post-install        |  5 ++
+ .../device-xiaomi-begonia.post-upgrade        |  5 ++
+ .../device-xiaomi-begonia/mediatek-wifi.initd | 21 +++++++
+ .../mediatek-wifi.service                     | 14 +++++
+ .../device-xiaomi-begonia/mediatek-wifi.sh    | 35 ++++++++++++
+ .../testing/firmware-xiaomi-begonia/APKBUILD  | 25 +++++++--
+ ...a-wifi-add-void-prototypes-for-clang.patch | 55 +++++++++++++++++++
+ .../APKBUILD                                  | 20 ++++---
+ ...onfig-postmarketos-mediatek-mt6785.aarch64 | 27 +++++----
+ 10 files changed, 209 insertions(+), 25 deletions(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-install
+ create mode 100644 device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-upgrade
+ create mode 100644 device/testing/device-xiaomi-begonia/mediatek-wifi.initd
+ create mode 100644 device/testing/device-xiaomi-begonia/mediatek-wifi.service
+ create mode 100644 device/testing/device-xiaomi-begonia/mediatek-wifi.sh
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0001-begonia-wifi-add-void-prototypes-for-clang.patch
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index d2220bc34d..3e6a35f578 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,12 +3,14 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=6
+-pkgrel=0
++pkgrel=1
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+ options="!check !archcheck"
++install="$pkgname.post-install $pkgname.post-upgrade"
+ depends="
++	firmware-xiaomi-begonia-connectivity
+ 	firmware-xiaomi-begonia-touchscreen
+ 	linux-postmarketos-mediatek-mt6785
+ 	mesa-vulkan-panfrost
+@@ -16,7 +18,14 @@ depends="
+ 	postmarketos-base
+ "
+ makedepends="android-tools devicepkg-dev dtc"
+-source="deviceinfo kernel-cmdline.conf modules-initfs"
++source="
++	deviceinfo
++	kernel-cmdline.conf
++	mediatek-wifi.initd
++	mediatek-wifi.service
++	mediatek-wifi.sh
++	modules-initfs
++	"
+ 
+ build() {
+ 	devicepkg_build $startdir $pkgname
+@@ -33,10 +42,24 @@ package() {
+ 	mkdir -p "$pkgdir/boot"
+ 	install -Dm644 "$builddir/empty.dtbo" \
+ 		"$pkgdir/boot/"
++
++	# Internal Wi-Fi bring-up, shared by OpenRC and systemd
++	install -Dm755 "$srcdir/mediatek-wifi.sh" \
++		"$pkgdir/usr/libexec/mediatek-wifi"
++	install -Dm755 "$srcdir/mediatek-wifi.initd" \
++		"$pkgdir/etc/init.d/mediatek-wifi"
++	install -Dm644 "$srcdir/mediatek-wifi.service" \
++		"$pkgdir/usr/lib/systemd/system/mediatek-wifi.service"
++	mkdir -p "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
++	ln -s ../mediatek-wifi.service \
++		"$pkgdir/usr/lib/systemd/system/multi-user.target.wants/mediatek-wifi.service"
+ }
+ 
+ sha512sums="
+ fd1e2f16accb71086e49311966e9fb41f9c626bfea6e9dc8b649cc0a4cb7935a0ac2fc23da6c5ff7effff0dc33ab3aa7bdcf036be8d56888609bf5bc6c05d6cf  deviceinfo
+ d89b08ef9888faae6cb96a378421669e6119023307a3b5a109e18b7f9e2c70e1f8b240ba8f9b9d22d319fa28e416565d06074d34382f482c9b037b7ab3f4861c  kernel-cmdline.conf
++75696f62acc16b72678892e3a520f7210fc58f66d1d4db03f43706681b1eed43890e768f1bdc6e0093b374e15e059ddd351c5d3bf42e9f407e670588a23936d6  mediatek-wifi.initd
++c05e3b08879e0dde2cd5dbb6a367c21260d4a9127b25dada24ccefa400d3d321897d382e2d3317b706e9c7d69a9b9b7027de45daa3de195cd3d6c94fc88f59ff  mediatek-wifi.service
++840a1e1396c2d7cb5fd1ae1f9232658ffc86cc8d667e9d4780fe2b7583f39d0faf8fd1bf74b0e04519780188dd4585e3f5b063279ea5cd5248102ea18a7f6f04  mediatek-wifi.sh
+ fb17475e434aa5c1c7ee3103ef3dc5bd1d663184764d770f5c4944a2ea1901fc5351296ca5dc8e3dc3bf74aac1718f49b932f8be0b39add770c5851c708482b8  modules-initfs
+ "
+diff --git a/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-install b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-install
+new file mode 100644
+index 0000000000..4192128473
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-install
+@@ -0,0 +1,5 @@
++#!/bin/sh
++if command -v rc-update >/dev/null 2>&1; then
++	rc-update -q add mediatek-wifi default
++fi
++exit 0
+diff --git a/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-upgrade b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-upgrade
+new file mode 100644
+index 0000000000..4192128473
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-upgrade
+@@ -0,0 +1,5 @@
++#!/bin/sh
++if command -v rc-update >/dev/null 2>&1; then
++	rc-update -q add mediatek-wifi default
++fi
++exit 0
+diff --git a/device/testing/device-xiaomi-begonia/mediatek-wifi.initd b/device/testing/device-xiaomi-begonia/mediatek-wifi.initd
+new file mode 100644
+index 0000000000..8f41ae48e1
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/mediatek-wifi.initd
+@@ -0,0 +1,21 @@
++#!/sbin/openrc-run
++
++description="MediaTek MT6785 internal Wi-Fi (WMT/gen4m)"
++
++depend() {
++	need localmount
++	after modules udev
++	before networkmanager wpa_supplicant net
++}
++
++start() {
++	ebegin "Starting MediaTek Wi-Fi"
++	/usr/libexec/mediatek-wifi start
++	eend $?
++}
++
++stop() {
++	ebegin "Stopping MediaTek Wi-Fi"
++	/usr/libexec/mediatek-wifi stop
++	eend $?
++}
+diff --git a/device/testing/device-xiaomi-begonia/mediatek-wifi.service b/device/testing/device-xiaomi-begonia/mediatek-wifi.service
+new file mode 100644
+index 0000000000..4ff62d1659
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/mediatek-wifi.service
+@@ -0,0 +1,14 @@
++[Unit]
++Description=MediaTek MT6785 internal Wi-Fi (WMT/gen4m)
++After=systemd-modules-load.service systemd-udevd.service
++Before=NetworkManager.service
++
++[Service]
++Type=oneshot
++RemainAfterExit=yes
++ExecStart=/usr/libexec/mediatek-wifi start
++ExecStop=/usr/libexec/mediatek-wifi stop
++TimeoutStartSec=90
++
++[Install]
++WantedBy=multi-user.target
+diff --git a/device/testing/device-xiaomi-begonia/mediatek-wifi.sh b/device/testing/device-xiaomi-begonia/mediatek-wifi.sh
+new file mode 100644
+index 0000000000..a82875622b
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/mediatek-wifi.sh
+@@ -0,0 +1,35 @@
++#!/bin/sh
++# Bring up the MT6785 internal Wi-Fi provided by the begonia conn/WiFi
++# vendor forward-port (mt6785-mainline/linux MR !2). The modules do not
++# autoprobe: BTIF and WMT must be loaded first, then writing 1 to
++# /dev/wmtWifi asks the conn-MCU to start the Wi-Fi function and
++# wlan_gen4m registers wlan0. Used by both the OpenRC service and the
++# systemd unit.
++set -eu
++
++wait_for() {
++	i=0
++	while [ ! -e "$1" ]; do
++		i=$((i + 1))
++		[ "$i" -gt "$2" ] && return 1
++		sleep 1
++	done
++}
++
++case "${1:-start}" in
++start)
++	modprobe mtk-vendor-btif
++	modprobe wmt_drv
++	wait_for /dev/wmtWifi 30 || { echo "/dev/wmtWifi did not appear" >&2; exit 1; }
++	modprobe wlan_gen4m
++	printf 1 > /dev/wmtWifi
++	wait_for /sys/class/net/wlan0 20 || echo "wlan0 did not appear yet" >&2
++	;;
++stop)
++	[ -e /dev/wmtWifi ] && printf 0 > /dev/wmtWifi
++	;;
++*)
++	echo "usage: $0 start|stop" >&2
++	exit 2
++	;;
++esac
+diff --git a/device/testing/firmware-xiaomi-begonia/APKBUILD b/device/testing/firmware-xiaomi-begonia/APKBUILD
+index 89fda03260..5546c50723 100644
+--- a/device/testing/firmware-xiaomi-begonia/APKBUILD
++++ b/device/testing/firmware-xiaomi-begonia/APKBUILD
+@@ -1,16 +1,18 @@
+ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=firmware-xiaomi-begonia
+-pkgver=20250810
+-pkgrel=1
++pkgver=20260618
++pkgrel=0
+ pkgdesc="Firmware for Xiaomi Redmi Note 8 Pro"
+ subpackages="
++	$pkgname-connectivity
+ 	$pkgname-touchscreen
+ "
+ url="https://gitlab.postmarketos.org/mt6785-mainline/firmware"
+ arch="aarch64"
+ license="proprietary"
+ options="!check !strip !archcheck !tracedeps pmb:cross-native"
+-_commit="d62a654f9f84344571cbf5a306d33869d49aa70b"
++# mt6785-mainline/firmware MR !1 (begonia-connectivity, draft)
++_commit="33aa9fe1db0079945fa272e42f04db732489319d"
+ source="
+ 	https://gitlab.postmarketos.org/mt6785-mainline/firmware/-/archive/$_commit/firmware-$_commit.tar.gz
+ 	10-touch-firmware.files
+@@ -22,6 +24,21 @@ package() {
+ 	mkdir -p "$pkgdir"
+ }
+ 
++connectivity() {
++	pkgdesc="Xiaomi Redmi Note 8 Pro WiFi/Bluetooth connectivity firmware"
++
++	# The WMT/gen4m forward-port requests these by bare file name, so
++	# they must be in the firmware root, not in a mediatek/ subdirectory.
++	local _f
++	for _f in WIFI_RAM_CODE_soc1_0_2a_1.bin WMT_SOC.cfg \
++		soc1_0_patch_mcu_2a_1_hdr.bin soc1_0_ram_bt_2a_1_hdr.bin \
++		soc1_0_ram_mcu_2a_1_hdr.bin soc1_0_ram_wifi_2a_1_hdr.bin \
++		wifi.cfg; do
++		install -Dm644 "$builddir/mediatek/$_f.zst" -t \
++			"$subpkgdir/usr/lib/firmware/"
++	done
++}
++
+ touchscreen() {
+ 	pkgdesc="Xiaomi Redmi Note 8 Pro touchscreen firmware"
+ 
+@@ -32,6 +49,6 @@ touchscreen() {
+ }
+ 
+ sha512sums="
+-230a2acca5cf5d179c30338416dad01c14c0e8bf73e8034855c39a16757394c0d0fb8b924eead93cc873ffe50ba97faf5c3aea9034ac3ba31ff55c04185a9f80  firmware-d62a654f9f84344571cbf5a306d33869d49aa70b.tar.gz
++88be19d00b39d7724b1b75c66b3c648c854f9d2e9ecac39c389345e53c7c957069a365e9f0c7731cfb3c03de1d052ab6dc63331ea51d957591a8922f332e9ffb  firmware-33aa9fe1db0079945fa272e42f04db732489319d.tar.gz
+ 66916979325c0fd382564dcfefc30491dfd416a258da5a04bb8aacf4b8ca9a1a3bfefad6c2d0279f979ca9ef6ce5eb2fe47447a7762d0fcadbf85a7af5198298  10-touch-firmware.files
+ "
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0001-begonia-wifi-add-void-prototypes-for-clang.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0001-begonia-wifi-add-void-prototypes-for-clang.patch
+new file mode 100644
+index 0000000000..88fd93b8b5
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0001-begonia-wifi-add-void-prototypes-for-clang.patch
+@@ -0,0 +1,55 @@
++From: Nura begonia port
++Subject: [PATCH] begonia-wifi: add (void) to prototype-less declarations for clang
++
++Nura builds this kernel with LLVM. clang treats prototype-less function
++definitions as -Werror=strict-prototypes; gcc does not, which is why the
++forward-port (built with gcc) did not hit this. No functional change.
++
++---
++diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/drv_init/wlan_drv_init.c b/drivers/misc/mediatek/connectivity/common/common_detect/drv_init/wlan_drv_init.c
++index b40da449a..9ef618dca 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_detect/drv_init/wlan_drv_init.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_detect/drv_init/wlan_drv_init.c
++@@ -20,25 +20,25 @@
++ #include "wmt_detect.h"
++ #include "wlan_drv_init.h"
++ 
++-int __attribute__((weak)) mtk_wcn_wlan_gen4_init()
+++int __attribute__((weak)) mtk_wcn_wlan_gen4_init(void)
++ {
++ 	WMT_DETECT_PR_DBG("no impl. mtk_wcn_wlan_gen4_init\n");
++ 	return 0;
++ }
++ 
++-int __attribute__((weak)) mtk_wcn_wlan_gen3_init()
+++int __attribute__((weak)) mtk_wcn_wlan_gen3_init(void)
++ {
++ 	WMT_DETECT_PR_DBG("no impl. mtk_wcn_wlan_gen3_init\n");
++ 	return 0;
++ }
++ 
++-int __attribute__((weak)) mtk_wcn_wlan_gen2_init()
+++int __attribute__((weak)) mtk_wcn_wlan_gen2_init(void)
++ {
++ 	WMT_DETECT_PR_DBG("no impl. mtk_wcn_wlan_gen2_init\n");
++ 	return 0;
++ }
++ 
++-int __attribute__((weak)) mtk_wcn_wmt_wifi_init()
+++int __attribute__((weak)) mtk_wcn_wmt_wifi_init(void)
++ {
++ 	WMT_DETECT_PR_DBG("no impl. mtk_wcn_wmt_wifi_init\n");
++ 	return 0;
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++index c40e66583..67b14c873 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++@@ -789,7 +789,7 @@ INT32 mtk_wcn_consys_detect_adie_chipid(UINT32 co_clock_type)
++ 	return chipid;
++ }
++ 
++-struct pinctrl *mtk_wcn_consys_get_pinctrl()
+++struct pinctrl *mtk_wcn_consys_get_pinctrl(void)
++ {
++ 	return consys_pinctrl;
++ }
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 4dc35610e1..cad1ae243e 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,11 +3,11 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=6.16.4
+-pkgrel=1
+-pkgdesc="Mainline kernel fork for MT6785"
++pkgrel=2
++pkgdesc="Mainline kernel fork for MT6785 (with begonia conn/WiFi forward-port)"
+ arch="aarch64"
+ _carch="arm64"
+-url="https://gitlab.postmarketos.org/mt6785-mainline/linux"
++url="https://gitlab.postmarketos.org/minorum/linux"
+ license="GPL-2.0-only"
+ options="
+ 	!check
+@@ -33,14 +33,15 @@ makedepends="
+ 	zstd
+ "
+ 
+-# Source
+-_tag="$pkgver-r0"
++# Source: mt6785-mainline/linux MR !2 (begonia-conn-wifi, draft), based on 6.16
++_commit="3a1ea7694219eb2fd513f0e630f2a882eab5c86f"
+ _config="config-$_flavor.$arch"
+ source="
+-	https://gitlab.postmarketos.org/mt6785-mainline/linux/-/archive/$_tag/linux-$_tag.tar.gz
++	https://gitlab.postmarketos.org/minorum/linux/-/archive/$_commit/linux-$_commit.tar.gz
+ 	$_config
++	0001-begonia-wifi-add-void-prototypes-for-clang.patch
+ "
+-builddir="$srcdir/linux-$_tag"
++builddir="$srcdir/linux-$_commit"
+ 
+ prepare() {
+ 	default_prepare
+@@ -70,6 +71,7 @@ package() {
+ }
+ 
+ sha512sums="
+-d65e1b9fb3950b6535bbe8b901809f2ff790f52adadb3f0a6e1bb48c0b39949ef49e08bd9e5ba9f5f632a0ad1cd18abba5d8316d33ad1ebc887fce59a0a94489  linux-6.16.4-r0.tar.gz
+-3a403015d0f2d56218793ebdeddd786efcad2a40d059d08cbc875dc42f8593ae3585b050195693eb10c3eaa24411d115b247ad651b65efe00df95aedab0271f0  config-postmarketos-mediatek-mt6785.aarch64
++47ae3ae3d879fb1929ca5e74977688f9933c162324fab12f493a9f0fd813d7437eb8427fb4865b6513daca747b69874a5aa8d298989fc6409606399865e9a4fd  linux-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
++bb913044d3d312fbd1a7000231dcc212f08f109c13d9cba39da25af9c3f0f3cb7c945c327673c56a80420a5839af19e8be69bfbc57285596ee3fe37346896db5  config-postmarketos-mediatek-mt6785.aarch64
++49eff49de6e561ce02f6b64a2cd374d0f3275e16b1bd35e518bf44c467f4bbc492e3ad97b5cb864b33d3ee7ad7013f5ce73191fc363da65537af4d1aba52ee50  0001-begonia-wifi-add-void-prototypes-for-clang.patch
+ "
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64 b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+index 50bb3ec018..3355591fda 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+@@ -2,15 +2,15 @@
+ # Automatically generated file; DO NOT EDIT.
+ # Linux/arm64 6.16.4 Kernel Configuration
+ #
+-CONFIG_CC_VERSION_TEXT="Alpine clang version 22.1.8"
++CONFIG_CC_VERSION_TEXT="Alpine clang version 23.1.6"
+ CONFIG_GCC_VERSION=0
+ CONFIG_CC_IS_CLANG=y
+-CONFIG_CLANG_VERSION=220108
++CONFIG_CLANG_VERSION=230106
+ CONFIG_AS_IS_LLVM=y
+-CONFIG_AS_VERSION=220108
++CONFIG_AS_VERSION=230106
+ CONFIG_LD_VERSION=0
+ CONFIG_LD_IS_LLD=y
+-CONFIG_LLD_VERSION=220108
++CONFIG_LLD_VERSION=230106
+ CONFIG_RUSTC_VERSION=0
+ CONFIG_RUSTC_LLVM_VERSION=0
+ CONFIG_CC_CAN_LINK=y
+@@ -22,7 +22,7 @@ CONFIG_CC_HAS_NO_PROFILE_FN_ATTR=y
+ CONFIG_CC_HAS_COUNTED_BY=y
+ CONFIG_CC_HAS_MULTIDIMENSIONAL_NONSTRING=y
+ CONFIG_LD_CAN_USE_KEEP_IN_OVERLAY=y
+-CONFIG_PAHOLE_VERSION=131
++CONFIG_PAHOLE_VERSION=132
+ CONFIG_IRQ_WORK=y
+ CONFIG_BUILDTIME_TABLE_SORT=y
+ CONFIG_THREAD_INFO_IN_TASK=y
+@@ -1040,6 +1040,7 @@ CONFIG_NUMA_MEMBLKS=y
+ # end of Memory Management options
+ 
+ CONFIG_NET=y
++CONFIG_COMPAT_NETLINK_MESSAGES=y
+ CONFIG_NET_INGRESS=y
+ CONFIG_NET_EGRESS=y
+ CONFIG_NET_XGRESS=y
+@@ -1573,6 +1574,8 @@ CONFIG_BT_LEDS=y
+ # CONFIG_MCTP is not set
+ CONFIG_FIB_RULES=y
+ CONFIG_WIRELESS=y
++CONFIG_WEXT_CORE=y
++CONFIG_WEXT_PROC=y
+ CONFIG_CFG80211=m
+ # CONFIG_NL80211_TESTMODE is not set
+ # CONFIG_CFG80211_DEVELOPER_WARNINGS is not set
+@@ -1581,7 +1584,7 @@ CONFIG_CFG80211_USE_KERNEL_REGDB_KEYS=y
+ CONFIG_CFG80211_DEFAULT_PS=y
+ # CONFIG_CFG80211_DEBUGFS is not set
+ CONFIG_CFG80211_CRDA_SUPPORT=y
+-# CONFIG_CFG80211_WEXT is not set
++CONFIG_CFG80211_WEXT=y
+ CONFIG_MAC80211=m
+ CONFIG_MAC80211_HAS_RC=y
+ CONFIG_MAC80211_RC_MINSTREL=y
+@@ -2123,6 +2126,10 @@ CONFIG_NTSYNC=m
+ # CONFIG_GP_PCI1XXXX is not set
+ # CONFIG_KEBA_CP500 is not set
+ # CONFIG_AMD_SBRMI_I2C is not set
++CONFIG_MTK_WMT_FWPORT=m
++CONFIG_MTK_WMT_DRV=m
++CONFIG_MTK_WLAN_GEN4M=m
++CONFIG_MTK_WMT_FWPORT_BTIF=m
+ # end of Misc devices
+ 
+ #
+@@ -2512,7 +2519,7 @@ CONFIG_USB_USBNET=m
+ CONFIG_USB_NET_AX8817X=m
+ CONFIG_USB_NET_AX88179_178A=m
+ CONFIG_USB_NET_CDCETHER=m
+-# CONFIG_USB_NET_CDC_EEM is not set
++CONFIG_USB_NET_CDC_EEM=m
+ CONFIG_USB_NET_CDC_NCM=m
+ # CONFIG_USB_NET_HUAWEI_CDC_NCM is not set
+ # CONFIG_USB_NET_CDC_MBIM is not set
+@@ -5309,13 +5316,13 @@ CONFIG_USB_SERIAL_SIMPLE=m
+ # CONFIG_USB_SERIAL_AIRCABLE is not set
+ # CONFIG_USB_SERIAL_ARK3116 is not set
+ # CONFIG_USB_SERIAL_BELKIN is not set
+-# CONFIG_USB_SERIAL_CH341 is not set
++CONFIG_USB_SERIAL_CH341=m
+ # CONFIG_USB_SERIAL_WHITEHEAT is not set
+ # CONFIG_USB_SERIAL_DIGI_ACCELEPORT is not set
+ CONFIG_USB_SERIAL_CP210X=m
+ # CONFIG_USB_SERIAL_CYPRESS_M8 is not set
+ # CONFIG_USB_SERIAL_EMPEG is not set
+-# CONFIG_USB_SERIAL_FTDI_SIO is not set
++CONFIG_USB_SERIAL_FTDI_SIO=m
+ # CONFIG_USB_SERIAL_VISOR is not set
+ # CONFIG_USB_SERIAL_IPAQ is not set
+ # CONFIG_USB_SERIAL_IR is not set
+@@ -5336,7 +5343,7 @@ CONFIG_USB_SERIAL_CP210X=m
+ # CONFIG_USB_SERIAL_MOS7840 is not set
+ # CONFIG_USB_SERIAL_MXUPORT is not set
+ # CONFIG_USB_SERIAL_NAVMAN is not set
+-# CONFIG_USB_SERIAL_PL2303 is not set
++CONFIG_USB_SERIAL_PL2303=m
+ # CONFIG_USB_SERIAL_OTI6858 is not set
+ # CONFIG_USB_SERIAL_QCAUX is not set
+ # CONFIG_USB_SERIAL_QUALCOMM is not set
+-- 
+2.43.0
+
