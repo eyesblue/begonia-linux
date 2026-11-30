@@ -1,8 +1,8 @@
 From 1d823d0efe2cefbada08db506a1cd8d03f42d56c Mon Sep 17 00:00:00 2001
 From: Nura begonia port <noreply@example.invalid>
 Date: Mon, 30 Nov 2026 17:10:10 +0800
-Subject: [PATCH] xiaomi-begonia: enable internal Wi-Fi (MR !2 forward-port)
- and USB OTG peripherals
+Subject: [PATCH 1/2] xiaomi-begonia: enable internal Wi-Fi (MR !2
+ forward-port) and USB OTG peripherals
 
 - linux-postmarketos-mediatek-mt6785: build mt6785-mainline/linux MR !2
   (minorum begonia-conn-wifi @ 3a1ea769) with a 5-line clang prototype fix;
