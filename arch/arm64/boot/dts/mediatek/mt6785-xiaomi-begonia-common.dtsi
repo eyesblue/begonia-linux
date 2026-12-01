@@ -102,6 +102,21 @@
 		};
 	};
 
+	/*
+	 * Boot splash framebuffer. LK reserves this memory itself (its
+	 * "framebuffer" mblock) and leaves OVL0/OVL0_2L scanning it out until
+	 * the display driver takes over, so map it 1:1 for them. Kept out of
+	 * /reserved-memory, where it would overlap LK's own reservation of
+	 * the same memory. The IOMMU only reads reg and iommu-addresses
+	 * through the memory-region phandles.
+	 */
+	lk_framebuffer: lk-splash@7d9b0000 {
+		reg = <0 0x7d9b0000 0 0x2250000>;
+		iommu-addresses = <&ovl0 0x0 0x7d9b0000 0x0 0x2250000>,
+				  <&ovl_2l0 0x0 0x7d9b0000 0x0 0x2250000>;
+		status = "disabled";
+	};
+
 	/* needed by Little Kernel */
 	scp {
 		compatible = "mediatek,scp";
@@ -168,6 +183,14 @@
 
 &dither0_out {
 	remote-endpoint = <&dsi0_in>;
+};
+
+&ovl0 {
+	memory-region = <&lk_framebuffer>;
+};
+
+&ovl_2l0 {
+	memory-region = <&lk_framebuffer>;
 };
 
 &dsi0 {
