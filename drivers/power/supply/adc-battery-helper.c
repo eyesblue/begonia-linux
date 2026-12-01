@@ -84,10 +84,16 @@ static int adc_battery_helper_get_status(struct adc_battery_helper *help)
 		return POWER_SUPPLY_STATUS_DISCHARGING;
 
 	if (help->supplied) {
+		union power_supply_propval val;
 		bool full;
 
 		if (help->charge_finished)
 			full = gpiod_get_value_cansleep(help->charge_finished);
+		else if (!power_supply_get_property_from_supplier(help->psy,
+								  POWER_SUPPLY_PROP_STATUS,
+								  &val) &&
+			 val.intval == POWER_SUPPLY_STATUS_FULL)
+			full = true;
 		else
 			full = help->ocv_avg_uv > full_uv;
 
