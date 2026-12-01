@@ -35,6 +35,8 @@
 
 #include <dt-bindings/memory/mtk-memory-port.h>
 
+#include "dma-iommu.h"
+
 #define REG_MMU_PT_BASE_ADDR			0x000
 
 #define REG_MMU_INVALIDATE			0x020
@@ -815,6 +817,14 @@ static int mtk_iommu_map(struct iommu_domain *domain, unsigned long iova,
 {
 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
 
+	/*
+	 * The page table is set up when the first device is attached. The
+	 * core installs IOMMU_RESV_DIRECT regions before attaching and retries
+	 * after attaching when that fails, so fail instead of crashing.
+	 */
+	if (!dom->iop)
+		return -ENODEV;
+
 	/* The "4GB mode" M4U physically can not use the lower remap of Dram. */
 	if (dom->bank->parent_data->enable_4GB)
 		paddr |= BIT_ULL(32);
@@ -828,6 +838,9 @@ static size_t mtk_iommu_unmap(struct iommu_domain *domain,
 			      struct iommu_iotlb_gather *gather)
 {
 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
+
+	if (!dom->iop)
+		return 0;
 
 	iommu_iotlb_gather_add_range(gather, iova, pgsize * pgcount);
 	return dom->iop->unmap_pages(dom->iop, iova, pgsize, pgcount, gather);
@@ -864,6 +877,9 @@ static phys_addr_t mtk_iommu_iova_to_phys(struct iommu_domain *domain,
 {
 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
 	phys_addr_t pa;
+
+	if (!dom->iop)
+		return 0;
 
 	pa = dom->iop->iova_to_phys(dom->iop, iova);
 	if (IS_ENABLED(CONFIG_PHYS_ADDR_T_64BIT) &&
@@ -1035,7 +1051,7 @@ static void mtk_iommu_get_resv_regions(struct device *dev,
 	int prot = IOMMU_WRITE | IOMMU_READ;
 
 	if ((int)regionid < 0)
-		return;
+		goto dt_regions;
 	curdom = data->plat_data->iova_region + regionid;
 	for (i = 0; i < data->plat_data->iova_region_nr; i++) {
 		resv = data->plat_data->iova_region + i;
@@ -1053,6 +1069,10 @@ static void mtk_iommu_get_resv_regions(struct device *dev,
 
 		list_add_tail(&region->list, head);
 	}
+
+dt_regions:
+	/* Regions described in the device tree, e.g. a bootloader framebuffer */
+	iommu_dma_get_resv_regions(dev, head);
 }
 
 static const struct iommu_ops mtk_iommu_ops = {
