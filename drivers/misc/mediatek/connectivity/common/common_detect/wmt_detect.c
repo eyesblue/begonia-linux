@@ -27,6 +27,9 @@
 #if MTK_WCN_REMOVE_KO
 #include "conn_drv_init.h"
 #endif
+/* wmt_dev.c: headless replacement for WMT_IOCTL_SET_STP_MODE */
+int wmt_dev_set_hif_btif(void);
+
 #ifdef CONFIG_COMPAT
 #include <linux/compat.h>
 #endif
@@ -374,6 +377,16 @@ static int wmt_detect_driver_init(void)
 		WMT_DETECT_PR_ERR("headless DO_MODULE_INIT (common_drv_init) fail ret:%d\n", drv_err);
 		goto err3;
 	}
+
+	/*
+	 * The launcher then sets the STP mode (WMT_IOCTL_SET_STP_MODE), which
+	 * registers BTIF as the STP transport, before any function is turned
+	 * on. Do it here too: otherwise only the /dev/wmtWifi trigger does it,
+	 * and Bluetooth powering on first fails with "no hif info" and leaves
+	 * WMT unable to power the chip at all. Idempotent.
+	 */
+	if (wmt_dev_set_hif_btif())
+		WMT_DETECT_PR_ERR("headless SET_STP_MODE (BTIF hif) failed\n");
 
 	return 0;
 
