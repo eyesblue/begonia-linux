@@ -1,0 +1,490 @@
+From 05eb5a9e6f47841f094ad4c77d525afd263e6cfd Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 08:01:17 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: battery capacity via
+ adc-battery
+
+Report battery voltage, current, OCV based capacity and charge status
+for begonia using upstream code only: fix the MT6359 AUXADC scale and
+PTIM readings, let generic-adc-battery use the adc-battery-helper when it
+has both voltage and current channels, and describe the battery and fuel
+gauge in the begonia device tree.
+---
+ ...uxadc-fix-scale-and-battery-impedanc.patch | 108 ++++++++++
+ ...eric-adc-battery-estimate-capacity-w.patch | 189 ++++++++++++++++++
+ ...ek-mt6785-xiaomi-begonia-add-battery.patch |  83 ++++++++
+ .../APKBUILD                                  |  10 +-
+ .../begonia.config                            |   1 +
+ ...onfig-postmarketos-mediatek-mt6785.aarch64 |   3 +-
+ 6 files changed, 391 insertions(+), 3 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
+new file mode 100644
+index 0000000000..82df77dc63
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
+@@ -0,0 +1,108 @@
++From ac66cabb75288f512ae0c91f3ac313b1ccadb35e Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 07:35:38 +0800
++Subject: [PATCH 08/10] iio: adc: mt6359-auxadc: fix scale and battery
++ impedance readings
++
++The reported scale is VREF times the resistor divider ratio, which is the
++full scale of the ADC, not the value of one LSB. Divide it by 2^realbits
++so that raw * scale yields millivolts. With this, a MT6359 bat_adc raw
++value of 22266 on a charged battery maps to 4281 mV (previously the
++scale was 32768 times too large).
++
++The MT6359 impedance (PTIM) battery voltage register carries a status
++flag in bit 15, so mask the reading to the 15-bit conversion result:
++batt_v now matches bat_adc.
++
++The PTIM battery current comes from FGADC_R_CON0, a signed 16-bit value
++(61.0352 uV per LSB across the gauge sense resistor, as in the vendor
++mt6359 gauge driver). Report it as a signed channel and give it its own
++scale for the 5 mOhm sense resistor of the MediaTek reference design
++(0.610352 mA per LSB) instead of the voltage scale.
++
++There are no in-tree consumers of these channels yet.
++---
++ drivers/iio/adc/mt6359-auxadc.c | 42 ++++++++++++++++++++++++++-------
++ 1 file changed, 34 insertions(+), 8 deletions(-)
++
++diff --git a/drivers/iio/adc/mt6359-auxadc.c b/drivers/iio/adc/mt6359-auxadc.c
++index 1d9724ef09..0575575cb6 100644
++--- a/drivers/iio/adc/mt6359-auxadc.c
+++++ b/drivers/iio/adc/mt6359-auxadc.c
++@@ -46,6 +46,16 @@
++ 
++ #define MT6359_IMP0_CONV_EN		BIT(0)
++ #define MT6359_IMP1_IRQ_RDY		BIT(15)
+++#define MT6359_IMP3_VBAT_MASK		GENMASK(14, 0)
+++
+++/*
+++ * The MT6359 battery current reading (FGADC_R_CON0) is a signed 16-bit value
+++ * with a resolution of 61.0352 uV across the fuel gauge sense resistor. The
+++ * scale below is for the 5 mOhm sense resistor of the MediaTek reference
+++ * design, giving 0.610352 mA per LSB.
+++ */
+++#define MT6359_IBAT_SCALE_NUM		610352
+++#define MT6359_IBAT_SCALE_DEN		1000000
++ 
++ #define MT6363_EXT_CHAN_MASK		GENMASK(2, 0)
++ #define MT6363_EXT_PURES_MASK		GENMASK(4, 3)
++@@ -315,7 +325,20 @@ static const struct iio_chan_spec mt6359_auxadc_channels[] = {
++ 
++ 	/* Battery impedance channels */
++ 	MTK_PMIC_IIO_CHAN(MT6359, batt_v, VBAT, 0, 15, IIO_VOLTAGE),
++-	MTK_PMIC_IIO_CHAN(MT6359, batt_i, IBAT, 0, 15, IIO_CURRENT),
+++	{
+++		.type = IIO_CURRENT,
+++		.channel = MT6359_AUXADC_IBAT,
+++		.scan_index = PMIC_AUXADC_CHAN_IBAT,
+++		.datasheet_name = "batt_i",
+++		.scan_type = {
+++			.sign = 's',
+++			.realbits = 16,
+++			.storagebits = 16,
+++			.endianness = IIO_CPU
+++		},
+++		.indexed = 1,
+++		.info_mask_separate = BIT(IIO_CHAN_INFO_RAW) | BIT(IIO_CHAN_INFO_SCALE)
+++	},
++ };
++ 
++ static const struct mtk_pmic_auxadc_chan mt6359_auxadc_ch_desc[] = {
++@@ -542,9 +565,9 @@ static int mt6359_read_imp(struct mt6359_auxadc *adc_dev,
++ 		return ret;
++ 
++ 	if (vbat)
++-		*vbat = val_v;
+++		*vbat = FIELD_GET(MT6359_IMP3_VBAT_MASK, val_v);
++ 	if (ibat)
++-		*ibat = val_i;
+++		*ibat = sign_extend32(val_i, 15);
++ 
++ 	return 0;
++ }
++@@ -770,14 +793,17 @@ static int mt6359_auxadc_read_raw(struct iio_dev *indio_dev,
++ 	int ret;
++ 
++ 	if (mask == IIO_CHAN_INFO_SCALE) {
++-		*val = desc->r_ratio.numerator * cinfo->vref_mV;
++-
++-		if (desc->r_ratio.denominator > 1) {
++-			*val2 = desc->r_ratio.denominator;
+++		if (chan->type == IIO_CURRENT &&
+++		    chan->scan_index == PMIC_AUXADC_CHAN_IBAT) {
+++			*val = MT6359_IBAT_SCALE_NUM;
+++			*val2 = MT6359_IBAT_SCALE_DEN;
++ 			return IIO_VAL_FRACTIONAL;
++ 		}
++ 
++-		return IIO_VAL_INT;
+++		/* Full scale (VREF times the divider ratio) spans 2^realbits */
+++		*val = desc->r_ratio.numerator * cinfo->vref_mV;
+++		*val2 = desc->r_ratio.denominator << chan->scan_type.realbits;
+++		return IIO_VAL_FRACTIONAL;
++ 	}
++ 
++ 	scoped_guard(mutex, &adc_dev->lock) {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0009-power-supply-generic-adc-battery-estimate-capacity-w.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
+new file mode 100644
+index 0000000000..934cd08ca5
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
+@@ -0,0 +1,189 @@
++From 7b2d9a9d25fac19e9343c2834eabe13d815c8f13 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 07:36:58 +0800
++Subject: [PATCH 09/10] power: supply: generic-adc-battery: estimate capacity
++ with adc-battery-helper
++
++Battery voltage alone says little about the remaining capacity, but many
++PMICs expose both battery voltage and current through IIO. When both the
++"voltage" and "current" channels are given, use the adc-battery-helper
++(already used by ug3105_battery and intel_dc_ti_battery) to derive the
++open-circuit voltage from voltage, current and the battery internal
++resistance, and from that the capacity using the OCV table of the
++monitored-battery. The helper also determines the charging status from the
++current direction instead of only from the supplier state.
++
++The monitored-battery must then provide ocv-capacity-celsius,
++ocv-capacity-table-0, factory-internal-resistance-micro-ohms and
++constant-charge-voltage-max-microvolt; probing fails otherwise.
++
++Configurations with only a voltage channel (the only in-tree user,
++imx6ull-uti260b, has just that) keep the existing behaviour.
++---
++ drivers/power/supply/Kconfig               |  1 +
++ drivers/power/supply/generic-adc-battery.c | 88 +++++++++++++++++++++-
++ 2 files changed, 88 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
++index 83392ed6a8..dda7d18994 100644
++--- a/drivers/power/supply/Kconfig
+++++ b/drivers/power/supply/Kconfig
++@@ -41,6 +41,7 @@ config ADC_BATTERY_HELPER
++ config GENERIC_ADC_BATTERY
++ 	tristate "Generic battery support using IIO"
++ 	depends on IIO
+++	select ADC_BATTERY_HELPER
++ 	help
++ 	  Say Y here to enable support for the generic battery driver
++ 	  which uses IIO framework to read adc.
++diff --git a/drivers/power/supply/generic-adc-battery.c b/drivers/power/supply/generic-adc-battery.c
++index f5f2566b3a..569d3022b1 100644
++--- a/drivers/power/supply/generic-adc-battery.c
+++++ b/drivers/power/supply/generic-adc-battery.c
++@@ -20,6 +20,8 @@
++ #include <linux/of.h>
++ #include <linux/devm-helpers.h>
++ 
+++#include "adc-battery-helper.h"
+++
++ #define JITTER_DEFAULT 10 /* hope 10ms is enough */
++ 
++ enum gab_chan_type {
++@@ -42,6 +44,9 @@ static const char *const gab_chan_name[] = {
++ };
++ 
++ struct gab {
+++	/* Must be the first member, see adc-battery-helper.h */
+++	struct adc_battery_helper helper;
+++	bool use_helper;
++ 	struct power_supply *psy;
++ 	struct power_supply_desc psy_desc;
++ 	struct iio_channel *channel[GAB_MAX_CHAN_TYPE];
++@@ -120,6 +125,39 @@ static int gab_get_property(struct power_supply *psy,
++ 	}
++ }
++ 
+++static int gab_get_voltage_and_current_now(struct power_supply *psy,
+++					   int *volt, int *curr)
+++{
+++	struct gab *adc_bat = to_generic_bat(psy);
+++	int ret;
+++
+++	ret = gab_read_channel(adc_bat, GAB_VOLTAGE, volt);
+++	if (ret < 0)
+++		return ret;
+++
+++	ret = gab_read_channel(adc_bat, GAB_CURRENT, curr);
+++	if (ret < 0)
+++		return ret;
+++
+++	return 0;
+++}
+++
+++static int gab_helper_get_property(struct power_supply *psy,
+++				   enum power_supply_property psp,
+++				   union power_supply_propval *val)
+++{
+++	struct gab *adc_bat = to_generic_bat(psy);
+++
+++	switch (psp) {
+++	case POWER_SUPPLY_PROP_POWER_NOW:
+++		return gab_read_channel(adc_bat, GAB_POWER, &val->intval);
+++	case POWER_SUPPLY_PROP_TEMP:
+++		return gab_read_channel(adc_bat, GAB_TEMP, &val->intval);
+++	default:
+++		return adc_battery_helper_get_property(psy, psp, val);
+++	}
+++}
+++
++ static void gab_work(struct work_struct *work)
++ {
++ 	struct gab *adc_bat;
++@@ -182,7 +220,7 @@ static int gab_probe(struct platform_device *pdev)
++ 	 * the extra configurable properties received from platform data.
++ 	 */
++ 	properties = devm_kcalloc(&pdev->dev,
++-				  ARRAY_SIZE(gab_props) +
+++				  ADC_HELPER_NUM_PROPERTIES +
++ 				  ARRAY_SIZE(gab_chan_name),
++ 				  sizeof(*properties),
++ 				  GFP_KERNEL);
++@@ -220,6 +258,28 @@ static int gab_probe(struct platform_device *pdev)
++ 	if (!any)
++ 		return dev_err_probe(&pdev->dev, -ENODEV, "Failed to get any ADC channel\n");
++ 
+++	/*
+++	 * With both battery voltage and current available, estimate the
+++	 * open-circuit voltage and from that the capacity using the
+++	 * adc-battery-helper and the monitored-battery data.
+++	 */
+++	if (adc_bat->channel[GAB_VOLTAGE] && adc_bat->channel[GAB_CURRENT]) {
+++		adc_bat->use_helper = true;
+++
+++		memcpy(properties, adc_battery_helper_properties,
+++		       sizeof(adc_battery_helper_properties[0]) *
+++		       ADC_HELPER_NUM_PROPERTIES);
+++		index = ADC_HELPER_NUM_PROPERTIES;
+++		if (adc_bat->channel[GAB_POWER])
+++			properties[index++] = POWER_SUPPLY_PROP_POWER_NOW;
+++		if (adc_bat->channel[GAB_TEMP])
+++			properties[index++] = POWER_SUPPLY_PROP_TEMP;
+++
+++		psy_desc->get_property = gab_helper_get_property;
+++		psy_desc->external_power_changed =
+++			adc_battery_helper_external_power_changed;
+++	}
+++
++ 	/*
++ 	 * Total number of properties is equal to static properties
++ 	 * plus the dynamic properties.Some properties may not be set
++@@ -233,6 +293,26 @@ static int gab_probe(struct platform_device *pdev)
++ 	if (IS_ERR(adc_bat->psy))
++ 		return dev_err_probe(&pdev->dev, PTR_ERR(adc_bat->psy), "Failed to register power-supply device\n");
++ 
+++	if (adc_bat->use_helper) {
+++		struct gpio_desc *charged;
+++
+++		charged = devm_gpiod_get_optional(&pdev->dev, "charged", GPIOD_IN);
+++		if (IS_ERR(charged))
+++			return dev_err_probe(&pdev->dev, PTR_ERR(charged),
+++					     "Failed to get charged GPIO\n");
+++
+++		platform_set_drvdata(pdev, adc_bat);
+++
+++		ret = adc_battery_helper_init(&adc_bat->helper, adc_bat->psy,
+++					      gab_get_voltage_and_current_now,
+++					      charged);
+++		if (ret)
+++			return dev_err_probe(&pdev->dev, ret,
+++					     "Failed to init capacity estimation\n");
+++
+++		return 0;
+++	}
+++
++ 	ret = devm_delayed_work_autocancel(&pdev->dev, &adc_bat->bat_work, gab_work);
++ 	if (ret)
++ 		return dev_err_probe(&pdev->dev, ret, "Failed to register delayed work\n");
++@@ -261,6 +341,9 @@ static int __maybe_unused gab_suspend(struct device *dev)
++ {
++ 	struct gab *adc_bat = dev_get_drvdata(dev);
++ 
+++	if (adc_bat->use_helper)
+++		return adc_battery_helper_suspend(dev);
+++
++ 	cancel_delayed_work_sync(&adc_bat->bat_work);
++ 	adc_bat->status = POWER_SUPPLY_STATUS_UNKNOWN;
++ 	return 0;
++@@ -270,6 +353,9 @@ static int __maybe_unused gab_resume(struct device *dev)
++ {
++ 	struct gab *adc_bat = dev_get_drvdata(dev);
++ 
+++	if (adc_bat->use_helper)
+++		return adc_battery_helper_resume(dev);
+++
++ 	/* Schedule timer to check current status */
++ 	schedule_delayed_work(&adc_bat->bat_work,
++ 			      msecs_to_jiffies(JITTER_DEFAULT));
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+new file mode 100644
+index 0000000000..beec405936
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+@@ -0,0 +1,83 @@
++From fe7ef5fcda022a018bad79e80964582dd953d140 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 07:37:49 +0800
++Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: add battery and
++ fuel gauge
++
++Describe the 4500 mAh battery and estimate its capacity with the
++adc-battery driver from the MT6359 PTIM battery voltage and current.
++
++The OCV table is the 25 degC profile from the vendor fuel gauge data
++(battery id 0; the other two cell vendors differ by less than 10 mV)
++with 0% at the vendor shutdown voltage of 3.40 V. The charge voltage
++matches the current MT6360 charger setting (4.35 V) so that a full
++battery is reported as such.
++---
++ .../mt6785-xiaomi-begonia-common.dtsi         | 37 ++++++++++++++++++-
++ 1 file changed, 36 insertions(+), 1 deletion(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 95e6e40afb..fdba35931d 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -4,6 +4,7 @@
++  */
++ 
++ #include <dt-bindings/gpio/gpio.h>
+++#include <dt-bindings/iio/adc/mediatek,mt6359-auxadc.h>
++ #include <dt-bindings/input/input.h>
++ #include <dt-bindings/leds/common.h>
++ #include <dt-bindings/regulator/mediatek,mt6360-regulator.h>
++@@ -15,6 +16,40 @@
++ / {
++ 	chassis-type = "handset";
++ 
+++	/*
+++	 * 4500 mAh Li-ion battery (BM4J). The OCV table is the 25 degC
+++	 * profile of the vendor fuel gauge data (battery id 0; the other two
+++	 * cell vendors differ by less than 10 mV), with 0% at 3.40 V, the
+++	 * vendor shutdown voltage. The charge voltage matches the MT6360
+++	 * charger setting. The internal resistance is the one seen by the
+++	 * PMIC (cell, PCB and connector), measured as 218 mOhm from a
+++	 * 1.4 A load step at 25 degC.
+++	 */
+++	battery: battery {
+++		compatible = "simple-battery";
+++		device-chemistry = "lithium-ion-polymer";
+++		charge-full-design-microamp-hours = <4500000>;
+++		voltage-min-design-microvolt = <3400000>;
+++		constant-charge-voltage-max-microvolt = <4350000>;
+++		factory-internal-resistance-micro-ohms = <220000>;
+++		ocv-capacity-celsius = <25>;
+++		ocv-capacity-table-0 = <4372000 100 4312570 95 4254948 90 4198303 85
+++					4143911 80 4090775 75 4043531 70 3993914 65
+++					3953229 60 3896886 55 3862401 50 3836353 45
+++					3816212 40 3799299 35 3784669 30 3762644 25
+++					3744056 20 3721671 15 3693228 10 3689621 8
+++					3685070 6 3658981 4 3572048 2 3400000 0>;
+++	};
+++
+++	fuel-gauge {
+++		compatible = "adc-battery";
+++		io-channels = <&pmic_adc MT6359_AUXADC_VBAT>,
+++			      <&pmic_adc MT6359_AUXADC_IBAT>;
+++		io-channel-names = "voltage", "current";
+++		monitored-battery = <&battery>;
+++		power-supplies = <&mt6360_charger>;
+++	};
+++
++ 	chosen {
++ 		#address-cells = <2>;
++ 		#size-cells = <2>;
++@@ -288,7 +323,7 @@ adc {
++ 			#io-channel-cells = <1>;
++ 		};
++ 
++-		charger {
+++		mt6360_charger: charger {
++ 			compatible = "mediatek,mt6360-chg";
++ 			richtek,vinovp-microvolt = <14500000>;
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index ef68acbb4a..c68294b1a0 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=4
++pkgrel=5
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -49,6 +49,9 @@ source="
+ 	0005-begonia-wifi-add-void-prototypes-for-clang.patch
+ 	0006-begonia-wifi-adapt-the-WMT-gen4m-forward-port-to-Lin.patch
+ 	0007-begonia-wifi-build-gen4m-with-a-single-station-inter.patch
++	0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
++	0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
++	0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -84,7 +87,7 @@ package() {
+ sha512sums="
+ 942074da4bcef0c9f9a1b155b16242a27ce66c7f48e187b45dbb2ad39a2dbedd6ceadcfa0f9029ba78876f5be0cb2b43578c906f1a7e33f8bc77e246e54564df  linux-7.1-r0.tar.gz
+ 4b777c3faa8a201413ee501906b4bddec007ff24f491a68d3fd915b51ea2dceb9b07fb7b6e26e577129822547f49d9c7f48c580004080404a495f08e568afbde  mt6785-conn-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
+-439b10be44ad17881c288fac1dea49dcda4215c910db3e37ee023376604134e31716e26898f26e848f84676cebc5182997bbcd6ee98dea4e67d11d2480459043  config-postmarketos-mediatek-mt6785.aarch64
++710bf22e43ebd068c66318008f45b064c71bdbd8a2b369980f6bc4dd040c810c23daab3f53ff11f3529de15e529bd228ec888500a53df2778ad88925e2283ed5  config-postmarketos-mediatek-mt6785.aarch64
+ 4622dc49191d75fd2de10e8957152ce9a64e79553d69bd192e742cc83766791f32b700103c50fbaff7428d8a69ff425cedb4f482aaed713ab340b706a2938938  0001-meow.patch
+ 222be9417faa8e41467a1c9c4d79d02df3b7893d00a040f82f35caff54a5b9b013d1a381021424787129849333e75f570dc7cebb7696f730081009ab45200728  0002-rtc-mt6397-support-reboot-mode-for-begonia-fastboot.patch
+ 2342aeca0955c7f9b488bb266f1855d7685776866371fe83a32aacb7ec4e4ce663cb54ccb7b8c3aa09e78b011949b3209adb191422d9d2f3be4383f8a62e07a5  0003-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vmodem.patch
+@@ -92,4 +95,7 @@ sha512sums="
+ 39c05f01abfed9c7981793df09f376edaf2abf164ff0ac411a337acb23465c6f69fdca36f3f2a67e9ae290b3980df988526d30643644d7d7b63a95a31b110c8a  0005-begonia-wifi-add-void-prototypes-for-clang.patch
+ 7039e059319387dafc5941188248e8644fedab75677a1b702de4308930c47c8fd7fd8f543173cfd22f8b40d627dc16ca210ca270f29e2c9b0850d1453438f362  0006-begonia-wifi-adapt-the-WMT-gen4m-forward-port-to-Lin.patch
+ efe947a634c116487f625492044137d138212b39588e62591152e1c5130c2305f64f5a024d1f932cd209576d0d89a0561c47ca6a71513fd33fc78ffed21f42f8  0007-begonia-wifi-build-gen4m-with-a-single-station-inter.patch
++cbf7bd1dbfed4da4c47fcf7136976c948c95ab9b5cfdc3c1b248cc8b7988ec554866faaf33a01e538173110596e76a9dd585373b1c6b3a0cfdf1a8fc57028e77  0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
++f2a0fd9cc3a9142e5a8e8869580fecad5da0564da1996a320f6614b2dafa9e1b9294eec46bfa3970b655cd326fe8c1d3f7ca2039bd2c0fb3a0c3b3197fd4163a  0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
++2276f8a0f01fb14dc85beba2f21bee4a0ecd259e00913c32afb4cf04b1a7666e902403ff4386ec0efb89c324a8c1afb8fefc9ebbf2d4de68f6b78cb3cb2afec7  0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+ "
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config b/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config
+index 2db55b5424..fa1d0ef968 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config
+@@ -5,6 +5,7 @@ CONFIG_BACKLIGHT_LM36274=m
+ CONFIG_BMI160=m
+ CONFIG_BMI160_SPI=m
+ CONFIG_CFG80211_WEXT=y
++CONFIG_GENERIC_ADC_BATTERY=m
+ CONFIG_INPUT_REGULATOR_HAPTIC=m
+ # CONFIG_IR_GPIO_TX is not set
+ CONFIG_IR_PWM_TX=m
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64 b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+index ba6718b92d..92e9253292 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+@@ -4205,7 +4205,8 @@ CONFIG_POWER_SEQUENCING_PCIE_M2=m
+ CONFIG_POWER_SUPPLY=y
+ # CONFIG_POWER_SUPPLY_DEBUG is not set
+ CONFIG_POWER_SUPPLY_HWMON=y
+-# CONFIG_GENERIC_ADC_BATTERY is not set
++CONFIG_ADC_BATTERY_HELPER=m
++CONFIG_GENERIC_ADC_BATTERY=m
+ # CONFIG_IP5XXX_POWER is not set
+ # CONFIG_TEST_POWER is not set
+ # CONFIG_CHARGER_ADP5061 is not set
+-- 
+2.43.0
+
