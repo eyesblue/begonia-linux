@@ -1,0 +1,117 @@
+From b20fc4d3fbfef67b4724af34c8928f7a294d231e Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 07:17:49 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: keep vsram_md on
+ (7.1-r36)
+
+0041: MT6359 vsram_md gets regulator-always-on. With only the APU supply
+kept on (r35) the phone still reset 31.7 s after boot in four of ten
+boots, right after "vsram_md: disabling". The MediaTek kernel never
+switches such rails off (its mt6359_regulator_disable() refuses
+use_count 0 regulators, and the modem driver drives the modem rails
+through PMIC registers); mainline does, in the regulator late cleanup.
+mt8195-demo.dts keeps vsram_md on as well.
+
+r36: ten reboots in a row, each up over 60 s with no extra reset,
+vsram_md and vapu no longer disabled, no vblank timeouts; power key
+display off/on works.
+
+Upstream searched: mainline mt6359.dtsi users; MiCode begonia-r-oss
+mt6359-regulator.c and eccci md_sys1_platform.c (reference only).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-mt6785-xiaomi-begonia-keep-vsram_.patch | 53 +++++++++++++++++++
+ .../APKBUILD                                  |  4 +-
+ 2 files changed, 56 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch
+new file mode 100644
+index 0000000000..5d772c2047
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch
+@@ -0,0 +1,53 @@
++From 756abafa2d60fcf4aa6ae65bfccf215cdd063034 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 06:57:26 +0800
++Subject: [PATCH 41/41] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep
++ vsram_md on
++
++After "keep the APU supply on" the phone still reset 31.7 s after
++boot in four boots out of the next ten, now right after
++"vsram_md: disabling" (the last journal line each time; no oops or
++panic in pstore). In the earlier resets vsram_md had also just been
++switched off, right before vapu.
++
++LK leaves the modem SRAM supply on together with vmodem, which already
++has to stay on. The MediaTek kernel never switches it off: its
++mt6359_regulator_disable() refuses to disable a regulator with
++use_count 0, which is exactly what the regulator late cleanup does, and
++the modem driver (eccci md_sys1_platform.c, vmd1_pmic_setting_on())
++drives the modem rails through PMIC registers rather than the regulator
++API. Mainline's driver has no such guard, so the rail has to be marked
++always-on, as mt8195-demo.dts does for vsram_md.
++
++Upstream searched: mainline mt6359.dtsi users (mt8195-demo keeps
++vsram_md always on); MiCode begonia-r-oss mt6359-regulator.c and eccci
++used as hardware/behaviour reference only.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi  | 9 +++++++++
++ 1 file changed, 9 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 0ac35a08f4..b1dbcbbad2 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -853,6 +853,15 @@ &mt6359_vmodem_buck_reg {
++ 	regulator-always-on;
++ };
++ 
+++&mt6359_vsram_md_ldo_reg {
+++	/*
+++	 * Modem SRAM supply, left on by LK like vmodem. Switching it off as
+++	 * unused (regulator late cleanup, 30 s after boot) resets the SoC in
+++	 * a good part of the boots. Kept on as in mt8195-demo.dts.
+++	 */
+++	regulator-always-on;
+++};
+++
++ &btif {
++ 	status = "okay";
++ };
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 986ec2e64c..4c71ff99a9 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=35
++pkgrel=36
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -82,6 +82,7 @@ source="
+ 	0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
+ 	0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+ 	0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch
++	0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -158,4 +159,5 @@ a13d3ac4109ce608046ef1c7bbec80a8650f847d6737e80957a8e4c670f3811365cc75ca0c2551a9
+ 8b45e0ca223e356988da003ba13b912f6848905f9bcea2555d74eff1b467c374083e2716ce0feb280fdc10eedc85d312da3bea3d650e1e38d7338bbbd846b46c  0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
+ 9ec5280394edebb44a05501cfb2f8c6df20c3439e1a8045c382b6186719857acfb4cd016c5cf38866594db9a9e722516ab2af3b8845adcfdc21bd921f739c279  0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+ c38d945c7732318d3621e880e1e9d312789dff9f7e31b0b51b839204799126fedca9b9f740840de7123fbf8067c1952f4bfa7528acb6ec8497431f250acbeeae  0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch
++dd9e971c561fec699a17fb170d9e5472ab4b95b527ea8634814ec91519e16d3614d9bd105638593b15aa3505d9dcbb47c59381ddc75503e7769e4f588003ec9e  0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch
+ "
+-- 
+2.43.0
+
