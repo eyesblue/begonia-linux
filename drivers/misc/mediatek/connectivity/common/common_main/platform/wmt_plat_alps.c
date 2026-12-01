@@ -1282,7 +1282,7 @@ static INT32 wmt_plat_cmb_i2s_ctrl(ENUM_PIN_STATE state)
 
 static INT32 wmt_plat_soc_i2s_ctrl(ENUM_PIN_STATE state)
 {
-	WMT_PLAT_PR_WARN("host i2s pin not defined!!!\n");
+	WMT_PLAT_PR_DBG("host i2s pin not defined\n");
 
 	return 0;
 }
@@ -1331,7 +1331,7 @@ static INT32 wmt_plat_cmb_gps_sync_ctrl(ENUM_PIN_STATE state)
 
 static INT32 wmt_plat_soc_gps_sync_ctrl(ENUM_PIN_STATE state)
 {
-	WMT_PLAT_PR_WARN("host gps sync pin not defined!!!\n");
+	WMT_PLAT_PR_DBG("host gps sync pin not defined\n");
 
 	return 0;
 }
@@ -1379,7 +1379,7 @@ static INT32 wmt_plat_soc_gps_lna_ctrl(ENUM_PIN_STATE state)
 	WMT_PLAT_PR_DBG("ENTER++\n");
 	consys_pinctrl = mtk_wcn_consys_get_pinctrl();
 	if (!consys_pinctrl) {
-		WMT_PLAT_PR_ERR("get consys pinctrl fail\n");
+		WMT_PLAT_PR_DBG("no consys pinctrl for the GPS LNA pin\n");
 		return 0;
 	}
 
