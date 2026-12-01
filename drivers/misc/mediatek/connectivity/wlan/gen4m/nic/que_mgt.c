@@ -8377,13 +8377,14 @@ u_int8_t qmHandleRxReplay(struct ADAPTER *prAdapter,
 
 	prDetRplyInfo = aisGetDetRplyInfo(prAdapter,
 		secGetBssIdxByRfb(prAdapter, prSwRfb));
-	/* TODO : Need check fw rekey while fw rekey event. */
-	if (ucKeyID != prDetRplyInfo->ucCurKeyId) {
-		DBGLOG(QM, TRACE,
-			"use last keyID while detect replay information.(0x%x->0x%x)\n",
-			prDetRplyInfo->ucCurKeyId, ucKeyID);
-		ucKeyID = prDetRplyInfo->ucCurKeyId;
-	}
+	/*
+	 * Track the PN per key index, as mac80211 does. During a group
+	 * rekey the AP keeps sending with the old key for a while; checking
+	 * those frames against the new key's record seeds it with the old
+	 * key's (large) PN, and every frame under the new key, whose PN
+	 * starts again from zero, is then dropped as a replay: broadcast
+	 * and multicast (ARP, ND) stop until the new PN catches up.
+	 */
 
 	if (prDetRplyInfo->arReplayPNInfo[ucKeyID].fgFirstPkt) {
 		prDetRplyInfo->arReplayPNInfo[ucKeyID].fgFirstPkt = FALSE;
