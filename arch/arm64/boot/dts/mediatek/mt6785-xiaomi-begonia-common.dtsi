@@ -16,6 +16,13 @@
 / {
 	chassis-type = "handset";
 
+	irled {
+		compatible = "pwm-ir-tx";
+		pwms = <&pwm0 0 26316>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&irled_pins>;
+	};
+
 	/*
 	 * 4500 mAh Li-ion battery (BM4J). The OCV table is the 25 degC
 	 * profile of the vendor fuel gauge data (battery id 0; the other two
@@ -573,6 +580,12 @@
 		};
 	};
 
+	irled_pins: irled-pins {
+		pins-ir {
+			pinmux = <PINMUX_GPIO26__FUNC_PWM_0>;
+		};
+	};
+
 	i2c0_pins: i2c0-pins {
 		pins-bus {
 			pinmux = <PINMUX_GPIO51__FUNC_SCL0>,
@@ -728,6 +741,10 @@
 
 		status = "disabled";
 	};
+};
+
+&pwm0 {
+	status = "okay";
 };
 
 &pmic {
