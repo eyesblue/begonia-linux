@@ -869,6 +869,15 @@
 	regulator-always-on;
 };
 
+&mt6359_vsram_md_ldo_reg {
+	/*
+	 * Modem SRAM supply, left on by LK like vmodem. Switching it off as
+	 * unused (regulator late cleanup, 30 s after boot) resets the SoC in
+	 * a good part of the boots. Kept on as in mt8195-demo.dts.
+	 */
+	regulator-always-on;
+};
+
 &btif {
 	status = "okay";
 };
