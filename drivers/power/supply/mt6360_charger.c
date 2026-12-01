@@ -134,6 +134,9 @@ struct mt6360_chg_info {
 	bool bc12_en;
 	int psy_usb_type;
 	struct work_struct chrdet_work;
+	struct delayed_work aicr_work;
+	struct device_node *tcpc_np;
+	struct notifier_block psy_nb;
 };
 
 enum mt6360_iinlmtsel {
@@ -560,6 +563,87 @@ static enum power_supply_property mt6360_charger_properties[] = {
 	POWER_SUPPLY_PROP_USB_TYPE,
 };
 
+struct mt6360_tcpc_current {
+	struct device_node *np;
+	int current_max;
+};
+
+static int mt6360_chg_tcpc_current(struct power_supply *psy, void *data)
+{
+	struct mt6360_tcpc_current *tc = data;
+	union power_supply_propval val;
+
+	if (psy->dev.of_node != tc->np)
+		return 0;
+
+	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_CURRENT_MAX, &val))
+		tc->current_max = val.intval;
+
+	return 1;
+}
+
+/*
+ * Input current limit for the attached charger: the BC1.2 limit, or what
+ * the USB Type-C port manager of the MT6360 TCPC advertises (Rp current or
+ * negotiated PD contract) if that is higher.
+ */
+static void mt6360_chg_aicr_work(struct work_struct *work)
+{
+	struct mt6360_chg_info *mci = container_of(work, struct mt6360_chg_info,
+						   aicr_work.work);
+	struct mt6360_tcpc_current tc = { .np = mci->tcpc_np };
+	union power_supply_propval val;
+	int aicr;
+
+	switch (mci->psy_usb_type) {
+	case POWER_SUPPLY_USB_TYPE_DCP:
+	case POWER_SUPPLY_USB_TYPE_CDP:
+		aicr = 1500000;
+		break;
+	default:
+		aicr = 500000;
+		break;
+	}
+
+	if (tc.np) {
+		power_supply_for_each_psy(&tc, mt6360_chg_tcpc_current);
+		aicr = max(aicr, tc.current_max);
+	}
+
+	val.intval = min(aicr, MT6360_AICR_MAX);
+	if (mt6360_charger_set_aicr(mci, &val))
+		return;
+
+	dev_dbg(mci->dev, "input current limit set to %d uA\n", val.intval);
+	power_supply_changed(mci->psy);
+}
+
+static int mt6360_chg_psy_notifier(struct notifier_block *nb,
+				   unsigned long event, void *data)
+{
+	struct mt6360_chg_info *mci = container_of(nb, struct mt6360_chg_info, psy_nb);
+	struct power_supply *psy = data;
+
+	if (event == PSY_EVENT_PROP_CHANGED && mci->tcpc_np &&
+	    psy->dev.of_node == mci->tcpc_np)
+		mod_delayed_work(system_percpu_wq, &mci->aicr_work,
+				 msecs_to_jiffies(300));
+
+	return NOTIFY_OK;
+}
+
+static void mt6360_chg_unreg_notifier(void *data)
+{
+	struct mt6360_chg_info *mci = data;
+
+	power_supply_unreg_notifier(&mci->psy_nb);
+}
+
+static void mt6360_chg_put_tcpc_np(void *data)
+{
+	of_node_put(data);
+}
+
 static const struct power_supply_desc mt6360_charger_desc = {
 	.type			= POWER_SUPPLY_TYPE_USB,
 	.properties		= mt6360_charger_properties,
@@ -645,8 +729,10 @@ static irqreturn_t mt6360_pmu_attach_i_handler(int irq, void *data)
 	}
 
 	dev_dbg(mci->dev, "Received attach interrupt, chg_type = %d\n", mci->psy_usb_type);
-	if (last_usb_type != mci->psy_usb_type)
+	if (last_usb_type != mci->psy_usb_type) {
 		power_supply_changed(mci->psy);
+		mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
+	}
 out:
 	mutex_unlock(&mci->chgdet_lock);
 	return IRQ_HANDLED;
@@ -670,7 +756,7 @@ static void mt6360_handle_chrdet_ext_evt(struct mt6360_chg_info *mci)
 	if (!pwr_rdy) {
 		mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_UNKNOWN;
 		power_supply_changed(mci->psy);
-
+		mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
 	}
 	ret = regmap_update_bits(mci->regmap,
 				 MT6360_PMU_DEVICE_TYPE,
@@ -775,6 +861,44 @@ static int mt6360_chg_init_setting(struct mt6360_chg_info *mci)
 	return 0;
 }
 
+/* Charge current and voltage from the monitored-battery, if described */
+static int mt6360_chg_apply_battery_info(struct mt6360_chg_info *mci)
+{
+	struct power_supply_battery_info *info;
+	union power_supply_propval val;
+	int ret;
+
+	/* The core only fills psy->battery_info for battery-type supplies */
+	ret = power_supply_get_battery_info(mci->psy, &info);
+	if (ret == -ENOMEM)
+		return ret;
+	if (ret)
+		return 0;
+
+	if (info->constant_charge_current_max_ua > 0) {
+		val.intval = info->constant_charge_current_max_ua;
+		ret = mt6360_charger_set_ichg(mci, &val);
+		if (ret)
+			return ret;
+	}
+
+	if (info->constant_charge_voltage_max_uv > 0) {
+		val.intval = info->constant_charge_voltage_max_uv;
+		ret = mt6360_charger_set_cv(mci, &val);
+		if (ret)
+			return ret;
+	}
+
+	if (info->charge_term_current_ua > 0) {
+		val.intval = info->charge_term_current_ua;
+		ret = mt6360_charger_set_ieoc(mci, &val);
+		if (ret)
+			return ret;
+	}
+
+	return 0;
+}
+
 static int mt6360_charger_probe(struct platform_device *pdev)
 {
 	struct mt6360_chg_info *mci;
@@ -791,6 +915,10 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 	mutex_init(&mci->chgdet_lock);
 	platform_set_drvdata(pdev, mci);
 	ret = devm_work_autocancel(&pdev->dev, &mci->chrdet_work, mt6360_chrdet_work);
+	if (ret)
+		return dev_err_probe(&pdev->dev, ret, "Failed to set delayed work\n");
+	ret = devm_delayed_work_autocancel(&pdev->dev, &mci->aicr_work,
+					   mt6360_chg_aicr_work);
 	if (ret)
 		return dev_err_probe(&pdev->dev, ret, "Failed to set delayed work\n");
 
@@ -816,6 +944,35 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 		return dev_err_probe(&pdev->dev, PTR_ERR(mci->psy),
 				     "Failed to register power supply dev\n");
 
+	ret = mt6360_chg_apply_battery_info(mci);
+	if (ret)
+		return dev_err_probe(&pdev->dev, ret,
+				     "Failed to apply battery info\n");
+
+	/*
+	 * Follow the Type-C port manager of the sibling TCPC for the input
+	 * current limit. This is a notifier rather than a "power-supplies"
+	 * link because the TCPC in turn uses our OTG VBUS regulator.
+	 */
+	if (pdev->dev.parent)
+		mci->tcpc_np = of_get_compatible_child(pdev->dev.parent->of_node,
+						       "mediatek,mt6360-tcpc");
+	if (mci->tcpc_np) {
+		ret = devm_add_action_or_reset(&pdev->dev, mt6360_chg_put_tcpc_np,
+					       mci->tcpc_np);
+		if (ret)
+			return ret;
+
+		mci->psy_nb.notifier_call = mt6360_chg_psy_notifier;
+		ret = power_supply_reg_notifier(&mci->psy_nb);
+		if (ret)
+			return dev_err_probe(&pdev->dev, ret,
+					     "Failed to register psy notifier\n");
+		ret = devm_add_action_or_reset(&pdev->dev, mt6360_chg_unreg_notifier,
+					       mci);
+		if (ret)
+			return ret;
+	}
 
 	ret = mt6360_chg_irq_register(pdev);
 	if (ret)
@@ -829,6 +986,7 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 		return PTR_ERR(mci->otg_rdev);
 
 	schedule_work(&mci->chrdet_work);
+	mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
 
 	return 0;
 }

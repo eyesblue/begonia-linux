@@ -20,8 +20,9 @@
 	 * 4500 mAh Li-ion battery (BM4J). The OCV table is the 25 degC
 	 * profile of the vendor fuel gauge data (battery id 0; the other two
 	 * cell vendors differ by less than 10 mV), with 0% at 3.40 V, the
-	 * vendor shutdown voltage. The charge voltage matches the MT6360
-	 * charger setting. The internal resistance is the one seen by the
+	 * vendor shutdown voltage. The charge current is the vendor setting
+	 * for 5 V chargers; the charge voltage is the MediaTek default (the
+	 * vendor kernel uses 4.39 V). The internal resistance is the one seen by the
 	 * PMIC (cell, PCB and connector), measured as 218 mOhm from a
 	 * 1.4 A load step at 25 degC.
 	 */
@@ -30,7 +31,9 @@
 		device-chemistry = "lithium-ion-polymer";
 		charge-full-design-microamp-hours = <4500000>;
 		voltage-min-design-microvolt = <3400000>;
+		constant-charge-current-max-microamp = <1800000>;
 		constant-charge-voltage-max-microvolt = <4350000>;
+		charge-term-current-microamp = <200000>;
 		factory-internal-resistance-micro-ohms = <220000>;
 		ocv-capacity-celsius = <25>;
 		ocv-capacity-table-0 = <4372000 100 4312570 95 4254948 90 4198303 85
@@ -326,6 +329,7 @@
 		mt6360_charger: charger {
 			compatible = "mediatek,mt6360-chg";
 			richtek,vinovp-microvolt = <14500000>;
+			monitored-battery = <&battery>;
 
 			otg_vbus_regulator: usb-otg-vbus-regulator {
 				regulator-name = "usb-otg-vbus";
