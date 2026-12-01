@@ -417,7 +417,7 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
 
 	consys_pinctrl = devm_pinctrl_get(&pdev->dev);
 	if (IS_ERR(consys_pinctrl)) {
-		WMT_PLAT_PR_ERR("cannot find consys pinctrl.\n");
+		WMT_PLAT_PR_INFO("no consys pinctrl (GPS LNA pin unused)\n");
 		consys_pinctrl = NULL;
 	}
 
