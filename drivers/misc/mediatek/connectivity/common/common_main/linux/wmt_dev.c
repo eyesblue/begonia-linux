@@ -1639,13 +1639,17 @@ static INT32 WMT_init(VOID)
 	gWmtInitStatus = WMT_INIT_START;
 	init_waitqueue_head((wait_queue_head_t *) &gWmtInitWq);
 	/* begonia: hif_sdio transport removed (BTIF-only SoC) */
-	stp_drv_init();
+	ret = stp_drv_init();
+	if (ret) {
+		WMT_ERR_FUNC("stp_drv_init() fails (%d)\n", ret);
+		gWmtInitStatus = WMT_INIT_NOT_START;
+		return ret;
+	}
 
 	ret = register_chrdev_region(devID, WMT_DEV_NUM, WMT_DRIVER_NAME);
 	if (ret) {
 		WMT_ERR_FUNC("fail to register chrdev\n");
-		gWmtInitStatus = WMT_INIT_NOT_START;
-		return ret;
+		goto err_stp;
 	}
 
 	cdev_init(&gWmtCdev, &gWmtFops);
@@ -1654,18 +1658,25 @@ static INT32 WMT_init(VOID)
 	cdevErr = cdev_add(&gWmtCdev, devID, WMT_DEV_NUM);
 	if (cdevErr) {
 		WMT_ERR_FUNC("cdev_add() fails (%d)\n", cdevErr);
-		goto error;
+		ret = cdevErr;
+		goto err_region;
 	}
 	WMT_INFO_FUNC("driver(major %d) installed\n", gWmtMajor);
 
 #if WMT_CREATE_NODE_DYNAMIC
 	/* 4.14->6.4: class_create() no longer takes an owner argument. */
 	wmt_class = class_create("stpwmt");
-	if (IS_ERR(wmt_class))
-		goto error;
+	if (IS_ERR(wmt_class)) {
+		ret = PTR_ERR(wmt_class);
+		wmt_class = NULL;
+		goto err_cdev;
+	}
 	wmt_dev = device_create(wmt_class, NULL, devID, NULL, "stpwmt");
-	if (IS_ERR(wmt_dev))
-		goto error;
+	if (IS_ERR(wmt_dev)) {
+		ret = PTR_ERR(wmt_dev);
+		wmt_dev = NULL;
+		goto err_class;
+	}
 #endif
 
 #if 0
@@ -1693,7 +1704,9 @@ static INT32 WMT_init(VOID)
 	ret = wmt_lib_init();
 	if (ret) {
 		WMT_ERR_FUNC("wmt_lib_init() fails (%d)\n", ret);
-		goto error;
+		/* undo whatever wmt_lib_init() got to (threads, timers, platform) */
+		wmt_lib_deinit();
+		goto err_dev;
 	}
 #if CFG_WMT_DBG_SUPPORT
 	wmt_dev_dbg_setup();
@@ -1741,33 +1754,30 @@ static INT32 WMT_init(VOID)
 
 	return 0;
 
-error:
-	wmt_lib_deinit();
-#if CFG_WMT_DBG_SUPPORT
-	wmt_dev_dbg_remove();
-#endif
-	wmt_dev_user_proc_remove();
+	/*
+	 * begonia: unwind only what was set up. The old single error label ran
+	 * wmt_lib_deinit() before wmt_lib_init(), passed ERR_PTR/NULL to
+	 * device_destroy()/class_destroy(), never released the chrdev region
+	 * (ret was non-zero there) and left the STP core registered.
+	 */
+err_dev:
 #if WMT_CREATE_NODE_DYNAMIC
-	if (!(IS_ERR(wmt_dev)))
-		device_destroy(wmt_class, devID);
-	if (!(IS_ERR(wmt_class))) {
-		class_destroy(wmt_class);
-		wmt_class = NULL;
-	}
+	device_destroy(wmt_class, devID);
+	wmt_dev = NULL;
+err_class:
+	class_destroy(wmt_class);
+	wmt_class = NULL;
+err_cdev:
 #endif
-
-	if (cdevErr == 0)
-		cdev_del(&gWmtCdev);
-
-	if (ret == 0) {
-		unregister_chrdev_region(devID, WMT_DEV_NUM);
-		gWmtMajor = -1;
-	}
-
+	cdev_del(&gWmtCdev);
+err_region:
+	unregister_chrdev_region(devID, WMT_DEV_NUM);
+err_stp:
+	stp_drv_exit();
 	gWmtInitStatus = WMT_INIT_NOT_START;
-	WMT_ERR_FUNC("fail\n");
+	WMT_ERR_FUNC("fail (%d)\n", ret);
 
-	return -1;
+	return ret ? ret : -1;
 }
 
 static VOID WMT_exit(VOID)

@@ -301,6 +301,7 @@ static int wmt_detect_driver_init(void)
 	dev_t devID = MKDEV(gWmtDetectMajor, 0);
 	int cdevErr = -1;
 	int ret = -1;
+	int drv_err = 0;
 
 	/*init SDIO-DETECT module */
 	sdio_detect_init();
@@ -363,11 +364,22 @@ static int wmt_detect_driver_init(void)
 				   soc_chipid, wmt_detect_get_chip_type());
 	}
 
-	ret = mtk_wcn_common_drv_init();
-	if (ret)
-		WMT_DETECT_PR_ERR("headless DO_MODULE_INIT (common_drv_init) fail ret:%d\n", ret);
+	/*
+	 * begonia: fail the module load if WMT did not come up. Staying loaded
+	 * let Wi-Fi/BT callers reach an uninitialised WMT core, and there is no
+	 * launcher here to retry DO_MODULE_INIT through /dev/wmtdetect.
+	 */
+	drv_err = mtk_wcn_common_drv_init();
+	if (drv_err) {
+		WMT_DETECT_PR_ERR("headless DO_MODULE_INIT (common_drv_init) fail ret:%d\n", drv_err);
+		goto err3;
+	}
 
 	return 0;
+
+err3:
+	device_destroy(pDetectClass, devID);
+	pDetectDev = NULL;
 
 err2:
 
@@ -393,7 +405,9 @@ err0:
 	platform_driver_unregister(&wmt_detect_driver);
 #endif
 
-	return ret ? ret : -1;
+	if (ret)
+		return ret;
+	return drv_err ? drv_err : -1;
 }
 
 static void wmt_detect_driver_exit(void)
