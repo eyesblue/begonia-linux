@@ -1,0 +1,510 @@
+From cf1f60b176d88b8c5d7115a4f450af45161ed07e Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 04:43:41 +0800
+Subject: [PATCH 20/21] linux-postmarketos-mediatek-mt6785: quieten the vendor
+ WMT/STP logs (7.1-r30)
+
+0032-0037: no trace_printk() in the connectivity modules (no "DEBUG
+kernel" notice at load), WMT/STP/HIF info messages at info level and
+loud ones at debug level, unset WMT config fields, optional consys pins
+and normal power-up steps no longer logged as errors, and an explicit
+WMT power-on that races with Bluetooth's function-on succeeds instead
+of asserting. Warning/error lines in dmesg after boot: 223 -> 65.
+
+Upstream searched: include/linux/kernel.h (trace_printk is for
+temporary debugging); the WMT/STP stack has no mainline counterpart.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...connectivity-do-not-use-trace_printk.patch |  48 +++++++
+ ...vity-log-WMT-STP-info-messages-at-in.patch | 119 ++++++++++++++++++
+ ...vity-do-not-report-unset-WMT-config-.patch |  35 ++++++
+ ...vity-quiet-the-optional-consys-pin-m.patch |  65 ++++++++++
+ ...vity-accept-an-explicit-WMT-power-on.patch |  46 +++++++
+ ...vity-do-not-log-normal-WMT-steps-as-.patch |  88 +++++++++++++
+ .../APKBUILD                                  |  14 ++-
+ 7 files changed, 414 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0032-begonia-connectivity-do-not-use-trace_printk.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0033-begonia-connectivity-log-WMT-STP-info-messages-at-in.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0034-begonia-connectivity-do-not-report-unset-WMT-config-.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0035-begonia-connectivity-quiet-the-optional-consys-pin-m.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0036-begonia-connectivity-accept-an-explicit-WMT-power-on.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0032-begonia-connectivity-do-not-use-trace_printk.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0032-begonia-connectivity-do-not-use-trace_printk.patch
+new file mode 100644
+index 0000000000..7ecce12ad6
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0032-begonia-connectivity-do-not-use-trace_printk.patch
+@@ -0,0 +1,48 @@
++From c4a448aaa2c2264ad8d52f738f72ceb5b145900d Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 22:36:46 +0800
++Subject: [PATCH 32/37] begonia: connectivity: do not use trace_printk()
++
++osal_ftrace_print() (WMT) and tracing_mark_write() (gen4m) call
++trace_printk(). Both are switched off at run time, but a module that
++contains trace_printk() makes the kernel allocate the trace_printk
++buffers and print the "trace_printk() being used ... DEBUG kernel"
++notice when it is loaded. trace_printk() is meant for temporary
++debugging only (include/linux/kernel.h); use pr_debug(), which can still
++be enabled through dynamic debug.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../misc/mediatek/connectivity/common/common_main/linux/osal.c  | 2 +-
++ drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c | 2 +-
++ 2 files changed, 2 insertions(+), 2 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
++index 0a10fc0b4d..cab20b3d35 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
++@@ -1539,7 +1539,7 @@ INT32 osal_ftrace_print(const PINT8 str, ...)
++ 		va_end(args);
++ 
++ 		if (ret > 0)
++-			trace_printk("%s\n", tempString);
+++			pr_debug("%s\n", tempString);
++ 	}
++ #endif
++ 	return ret;
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
++index 17d08ab330..2013d919a0 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
++@@ -231,7 +231,7 @@ void tracing_mark_write(const char *fmt, ...)
++ 	buf[BUFFER_SIZE - 1] = '\0';
++ 	va_end(ap);
++ 
++-	trace_printk("%s", buf);
+++	pr_debug("%s", buf);
++ }
++ #endif
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0033-begonia-connectivity-log-WMT-STP-info-messages-at-in.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0033-begonia-connectivity-log-WMT-STP-info-messages-at-in.patch
+new file mode 100644
+index 0000000000..f04bc11788
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0033-begonia-connectivity-log-WMT-STP-info-messages-at-in.patch
+@@ -0,0 +1,119 @@
++From abde7a7f2f8bb6bb39cb722ebe2c5cda1f9828c0 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 22:37:40 +0800
++Subject: [PATCH 33/37] begonia: connectivity: log WMT/STP info messages at
++ info level
++
++WMT_INFO_FUNC, HIF_SDIO_INFO_FUNC and STP_INFO_FUNC print through
++osal_warn_print() (pr_warn), and the LOUD variants too, so every
++firmware download, calibration and coexistence setting shows up as a
++kernel warning (about 90 lines per Wi-Fi/Bluetooth power-up in
++"dmesg -l warn"). Add osal_info_print() and use it for the info
++macros, and osal_dbg_print() (pr_debug) for the loud ones. The levels
++selected by gWmtDbgLvl/gStpDbgLvl/gHifSdioDbgLvl are unchanged.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../common/common_main/core/include/stp_core.h   |  2 +-
++ .../common/common_main/include/wmt_exp.h         |  4 ++--
++ .../common/common_main/linux/include/hif_sdio.h  |  4 ++--
++ .../common/common_main/linux/include/osal.h      |  1 +
++ .../connectivity/common/common_main/linux/osal.c | 16 ++++++++++++++++
++ 5 files changed, 22 insertions(+), 5 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/include/stp_core.h b/drivers/misc/mediatek/connectivity/common/common_main/core/include/stp_core.h
++index 2099131738..1dd32b7fd1 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/include/stp_core.h
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/include/stp_core.h
++@@ -62,7 +62,7 @@ extern INT32 gStpDbgLvl;
++ 
++ #define STP_INFO_FUNC(fmt, arg...)   do {\
++ 	if (gStpDbgLvl >= STP_LOG_INFO)\
++-		osal_warn_print(PFX "%s:[I] " fmt, __func__, ##arg);\
+++		osal_info_print(PFX "%s:[I] " fmt, __func__, ##arg);\
++ } while (0)
++ 
++ #define STP_WARN_RATELIMITED_FUNC(fmt, arg...)   do {\
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/include/wmt_exp.h b/drivers/misc/mediatek/connectivity/common/common_main/include/wmt_exp.h
++index ea08503a02..ee7880aa74 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/include/wmt_exp.h
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/include/wmt_exp.h
++@@ -43,12 +43,12 @@
++ #define WMT_LOUD_FUNC(fmt, arg...) \
++ do { \
++ 	if (gWmtDbgLvl >= WMT_LOG_LOUD) \
++-		osal_warn_print(DFT_TAG "[L]%s:"  fmt, __func__, ##arg); \
+++		osal_dbg_print(DFT_TAG "[L]%s:"  fmt, __func__, ##arg); \
++ } while (0)
++ #define WMT_INFO_FUNC(fmt, arg...)  \
++ do { \
++ 	if (gWmtDbgLvl >= WMT_LOG_INFO) \
++-		osal_warn_print(DFT_TAG "[I]%s:"  fmt, __func__, ##arg); \
+++		osal_info_print(DFT_TAG "[I]%s:"  fmt, __func__, ##arg); \
++ } while (0)
++ #define WMT_WARN_FUNC(fmt, arg...) \
++ do { \
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/include/hif_sdio.h b/drivers/misc/mediatek/connectivity/common/common_main/linux/include/hif_sdio.h
++index bafbc26fd8..ef3deeac76 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/include/hif_sdio.h
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/include/hif_sdio.h
++@@ -249,7 +249,7 @@ extern INT32 gHifSdioDbgLvl;
++ 
++ #define HIF_SDIO_LOUD_FUNC(fmt, arg...)	\
++ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_LOUD)	\
++-	osal_warn_print(DFT_TAG"[L]%s:"  fmt, __func__, ##arg);	\
+++	osal_dbg_print(DFT_TAG"[L]%s:"  fmt, __func__, ##arg);	\
++ } while (0)
++ #define HIF_SDIO_DBG_FUNC(fmt, arg...)	\
++ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_DBG)	\
++@@ -257,7 +257,7 @@ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_DBG)	\
++ } while (0)
++ #define HIF_SDIO_INFO_FUNC(fmt, arg...)	\
++ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_INFO)	\
++-	osal_warn_print(DFT_TAG"[I]%s:"  fmt, __func__, ##arg);	\
+++	osal_info_print(DFT_TAG"[I]%s:"  fmt, __func__, ##arg);	\
++ } while (0)
++ #define HIF_SDIO_WARN_FUNC(fmt, arg...)	\
++ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_WARN)	\
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/include/osal.h b/drivers/misc/mediatek/connectivity/common/common_main/linux/include/osal.h
++index c006d2f5cb..bb90a0dfa6 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/include/osal.h
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/include/osal.h
++@@ -308,6 +308,7 @@ INT32 osal_snprintf(PINT8 buf, UINT32 len, const PINT8 fmt, ...);
++ INT32 osal_err_print(const PINT8 str, ...);
++ INT32 osal_dbg_print(const PINT8 str, ...);
++ INT32 osal_warn_print(const PINT8 str, ...);
+++INT32 osal_info_print(const PINT8 str, ...);
++ 
++ INT32 osal_dbg_assert(INT32 expr, const PINT8 file, INT32 line);
++ INT32 osal_dbg_assert_aee(const PINT8 module, const PINT8 detail_description, ...);
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
++index cab20b3d35..36c3971620 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
++@@ -234,6 +234,22 @@ INT32 osal_warn_print(const PINT8 str, ...)
++ 	return ret;
++ }
++ 
+++INT32 osal_info_print(const PINT8 str, ...)
+++{
+++	va_list args;
+++	INT32 ret;
+++	INT8 tempString[DBG_LOG_STR_SIZE];
+++
+++	va_start(args, str);
+++	ret = vsnprintf(tempString, DBG_LOG_STR_SIZE, str, args);
+++	va_end(args);
+++
+++	if (ret > 0)
+++		pr_info("%s", tempString);
+++
+++	return ret;
+++}
+++
++ INT32 osal_dbg_assert(INT32 expr, const PINT8 file, INT32 line)
++ {
++ 	if (!expr) {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0034-begonia-connectivity-do-not-report-unset-WMT-config-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0034-begonia-connectivity-do-not-report-unset-WMT-config-.patch
+new file mode 100644
+index 0000000000..de934b105c
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0034-begonia-connectivity-do-not-report-unset-WMT-config-.patch
+@@ -0,0 +1,35 @@
++From 0270632296046862903adf40d34e19ffcc135adb Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 22:38:05 +0800
++Subject: [PATCH 34/37] begonia: connectivity: do not report unset WMT config
++ fields as errors
++
++After reading WMT_SOC.cfg, wmt_conf_parse() writes every field back to
++a string for a debug dump. The writer returns NULL for fields the
++config file does not set (coex_wmt_antsel_invert_support,
++coex_wmt_epa_elna, wifi_config on this phone), and that was logged as
++"failed to parse" at error level on every boot, although nothing failed
++and the defaults are used. Log it with the rest of the dump at debug
++level.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mediatek/connectivity/common/common_main/core/wmt_conf.c    | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_conf.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_conf.c
++index 5d1d387c7a..96aa77be46 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_conf.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_conf.c
++@@ -568,7 +568,7 @@ static INT32 wmt_conf_parse(P_DEV_WMT pWmtDev, const PINT8 pInBuf, UINT32 size)
++ 			WMT_DBG_FUNC("#%d(%s)=>%s\n", i, field->name, pa);
++ 			osal_free(pa);
++ 		} else
++-			WMT_ERR_FUNC("failed to parse '%s'.\n", field->name);
+++			WMT_DBG_FUNC("#%d(%s) not set\n", i, field->name);
++ 	}
++ 	osal_free(pBuf);
++ 	return 0;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0035-begonia-connectivity-quiet-the-optional-consys-pin-m.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0035-begonia-connectivity-quiet-the-optional-consys-pin-m.patch
+new file mode 100644
+index 0000000000..656704f2bc
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0035-begonia-connectivity-quiet-the-optional-consys-pin-m.patch
+@@ -0,0 +1,65 @@
++From 2603cbcc67aa18c3582603e08a076416f400a95e Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 22:38:24 +0800
++Subject: [PATCH 35/37] begonia: connectivity: quiet the optional consys pin
++ messages
++
++The consys node has no pinctrl on begonia: its only use is the GPS LNA
++pin, and GPS is not supported. The SoC (CONNSYS) variant also has no
++host I2S or GPS sync pin, and the stubs for them warn on every Wi-Fi or
++Bluetooth power-up. None of this is an error; log the missing pinctrl
++once at info level and the rest at debug level.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../common/common_main/platform/mtk_wcn_consys_hw.c         | 2 +-
++ .../common/common_main/platform/wmt_plat_alps.c             | 6 +++---
++ 2 files changed, 4 insertions(+), 4 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++index d659780e48..a5936f13b3 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++@@ -417,7 +417,7 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
++ 
++ 	consys_pinctrl = devm_pinctrl_get(&pdev->dev);
++ 	if (IS_ERR(consys_pinctrl)) {
++-		WMT_PLAT_PR_ERR("cannot find consys pinctrl.\n");
+++		WMT_PLAT_PR_INFO("no consys pinctrl (GPS LNA pin unused)\n");
++ 		consys_pinctrl = NULL;
++ 	}
++ 
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
++index 8a057249d0..7a3bcb99cc 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
++@@ -1282,7 +1282,7 @@ static INT32 wmt_plat_cmb_i2s_ctrl(ENUM_PIN_STATE state)
++ 
++ static INT32 wmt_plat_soc_i2s_ctrl(ENUM_PIN_STATE state)
++ {
++-	WMT_PLAT_PR_WARN("host i2s pin not defined!!!\n");
+++	WMT_PLAT_PR_DBG("host i2s pin not defined\n");
++ 
++ 	return 0;
++ }
++@@ -1331,7 +1331,7 @@ static INT32 wmt_plat_cmb_gps_sync_ctrl(ENUM_PIN_STATE state)
++ 
++ static INT32 wmt_plat_soc_gps_sync_ctrl(ENUM_PIN_STATE state)
++ {
++-	WMT_PLAT_PR_WARN("host gps sync pin not defined!!!\n");
+++	WMT_PLAT_PR_DBG("host gps sync pin not defined\n");
++ 
++ 	return 0;
++ }
++@@ -1379,7 +1379,7 @@ static INT32 wmt_plat_soc_gps_lna_ctrl(ENUM_PIN_STATE state)
++ 	WMT_PLAT_PR_DBG("ENTER++\n");
++ 	consys_pinctrl = mtk_wcn_consys_get_pinctrl();
++ 	if (!consys_pinctrl) {
++-		WMT_PLAT_PR_ERR("get consys pinctrl fail\n");
+++		WMT_PLAT_PR_DBG("no consys pinctrl for the GPS LNA pin\n");
++ 		return 0;
++ 	}
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0036-begonia-connectivity-accept-an-explicit-WMT-power-on.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0036-begonia-connectivity-accept-an-explicit-WMT-power-on.patch
+new file mode 100644
+index 0000000000..2972aecb07
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0036-begonia-connectivity-accept-an-explicit-WMT-power-on.patch
+@@ -0,0 +1,46 @@
++From 7412a457de5ed4988cb7a826a6d7934d6cce9607 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 22:39:15 +0800
++Subject: [PATCH 36/37] begonia: connectivity: accept an explicit WMT power-on
++ when WMT is on
++
++mtk_wcn_wmt_func_ctrl() queues a separate WMT power-on before a Wi-Fi
++function-on when it sees WMT not yet FUNC_ON. When Bluetooth is being
++brought up at the same time (both are started at boot), WMT is FUNC_ON
++by the time the queued op runs, and opfunc_pwr_on() logs "already
++powered on", asserts and fails the op; Wi-Fi then comes up anyway.
++Ops run one at a time in the wmtd thread, so check there: if WMT is
++already FUNC_ON, the power-on has nothing to do and succeeds. The
++internal callers only power on when WMT is not FUNC_ON, so they are not
++affected.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../connectivity/common/common_main/core/wmt_core.c   | 11 +++++++++++
++ 1 file changed, 11 insertions(+)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
++index 12edb8a647..3157331597 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
++@@ -1144,6 +1144,17 @@ static INT32 opfunc_pwr_on(P_WMT_OP pWmtOp)
++ 	ULONG ctrlPa2;
++ 	INT32 retry = WMT_PWRON_RTY_DFT;
++ 
+++	/*
+++	 * The explicit power-on that mtk_wcn_wmt_func_ctrl() queues before a
+++	 * Wi-Fi function-on can run after another function (Bluetooth) has
+++	 * already brought WMT up; that is not an error. The internal callers
+++	 * only power on when WMT is not FUNC_ON.
+++	 */
+++	if (gMtkWmtCtx.eDrvStatus[WMTDRV_TYPE_WMT] == DRV_STS_FUNC_ON) {
+++		WMT_DBG_FUNC("WMT-CORE: already on\n");
+++		return 0;
+++	}
+++
++ 	if (gMtkWmtCtx.eDrvStatus[WMTDRV_TYPE_WMT] != DRV_STS_POWER_OFF) {
++ 		WMT_ERR_FUNC("WMT-CORE: already powered on, WMT DRV_STS_[0x%x]\n",
++ 			     gMtkWmtCtx.eDrvStatus[WMTDRV_TYPE_WMT]);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch
+new file mode 100644
+index 0000000000..703d6a61ca
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch
+@@ -0,0 +1,88 @@
++From 810e686ffbd2a208cdc5ccabd2013d95a80a03bb Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 22:39:37 +0800
++Subject: [PATCH 37/37] begonia: connectivity: do not log normal WMT steps as
++ errors
++
++Several messages on the normal power-up path are printed with
++WMT_ERR_FUNC/WMT_PLAT_PR_ERR:
++- "WMT HIF info added" when the BTIF HIF is registered;
++- "Read CONSYS version id" on each poll before CONNSYS reports its id;
++- "NULL patchinfo pointer" for driver types that have no ROM patch;
++- "not implemented yet hifType: 0x2" from opfunc_wlan_probe(): on the
++  SoC variant Wi-Fi is not reached through a WMT HIF and the probe
++  continues normally.
++Log them at info or debug level.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../connectivity/common/common_main/core/wmt_core.c         | 6 +++---
++ .../connectivity/common/common_main/core/wmt_ctrl.c         | 4 ++--
++ .../connectivity/common/common_main/platform/mt6785.c       | 2 +-
++ 3 files changed, 6 insertions(+), 6 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
++index 3157331597..a942c847c7 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
++@@ -1123,11 +1123,11 @@ static INT32 opfunc_hif_conf(P_WMT_OP pWmtOp)
++ 	}
++ 
++ 	if (gMtkWmtCtx.wmtInfoBit & WMT_OP_HIF_BIT) {
++-		WMT_ERR_FUNC("WMT-CORE: WMT HIF already exist. Just return\n");
+++		WMT_INFO_FUNC("WMT-CORE: WMT HIF already exist. Just return\n");
++ 		return 0;
++ 	} else {
++ 		gMtkWmtCtx.wmtInfoBit |= WMT_OP_HIF_BIT;
++-		WMT_ERR_FUNC("WMT-CORE: WMT HIF info added\n");
+++		WMT_INFO_FUNC("WMT-CORE: WMT HIF info added\n");
++ 	}
++ 
++ 	osal_memcpy(&gMtkWmtCtx.wmtHifConf,
++@@ -3434,7 +3434,7 @@ static INT32 opfunc_wlan_probe(P_WMT_OP pWmtOp)
++ 			goto done;
++ 		}
++ 	} else {
++-		WMT_ERR_FUNC("not implemented yet hifType: 0x%x, unspecified wifi_hif\n",
+++		WMT_DBG_FUNC("no WMT HIF step for hifType 0x%x (SoC Wi-Fi)\n",
++ 				gMtkWmtCtx.wmtHifConf.hifType);
++ 		/* TODO:  Wi-Fi/WMT uses other interfaces. NOT IMPLEMENTED YET! */
++ 	}
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
++index 07f73692e5..488fbe62cd 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
++@@ -624,7 +624,7 @@ INT32 wmt_ctrl_get_patch_info(P_WMT_CTRL_DATA pWmtCtrlData)
++ 		WMT_DBG_FUNC("get 4 address bytes is 0x%2x,0x%2x,0x%2x,0x%2x", pAbuf[0], pAbuf[1],
++ 			     pAbuf[2], pAbuf[3]);
++ 	} else
++-		WMT_ERR_FUNC("NULL patchinfo pointer\n");
+++		WMT_DBG_FUNC("no patch info for this type\n");
++ 
++ 	return 0;
++ }
++@@ -730,7 +730,7 @@ INT32 wmt_ctrl_get_rom_patch_info(P_WMT_CTRL_DATA pWmtCtrlData)
++ 			WMT_DBG_FUNC("get 4 address bytes is 0x%2x,0x%2x,0x%2x,0x%2x",
++ 					pAbuf[0], pAbuf[1], pAbuf[2], pAbuf[3]);
++ 		} else {
++-			WMT_ERR_FUNC("NULL patchinfo pointer\n");
+++			WMT_DBG_FUNC("no patch info for this type\n");
++ 			ret = 1;
++ 		}
++ 	} else {
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
++index 9cef384ab8..6ee5787e59 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
++@@ -1006,7 +1006,7 @@ static INT32 polling_consys_chipid(VOID)
++ 			consys_dl_rom_patch(consys_ver_id, consys_fw_ver);
++ 			break;
++ 		}
++-		WMT_PLAT_PR_ERR("Read CONSYS version id(0x%08x)", consys_ver_id);
+++		WMT_PLAT_PR_DBG("CONSYS version id not ready (0x%08x)\n", consys_ver_id);
++ 		msleep(20);
++ 	}
++ 	consys_ver_id = CONSYS_REG_READ(conn_reg.mcu_top_misc_off_base + CONSYS_CONF_ID_OFFSET);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 46ae578f26..61387db9dd 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=29
++pkgrel=30
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -73,6 +73,12 @@ source="
+ 	0029-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch
+ 	0030-mfd-ti-lmu-register-the-cells-with-fixed-ids-again.patch
+ 	0031-arm64-dts-mediatek-mt6785-add-subsys-clocks-to-the-I.patch
++	0032-begonia-connectivity-do-not-use-trace_printk.patch
++	0033-begonia-connectivity-log-WMT-STP-info-messages-at-in.patch
++	0034-begonia-connectivity-do-not-report-unset-WMT-config-.patch
++	0035-begonia-connectivity-quiet-the-optional-consys-pin-m.patch
++	0036-begonia-connectivity-accept-an-explicit-WMT-power-on.patch
++	0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -140,4 +146,10 @@ e1be5420f634778f64126c20b095ecb491abb8b34296af226f544c28dea77a0cc59c7273b6b134f7
+ e6b1d4389c0f12ed507e2098c301d84a19ee8ad414b5f21e44bfdc7947be53071c73f9e288e0f739b04516c26d5f65cd44508307581cadd4a4262084867429ba  0029-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch
+ 60da550840dd5d9eb96ede9aba03bfdcbeff042282413d256011311f99f45e58d9c1d095be9609e8a73ad9e4d842fbf2a2c4dcadef3e43cae301f00b344f4218  0030-mfd-ti-lmu-register-the-cells-with-fixed-ids-again.patch
+ 5166f563d8091f91a9ba3169d122d69255f4dd5ae72e7131df2605402f04cc9fb85e7a30845fdf672c7273afc4bb4554bab02e40018c24fe3f632deba0cc1cfc  0031-arm64-dts-mediatek-mt6785-add-subsys-clocks-to-the-I.patch
++af25364f7a3db9fedc12a068d22910e9f456abbf4741a0c233ed1990bc3c3a2fff193ac94bb7568b294e54f44c15a62b68bccc9e2fb58b945e4a270c14c17536  0032-begonia-connectivity-do-not-use-trace_printk.patch
++9731f1d725a5644c6bbb1403fa8888c6d074878e83738374359fdfa42d4af0526c746397a8bc28773c2a033e434a8a66a73180a8a40b768adeca2cbf07bfc576  0033-begonia-connectivity-log-WMT-STP-info-messages-at-in.patch
++4315310a823f88c3c4e85516748aac0a283b3cde1d2503026a5c7d8ba802d73b8cb1117a63c4e9d2f60dc4cc428a0f0ae921f4b7bdc6a938b2244bf5693632c9  0034-begonia-connectivity-do-not-report-unset-WMT-config-.patch
++dbf470c12bfa58a7f70cfde7c0945b536acdd2b7b99831987b254634fc744e2ca04b136c9ddb563da3bfab231afc32707d337fc51ddff813533ca43887c6db90  0035-begonia-connectivity-quiet-the-optional-consys-pin-m.patch
++d883bd9bc6a4c6195199e4da9fccdb055be73977b32ab19b18382284540345d6430e880ff513cd4523a31c71bbb2febe97e6f2c94b8a777cafa99b4efd894bea  0036-begonia-connectivity-accept-an-explicit-WMT-power-on.patch
++a13d3ac4109ce608046ef1c7bbec80a8650f847d6737e80957a8e4c670f3811365cc75ca0c2551a918bd6352f8d5b3e58a66292b8e8ebe940bfa19ac3fc3b69d  0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch
+ "
+-- 
+2.43.0
+

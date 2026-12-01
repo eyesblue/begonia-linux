@@ -1,0 +1,51 @@
+From 08c904e90cbff03a81a40d0413fe43ff01debef0 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 04:43:41 +0800
+Subject: [PATCH 21/21] device-xiaomi-begonia: default to s2idle (7-r9)
+
+"deep" suspend does not come back on this phone: with Wi-Fi off,
+rtcwake -m mem -s 20 left it unresponsive (no RTC wake, no power key),
+and only a forced power-off recovered it. Suspend-to-RAM on MediaTek
+needs the SPM firmware and SSPM handshake that only the MediaTek kernel
+provides. s2idle enters and resumes correctly. mem_sleep_default=s2idle
+is the kernel's own switch for this, so "systemctl suspend" cannot hang
+the phone; "deep" stays selectable in /sys/power/mem_sleep.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD            | 4 ++--
+ device/testing/device-xiaomi-begonia/kernel-cmdline.conf | 2 +-
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 566d83599f..5f0e1bcc17 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=8
++pkgrel=9
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -92,7 +92,7 @@ sha512sums="
+ 6c08e34a59e2cae5bfcf80cd073c038b5f8b9469b752ce8b527f111b58a559d89badcfcccaa0af1d49fca17750b44e9683f2db3cd05aa82475092de9e36e3a45  80-device-xiaomi-begonia.preset
+ 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+-2c3c4c57caa9b6812138955a574e849f7c080e2a3043f5228cba860a6a6d49c4bc9a3afc8948b954d6262effb7e8043ac4139a6b761cbd579fc5440ac3f756bd  kernel-cmdline.conf
++946428dbb6bb8c6140eec5f022e00f113408a315394873387410d2db4e916af7e915475211cc3cb826ce62ccdf9c015e093813cea246a1f9bd3e0c53aa75a978  kernel-cmdline.conf
+ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+ 85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
+ dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+diff --git a/device/testing/device-xiaomi-begonia/kernel-cmdline.conf b/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
+index 3cf5291ee8..4b3328022b 100644
+--- a/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
++++ b/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
+@@ -1 +1 @@
+-bootopt=64S3,32N2,64N2 fbcon=font:TER16x32 consoleblank=300 fw_devlink.sync_state=timeout
++bootopt=64S3,32N2,64N2 fbcon=font:TER16x32 consoleblank=300 fw_devlink.sync_state=timeout mem_sleep_default=s2idle
+-- 
+2.43.0
+
