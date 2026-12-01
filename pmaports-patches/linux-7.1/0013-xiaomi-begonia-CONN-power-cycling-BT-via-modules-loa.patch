@@ -1,0 +1,399 @@
+From a370ab84c7f1c475627638191300e66afa473cb0 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 14:36:11 +0800
+Subject: [PATCH] xiaomi-begonia: CONN power cycling, BT via modules-load
+ (7.1-r17, 7-r5)
+
+linux-postmarketos-mediatek-mt6785 7.1-r17:
+- 0020: switch the CONN genpd domain through runtime PM where stock
+  switched the scpsys "conn" clock; enable runtime PM on the gen4m AXI
+  device that shares the domain.
+- 0021: mark MT6785 CONN MTK_SCPD_KEEP_DEFAULT_OFF, as mainline does
+  for MT6893/MT8189/MT8192/MT8196/MT8365. Otherwise genpd keeps it on
+  until sync_state(), which never happens here (driverless dither and
+  postmask display nodes), and CONNSYS could not restart after a power
+  off.
+- 0022: gen4m aborts a pending station scan on WMT power off; cfg80211
+  otherwise kept it running and later scans failed with -EBUSY.
+
+device-xiaomi-begonia 7-r5: load btmtk_wmt through modules-load.conf
+(devicepkg-dev) instead of from mediatek-wifi, now that CONNSYS can be
+powered off and on again.
+
+Upstream searched: drivers/pmdomain/mediatek/*-pm-domains.h (CONN caps),
+pmdomain core sync_state/GENPD_FLAG_NO_STAY_ON, linux-arm-kernel thread
+"pmdomain: mediatek: Fix MT8183 hang on boot" (2026-07), devicepkg-dev.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD |   6 +-
+ .../device-xiaomi-begonia/mediatek-wifi.sh    |   9 +-
+ .../device-xiaomi-begonia/modules-load.conf   |   3 +
+ ...tch-the-CONN-power-domain-through-ru.patch | 157 ++++++++++++++++++
+ ...k-mt6785-keep-the-CONN-domain-defaul.patch |  34 ++++
+ ...rt-a-pending-station-scan-when-Wi-Fi.patch |  49 ++++++
+ .../APKBUILD                                  |   8 +-
+ 7 files changed, 255 insertions(+), 11 deletions(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/modules-load.conf
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 17cc53727c..5d69475945 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=4
++pkgrel=5
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -31,6 +31,7 @@ source="
+ 	mediatek-wifi.service
+ 	mediatek-wifi.sh
+ 	modules-initfs
++	modules-load.conf
+ "
+ 
+ build() {
+@@ -88,6 +89,7 @@ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a98
+ d89b08ef9888faae6cb96a378421669e6119023307a3b5a109e18b7f9e2c70e1f8b240ba8f9b9d22d319fa28e416565d06074d34382f482c9b037b7ab3f4861c  kernel-cmdline.conf
+ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+ 85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
+-7a2acbebdad4646e6e2c1241c53f6d43d253f46435068e8c08f5ac680f0d50a33bac1e651f2a30b81321e797186d5e77ef702546574708851479447133190b27  mediatek-wifi.sh
++dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+ c18b628e44b202cdf0f19dd495567abd1cfd5946ddc555ffd663b89f2dc051f088930c1bdcd74b0cf0dda4fe7e5e6f59cb49ffbd8c0d94046f649d2801e80d36  modules-initfs
++778f8b535d99a2b9fa8a55cbfe50bcb2012ba52f64e9be4b0609bebaf26f6fc3f3ebdf878c32b3a342508e26b5cf2057d922e4150b242e9a0d04b1f0a8a1a360  modules-load.conf
+ "
+diff --git a/device/testing/device-xiaomi-begonia/mediatek-wifi.sh b/device/testing/device-xiaomi-begonia/mediatek-wifi.sh
+index 3d43e6ae48..73ad8f9fa7 100644
+--- a/device/testing/device-xiaomi-begonia/mediatek-wifi.sh
++++ b/device/testing/device-xiaomi-begonia/mediatek-wifi.sh
+@@ -4,7 +4,7 @@
+ # autoprobe. Loading wlan_gen4m pulls in wmt_drv and mtk-vendor-btif;
+ # wmt_drv initialises WMT and creates /dev/wmtWifi during module init,
+ # and writing 1 there makes the conn MCU start Wi-Fi, after which gen4m
+-# registers wlan0. Bluetooth is loaded afterwards. Used by both the OpenRC service and the systemd unit.
++# registers wlan0. Used by both the OpenRC service and the systemd unit.
+ set -eu
+ 
+ case "${1:-}" in
+@@ -15,13 +15,6 @@ start)
+ 	fi
+ 	modprobe wlan_gen4m
+ 	printf 1 > /dev/wmtWifi
+-	# Bluetooth (btmtk_wmt) only after Wi-Fi is on: while Wi-Fi holds the
+-	# chip, Bluetooth power cycles (e.g. bootmac setting the address)
+-	# do not power the whole chip down, and powering it back up after a
+-	# full power-down currently fails. The address is set by bootmac.
+-	if modprobe -nq btmtk_wmt; then
+-		modprobe btmtk_wmt
+-	fi
+ 	;;
+ stop)
+ 	if [ -e /dev/wmtWifi ]; then
+diff --git a/device/testing/device-xiaomi-begonia/modules-load.conf b/device/testing/device-xiaomi-begonia/modules-load.conf
+new file mode 100644
+index 0000000000..88d9e8b0e1
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/modules-load.conf
+@@ -0,0 +1,3 @@
++# Internal Bluetooth (HCI over the vendor WMT/STP core). The driver does
++# not autoprobe; loading it pulls in wmt_drv. The address is set by bootmac.
++btmtk_wmt
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
+new file mode 100644
+index 0000000000..56de30de50
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
+@@ -0,0 +1,157 @@
++From 975f5a9fa52efccd9b4e9fb57f0fea4a191d8a05 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 14:03:27 +0800
++Subject: [PATCH 20/20] begonia-wifi: switch the CONN power domain through
++ runtime PM
++
++Stock powered the CONN MTCMOS through the scpsys "conn" clock, so a WMT
++power off really cut CONNSYS and the next power on started it from
++reset. On mainline CONN is a genpd domain and there is no such clock:
++the domain stayed on, only the regulators and resets were cycled, and
++CONNSYS never answered again after the first power off ("get hwcode
++(chip id) fail"), leaving Wi-Fi and Bluetooth dead until reboot.
++
++Get and put the consys device's runtime PM where stock switched the
++clock, and enable runtime PM on the gen4m AXI device that shares the
++domain so its binding no longer pins CONN on. The consys device stays
++syscore, keeping the domain's runtime state across system sleep.
++---
++ .../common/common_main/platform/mt6785.c      | 23 +++++++++++++++++++
++ .../common_main/platform/mtk_wcn_consys_hw.c  | 20 ++++++++--------
++ .../wlan/gen4m/os/linux/hif/axi/axi.c         | 11 +++++++++
++ 3 files changed, 44 insertions(+), 10 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
++index de2ddd14b8..9cef384ab8 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
++@@ -36,6 +36,7 @@
++ */
++ #include <connectivity_build_in_adapter.h>
++ #include <linux/clk.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/delay.h>
++ #include <linux/regmap.h>
++ #include <linux/memblock.h>
++@@ -146,6 +147,9 @@ static UINT64 consys_get_options(VOID);
++ *                            P U B L I C   D A T A
++ ********************************************************************************
++ */
+++/* mtk_wcn_consys_hw.c: the consys platform device (CONN genpd consumer) */
+++extern struct platform_device *g_pdev;
+++
++ /* CCF part */
++ struct clk *clk_scp_conn_main;	/*ctrl conn_power_on/off */
++ struct clk *clk_infracfg_ao_ccif4_ap_cg;       /* For direct path */
++@@ -663,6 +667,23 @@ static INT32 consys_hw_power_ctrl(MTK_WCN_BOOL enable)
++ 
++ 	if (enable) {
++ #if CONSYS_PWR_ON_OFF_API_AVAILABLE
+++		/*
+++		 * Stock powered the CONN MTCMOS through the scpsys "conn" clock
+++		 * below. Mainline models it as the CONN genpd domain of this
+++		 * device; power it through runtime PM instead, so that a power
+++		 * off really cuts CONN and the next power on starts CONNSYS from
+++		 * reset, as on stock. Without this CONN stayed powered while the
+++		 * rest of the sequence ran, and CONNSYS never answered again
+++		 * after the first power off.
+++		 */
+++		if (g_pdev) {
+++			iRet = pm_runtime_resume_and_get(&g_pdev->dev);
+++			if (iRet) {
+++				WMT_PLAT_PR_ERR("CONN power domain on fail(%d)\n", iRet);
+++				return iRet;
+++			}
+++		}
+++
++ 		iRet = clk_prepare_enable(clk_infracfg_ao_ccif4_ap_cg);
++ 		if (iRet) {
++ 			WMT_PLAT_PR_ERR("clk_prepare_enable(clk_infracfg_ao_ccif4_ap_cg) fail(%d)\n", iRet);
++@@ -861,6 +882,8 @@ static INT32 consys_hw_power_ctrl(MTK_WCN_BOOL enable)
++ 
++ 		clk_disable_unprepare(clk_infracfg_ao_ccif4_ap_cg);
++ 		WMT_PLAT_PR_DBG("clk_disable_unprepare(clk_infracfg_ao_ccif4_ap_cg) calling\n");
+++		if (g_pdev)
+++			pm_runtime_put_sync(&g_pdev->dev);
++ 
++ #else
++ 		/* Turn on AHB bus sleep protect (AP2CONN AHB Bus protect)
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++index 64c0ee1af5..d659780e48 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++@@ -351,14 +351,17 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
++ 	}
++ 
++ 	/*
++-	 * begonia: stock held CONN on through the scpsys "conn" clock; on
++-	 * mainline CONN is a genpd domain kept on only because this device
++-	 * never enables runtime PM. In system sleep genpd would still power
++-	 * it off in the noirq phase, before the WMT syscore suspend (and after
++-	 * that resume) touch CONNSYS registers. Mark the device syscore so the
++-	 * domain stays on across sleep, as with the stock clock.
+++	 * begonia: stock switched the CONN MTCMOS through the scpsys "conn"
+++	 * clock; on mainline it is this device's genpd domain, switched by
+++	 * runtime PM from consys_hw_power_ctrl() while WMT powers CONNSYS on
+++	 * and off. In system sleep genpd would still power it off in the
+++	 * noirq phase, before the WMT syscore suspend (and after that resume)
+++	 * touch CONNSYS registers. Mark the device syscore so the domain keeps
+++	 * its runtime state across sleep, as with the stock clock.
++ 	 */
++ 	dev_pm_syscore_device(&pdev->dev, true);
+++	if (!pm_runtime_enabled(&pdev->dev))
+++		pm_runtime_enable(&pdev->dev);
++ 
++ 	if (wmt_consys_ic_ops->consys_ic_read_reg_from_dts)
++ 		iRet = wmt_consys_ic_ops->consys_ic_read_reg_from_dts(pdev);
++@@ -456,10 +459,7 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
++ /* 4.14->6.11: platform_driver.remove callback now returns void. */
++ static void mtk_wmt_remove(struct platform_device *pdev)
++ {
++-	if (wmt_consys_ic_ops->consys_ic_need_store_pdev) {
++-		if (wmt_consys_ic_ops->consys_ic_need_store_pdev() == MTK_WCN_BOOL_TRUE)
++-			pm_runtime_disable(&pdev->dev);
++-	}
+++	pm_runtime_disable(&pdev->dev);
++ 
++ #ifdef CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH
++ 	if (wmt_consys_ic_ops->consys_ic_dedicated_log_path_deinit)
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
++index c13f4f08b1..4d4b28dd68 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
++@@ -79,6 +79,7 @@
++ 
++ #include <linux/mm.h>
++ #include <linux/platform_device.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/ioport.h>
++ #include <linux/interrupt.h>
++ #ifndef CONFIG_X86
++@@ -762,6 +763,15 @@ static int mtk_axi_probe(IN struct platform_device *pdev)
++ 
++ 	platform_set_drvdata(pdev, (void *) prDriverData);
++ 
+++	/*
+++	 * begonia: this device shares the CONN genpd domain with consys,
+++	 * which WMT powers on and off. A device without runtime PM counts as
+++	 * active and would keep CONN on for good; enable it (never resumed
+++	 * here) so the domain follows WMT. Wi-Fi only touches the hardware
+++	 * after WMT has powered CONNSYS on.
+++	 */
+++	pm_runtime_enable(&pdev->dev);
+++
++ 	if (!axiCsrIoremap(pdev))
++ 		goto exit;
++ 
++@@ -811,6 +821,7 @@ static void mtk_axi_remove(struct platform_device *pdev)
++ static int mtk_axi_remove(IN struct platform_device *pdev)
++ #endif
++ {
+++	pm_runtime_disable(&pdev->dev);
++ 	axiCsrIounmap(pdev);
++ 
++ #if AXI_CFG_PREALLOC_MEMORY_BUFFER
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
+new file mode 100644
+index 0000000000..e7d683cb1b
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
+@@ -0,0 +1,34 @@
++From ebec098ba4b2b00d126e8c26f1105096a8e972c8 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 14:11:44 +0800
++Subject: [PATCH 21/21] pmdomain: mediatek: mt6785: keep the CONN domain
++ default off
++
++Like the CONN domains of MT6893, MT8189, MT8192, MT8196 and MT8365, mark
++MT6785 CONN as MTK_SCPD_KEEP_DEFAULT_OFF. It is powered on demand by the
++connectivity (WMT) driver through runtime PM.
++
++Without it the domain is registered as on and genpd keeps it on until
++the provider's sync_state(), which never comes on this board (the
++display dither and postmask nodes have no driver of their own), so CONN
++could never be powered off and CONNSYS could not be restarted after its
++first power off.
++---
++ drivers/pmdomain/mediatek/mt6785-pm-domains.h | 1 +
++ 1 file changed, 1 insertion(+)
++
++diff --git a/drivers/pmdomain/mediatek/mt6785-pm-domains.h b/drivers/pmdomain/mediatek/mt6785-pm-domains.h
++index 3fc55372f5..42e75da384 100644
++--- a/drivers/pmdomain/mediatek/mt6785-pm-domains.h
+++++ b/drivers/pmdomain/mediatek/mt6785-pm-domains.h
++@@ -92,6 +92,7 @@ static const struct scpsys_domain_data scpsys_domain_data_mt6785[] = {
++ 		.ctl_offs = 0x320,
++ 		.pwr_sta_offs = MT6785_PWR_STATUS,
++ 		.pwr_sta2nd_offs = MT6785_PWR_STATUS_2ND,
+++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++ 		.bp_cfg = {
++ 			MT6785_BUS_PROT_INFRA_WR_TOPAXI(BIT(13) | BIT(18)),
++ 			MT6785_BUS_PROT_INFRA_WR_TOPAXI_1(BIT(10)),
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
+new file mode 100644
+index 0000000000..2944149cf3
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
+@@ -0,0 +1,49 @@
++From 7445c5b51e5bc03884f49dbb02133d6ac55e37c5 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 14:20:44 +0800
++Subject: [PATCH 22/22] begonia-wifi: abort a pending station scan when Wi-Fi
++ is powered off
++
++With a persistent wlan0, powering Wi-Fi off through WMT (/dev/wmtWifi)
++runs wlanRemove() but not wlanStop(), the only place that completed a
++pending cfg80211 scan. The next power on then dropped prScanRequest
++without telling cfg80211, which kept the scan as running and failed
++every later scan with -EBUSY, so Wi-Fi never reconnected.
++
++Complete the station scan as aborted in wlanRemove(), exactly as
++wlanStop() does. P2P scans are left to p2pStop() as before (the vendor
++note reports problems doing those here).
++---
++ .../connectivity/wlan/gen4m/os/linux/gl_init.c   | 16 ++++++++++++++++
++ 1 file changed, 16 insertions(+)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++index 5e7a374d54..673b2e78c2 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++@@ -5158,6 +5158,22 @@ static void wlanRemove(void)
++ 	/* Have tried to do scan done here, but the exception occurs for */
++ 	/* the P2P scan. Keep the original design that scan done in the	 */
++ 	/* p2pStop/wlanStop.						 */
+++	/*
+++	 * begonia: wlan0 persists across a WMT power off, so wlanStop() does
+++	 * not run and a pending station scan would never be completed; the
+++	 * next power on clears prScanRequest and cfg80211 then rejects every
+++	 * scan with -EBUSY. Abort it here as wlanStop() does (station only).
+++	 */
+++	{
+++		GLUE_SPIN_LOCK_DECLARATION();
+++
+++		GLUE_ACQUIRE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
+++		if (prGlueInfo->prScanRequest) {
+++			kalCfg80211ScanDone(prGlueInfo->prScanRequest, TRUE);
+++			prGlueInfo->prScanRequest = NULL;
+++		}
+++		GLUE_RELEASE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
+++	}
++ 
++ #if WLAN_INCLUDE_PROC
++ 	procRemoveProcfs();
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 99ae941376..3492e298cf 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=14
++pkgrel=17
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -61,6 +61,9 @@ source="
+ 	0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+ 	0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+ 	0019-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
++	0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
++	0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
++	0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -116,4 +119,7 @@ fbbda06d0712e9ad3defd4a930271612ed24acdcd2ed2ed9e1f4051bcefd60bdd999f50e644735cc
+ 2dc8cbf5850aa2f5c4a5bdde7cef0b41ae1c1dfd70b65aaab20612c8a9cbb71ddb927de04e835713b817f9983463242706a2fe698e82cdf994bfb55c61163013  0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+ 057daa58917f5f6701a962e19c36f267bf7a90ddb43a8fe81235069c7d2cda8dbfd423e3750ab85beb80b679382ec0e29b81ff35d411d69d9435cc70b4b0c05d  0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+ 5ed034897477134c460ace3605861c520031d1d74b7363bba4804c21a204208b99713ecfa4e00d7ee6a4caecd45b0986bd3630ba7ea2e71a0a047baa3b3e62a5  0019-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
++e92bf8c5d6a89d93f6d5b9ed69b02c62863f8ae98a1df81126960f562876d488df21025d33ea3f2fb69de70a3dabf9cb431614e6ce96f42672eca7341fd75feb  0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
++423ed98beb846837a8df89df67f246a70e3e352770e9168e228ef0ed20083063d07f3607313bb0aa837197ae295239ef857a92b3dcae3d26dba7812152986be7  0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
++ba1e5af7c643303f4ff893172e1a04d1c56a911e5b8eab52ae5adca737907b76ec84e694cd1af1d9fe11b073a86de0f8494cc3aaca882d7051a26d3384c0c50f  0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
+ "
+-- 
+2.43.0
+
