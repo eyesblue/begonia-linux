@@ -79,6 +79,7 @@
 
 #include <linux/mm.h>
 #include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
 #include <linux/ioport.h>
 #include <linux/interrupt.h>
 #ifndef CONFIG_X86
@@ -762,6 +763,15 @@ static int mtk_axi_probe(IN struct platform_device *pdev)
 
 	platform_set_drvdata(pdev, (void *) prDriverData);
 
+	/*
+	 * begonia: this device shares the CONN genpd domain with consys,
+	 * which WMT powers on and off. A device without runtime PM counts as
+	 * active and would keep CONN on for good; enable it (never resumed
+	 * here) so the domain follows WMT. Wi-Fi only touches the hardware
+	 * after WMT has powered CONNSYS on.
+	 */
+	pm_runtime_enable(&pdev->dev);
+
 	if (!axiCsrIoremap(pdev))
 		goto exit;
 
@@ -811,6 +821,7 @@ static void mtk_axi_remove(struct platform_device *pdev)
 static int mtk_axi_remove(IN struct platform_device *pdev)
 #endif
 {
+	pm_runtime_disable(&pdev->dev);
 	axiCsrIounmap(pdev);
 
 #if AXI_CFG_PREALLOC_MEMORY_BUFFER
