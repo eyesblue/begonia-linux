@@ -7,3 +7,4 @@
 #
 obj-$(CONFIG_MTK_WMT_DRV) += common/
 obj-$(CONFIG_MTK_WLAN_GEN4M) += wlan/gen4m/
+obj-$(CONFIG_MTK_WMT_BT) += bt/

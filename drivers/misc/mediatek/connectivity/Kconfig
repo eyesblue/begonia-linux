@@ -22,3 +22,14 @@ config MTK_WLAN_GEN4M
 	  from the 4.14 begonia vendor kernel. Registers wlan0 and sits on top
 	  of the WMT/connsys (wmt_drv) bring-up stack. Scoped to the begonia
 	  config subset: CONNAC (connac1.0) AXI-HIF, chip 6785, WIFI_IP_SET=2.
+
+config MTK_WMT_BT
+	tristate "MediaTek CONSYS Bluetooth HCI driver over WMT/STP"
+	depends on MTK_WMT_DRV
+	depends on BT_HCIUART_H4
+	select BT_MTK
+	help
+	  Bluetooth HCI driver (hci0) for the Bluetooth of the MediaTek
+	  CONSYS on MT6785 (begonia). Bluetooth packets are exchanged with
+	  the controller through the STP link of the vendor WMT/STP core
+	  (wmt_drv), which also powers Bluetooth on and off.
