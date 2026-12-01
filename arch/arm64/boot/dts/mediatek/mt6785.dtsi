@@ -1007,8 +1007,10 @@
 
 					power-domain@MT6785_POWER_DOMAIN_ISP {
 						reg = <MT6785_POWER_DOMAIN_ISP>;
-						clocks = <&topckgen CLK_TOP_IMG>;
-						clock-names = "isp";
+						clocks = <&topckgen CLK_TOP_IMG>,
+							 <&imgsys CLK_IMG_LARB5>,
+							 <&imgsys CLK_IMG_LARB4>;
+						clock-names = "isp", "isp-0", "isp-1";
 						mediatek,infracfg = <&infracfg>;
 						mediatek,smi = <&smi_common>;
 						#power-domain-cells = <0>;
@@ -1016,8 +1018,10 @@
 
 					power-domain@MT6785_POWER_DOMAIN_VDEC {
 						reg = <MT6785_POWER_DOMAIN_VDEC>;
-						clocks = <&topckgen CLK_TOP_VDEC>;
-						clock-names = "vdec";
+						clocks = <&topckgen CLK_TOP_VDEC>,
+							 <&vdecsys CLK_VDEC_MAIN>,
+							 <&vdecsys CLK_VDEC_LARB1>;
+						clock-names = "vdec", "vdec-0", "vdec-1";
 						mediatek,infracfg = <&infracfg>;
 						mediatek,smi = <&smi_common>;
 						#power-domain-cells = <0>;
@@ -1025,8 +1029,10 @@
 
 					power-domain@MT6785_POWER_DOMAIN_VENC {
 						reg = <MT6785_POWER_DOMAIN_VENC>;
-						clocks = <&topckgen CLK_TOP_VENC>;
-						clock-names = "venc";
+						clocks = <&topckgen CLK_TOP_VENC>,
+							 <&vencsys CLK_VENC_LARB>,
+							 <&vencsys CLK_VENC_GALS>;
+						clock-names = "venc", "venc-0", "venc-1";
 						mediatek,infracfg = <&infracfg>;
 						mediatek,smi = <&smi_common>;
 						#power-domain-cells = <0>;
