@@ -36,6 +36,7 @@
 */
 #include <connectivity_build_in_adapter.h>
 #include <linux/clk.h>
+#include <linux/pm_runtime.h>
 #include <linux/delay.h>
 #include <linux/regmap.h>
 #include <linux/memblock.h>
@@ -146,6 +147,9 @@ static UINT64 consys_get_options(VOID);
 *                            P U B L I C   D A T A
 ********************************************************************************
 */
+/* mtk_wcn_consys_hw.c: the consys platform device (CONN genpd consumer) */
+extern struct platform_device *g_pdev;
+
 /* CCF part */
 struct clk *clk_scp_conn_main;	/*ctrl conn_power_on/off */
 struct clk *clk_infracfg_ao_ccif4_ap_cg;       /* For direct path */
@@ -663,6 +667,23 @@ static INT32 consys_hw_power_ctrl(MTK_WCN_BOOL enable)
 
 	if (enable) {
 #if CONSYS_PWR_ON_OFF_API_AVAILABLE
+		/*
+		 * Stock powered the CONN MTCMOS through the scpsys "conn" clock
+		 * below. Mainline models it as the CONN genpd domain of this
+		 * device; power it through runtime PM instead, so that a power
+		 * off really cuts CONN and the next power on starts CONNSYS from
+		 * reset, as on stock. Without this CONN stayed powered while the
+		 * rest of the sequence ran, and CONNSYS never answered again
+		 * after the first power off.
+		 */
+		if (g_pdev) {
+			iRet = pm_runtime_resume_and_get(&g_pdev->dev);
+			if (iRet) {
+				WMT_PLAT_PR_ERR("CONN power domain on fail(%d)\n", iRet);
+				return iRet;
+			}
+		}
+
 		iRet = clk_prepare_enable(clk_infracfg_ao_ccif4_ap_cg);
 		if (iRet) {
 			WMT_PLAT_PR_ERR("clk_prepare_enable(clk_infracfg_ao_ccif4_ap_cg) fail(%d)\n", iRet);
@@ -861,6 +882,8 @@ static INT32 consys_hw_power_ctrl(MTK_WCN_BOOL enable)
 
 		clk_disable_unprepare(clk_infracfg_ao_ccif4_ap_cg);
 		WMT_PLAT_PR_DBG("clk_disable_unprepare(clk_infracfg_ao_ccif4_ap_cg) calling\n");
+		if (g_pdev)
+			pm_runtime_put_sync(&g_pdev->dev);
 
 #else
 		/* Turn on AHB bus sleep protect (AP2CONN AHB Bus protect)

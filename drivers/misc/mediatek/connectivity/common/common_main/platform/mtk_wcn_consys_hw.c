@@ -351,14 +351,17 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
 	}
 
 	/*
-	 * begonia: stock held CONN on through the scpsys "conn" clock; on
-	 * mainline CONN is a genpd domain kept on only because this device
-	 * never enables runtime PM. In system sleep genpd would still power
-	 * it off in the noirq phase, before the WMT syscore suspend (and after
-	 * that resume) touch CONNSYS registers. Mark the device syscore so the
-	 * domain stays on across sleep, as with the stock clock.
+	 * begonia: stock switched the CONN MTCMOS through the scpsys "conn"
+	 * clock; on mainline it is this device's genpd domain, switched by
+	 * runtime PM from consys_hw_power_ctrl() while WMT powers CONNSYS on
+	 * and off. In system sleep genpd would still power it off in the
+	 * noirq phase, before the WMT syscore suspend (and after that resume)
+	 * touch CONNSYS registers. Mark the device syscore so the domain keeps
+	 * its runtime state across sleep, as with the stock clock.
 	 */
 	dev_pm_syscore_device(&pdev->dev, true);
+	if (!pm_runtime_enabled(&pdev->dev))
+		pm_runtime_enable(&pdev->dev);
 
 	if (wmt_consys_ic_ops->consys_ic_read_reg_from_dts)
 		iRet = wmt_consys_ic_ops->consys_ic_read_reg_from_dts(pdev);
@@ -456,10 +459,7 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
 /* 4.14->6.11: platform_driver.remove callback now returns void. */
 static void mtk_wmt_remove(struct platform_device *pdev)
 {
-	if (wmt_consys_ic_ops->consys_ic_need_store_pdev) {
-		if (wmt_consys_ic_ops->consys_ic_need_store_pdev() == MTK_WCN_BOOL_TRUE)
-			pm_runtime_disable(&pdev->dev);
-	}
+	pm_runtime_disable(&pdev->dev);
 
 #ifdef CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH
 	if (wmt_consys_ic_ops->consys_ic_dedicated_log_path_deinit)
