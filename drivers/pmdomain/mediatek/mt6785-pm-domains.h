@@ -92,6 +92,7 @@ static const struct scpsys_domain_data scpsys_domain_data_mt6785[] = {
 		.ctl_offs = 0x320,
 		.pwr_sta_offs = MT6785_PWR_STATUS,
 		.pwr_sta2nd_offs = MT6785_PWR_STATUS_2ND,
+		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
 		.bp_cfg = {
 			MT6785_BUS_PROT_INFRA_WR_TOPAXI(BIT(13) | BIT(18)),
 			MT6785_BUS_PROT_INFRA_WR_TOPAXI_1(BIT(10)),
