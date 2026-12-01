@@ -372,8 +372,11 @@ INT32 osal_thread_create(P_OSAL_THREAD pThread)
 		return -1;
 
 	pThread->pThread = kthread_create(pThread->pThreadFunc, pThread->pThreadData, pThread->threadName);
-	if (pThread->pThread == NULL)
+	/* begonia: kthread_create() returns ERR_PTR, never NULL */
+	if (IS_ERR(pThread->pThread)) {
+		pThread->pThread = NULL;
 		return -1;
+	}
 
 	return 0;
 }
@@ -394,7 +397,12 @@ INT32 osal_thread_stop(P_OSAL_THREAD pThread)
 
 	if ((pThread) && (pThread->pThread)) {
 		iRet = kthread_stop(pThread->pThread);
-		/* pThread->pThread = NULL; */
+		/*
+		 * begonia: kthread_stop() drops the task reference; keeping the
+		 * pointer made the later osal_thread_destroy() in wmt_lib_deinit()
+		 * stop the freed task again (use-after-free on rmmod).
+		 */
+		pThread->pThread = NULL;
 		return iRet;
 	}
 	return -1;

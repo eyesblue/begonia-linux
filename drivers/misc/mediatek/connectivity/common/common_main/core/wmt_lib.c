@@ -104,6 +104,8 @@ struct assert_work_st {
 };
 
 static struct assert_work_st wmt_assert_work;
+/* begonia: wmt_plat_init() ran, so wmt_plat_deinit() has something to undo */
+static MTK_WCN_BOOL wmt_lib_plat_inited;
 
 static INT32 g_bt_no_acl_link = 1;
 static INT32 g_bt_no_br_acl_link = 1;
@@ -416,6 +418,7 @@ INT32 wmt_lib_init(VOID)
 		WMT_ERR_FUNC("no pwr on seq and clk par found\n");
 		iRet = wmt_plat_init(NULL, 0);
 	}
+	wmt_lib_plat_inited = MTK_WCN_BOOL_TRUE;
 	chip_type = wmt_detect_get_chip_type();
 	if (chip_type == WMT_CHIP_TYPE_SOC)
 		gDevWmt.rWmtGenConf.co_clock_flag = wmt_plat_soc_co_clock_flag_get();
@@ -489,6 +492,18 @@ INT32 wmt_lib_deinit(VOID)
 
 	/* stop->deinit->destroy */
 
+	/*
+	 * begonia: the UTC sync timer re-queues its work every UTC_SYNC_TIME and
+	 * was never stopped, so after rmmod (or a failed init) it fired into
+	 * freed module memory, and the memset below corrupted the timer list.
+	 * Stop it before the threads, the worker timer and the works after.
+	 * Fields are zero if wmt_lib_init() failed before setting them up.
+	 */
+	if (pDevWmt->utc_sync_timer.timer.function)
+		timer_shutdown_sync(&pDevWmt->utc_sync_timer.timer);
+	if (pDevWmt->utcSyncWorker.func)
+		cancel_work_sync(&pDevWmt->utcSyncWorker);
+
 	/* 1. stop: stop running mtk_wmtd */
 	iRet = osal_thread_stop(pThread);
 	if (iRet) {
@@ -502,6 +517,13 @@ INT32 wmt_lib_deinit(VOID)
 		iResult += 1;
 	}
 
+	if (pDevWmt->worker_timer.timer.function)
+		timer_shutdown_sync(&pDevWmt->worker_timer.timer);
+	if (pDevWmt->wmtd_worker_thread_work.func)
+		cancel_work_sync(&pDevWmt->wmtd_worker_thread_work);
+	if (wmt_assert_work.work.func)
+		cancel_work_sync(&wmt_assert_work.work);
+
 	/* 2. deinit: */
 
 #if CFG_WMT_PS_SUPPORT
@@ -512,10 +534,14 @@ INT32 wmt_lib_deinit(VOID)
 	}
 #endif
 
-	iRet = wmt_plat_deinit();
-	if (iRet) {
-		WMT_ERR_FUNC("wmt_plat_deinit fail(%d)\n", iRet);
-		iResult += 4;
+	/* begonia: unregistering a never-registered syscore op corrupts the list */
+	if (wmt_lib_plat_inited) {
+		iRet = wmt_plat_deinit();
+		if (iRet) {
+			WMT_ERR_FUNC("wmt_plat_deinit fail(%d)\n", iRet);
+			iResult += 4;
+		}
+		wmt_lib_plat_inited = MTK_WCN_BOOL_FALSE;
 	}
 
 	osal_event_deinit(&pDevWmt->cmdReq);
