@@ -1,0 +1,359 @@
+From 91e1252ddfe8ec56f58ea99edb8db95d98868f76 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 22:35:20 +0800
+Subject: [PATCH 17/19] linux-postmarketos-mediatek-mt6785: Wi-Fi rekey, log
+ spam, backlight, power domains (7.1-r29)
+
+- 0028 gen4m: check the broadcast PN per key index. After the AP's
+  hourly group rekey every broadcast/multicast frame was dropped as a
+  replay, so ARP/ND stopped and the phone became unreachable from the
+  LAN until it sent something itself. Verified across a rekey: 0 drops,
+  broadcast ping keeps answering.
+- 0029 BTIF back to the MediaTek default log level; gen4m ISR and
+  wmt_lib_ps_handler use pr_debug_ratelimited() (no more "callbacks
+  suppressed" every 2 s).
+- 0030 ti-lmu: fixed cell ids, so the backlight keeps the same udev
+  ID_PATH and systemd-backlight restores the brightness.
+- 0031 mt6785.dtsi: subsys clocks for the ISP, VDEC and VENC domains, so
+  they can be powered off (bus protection timed out without them).
+
+Upstream searched: mac80211 per-key RX PN, pr_debug_ratelimited,
+mainline ti-lmu.c, mt8183/mt8192 power-domain subsys clocks; see each
+patch.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...n4m-check-broadcast-PN-per-key-index.patch | 60 +++++++++++++
+ ...vity-stop-BTIF-and-gen4m-ISR-log-spa.patch | 89 +++++++++++++++++++
+ ...ister-the-cells-with-fixed-ids-again.patch | 39 ++++++++
+ ...ek-mt6785-add-subsys-clocks-to-the-I.patch | 75 ++++++++++++++++
+ .../APKBUILD                                  | 10 ++-
+ 5 files changed, 272 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0028-begonia-wifi-gen4m-check-broadcast-PN-per-key-index.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0029-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0030-mfd-ti-lmu-register-the-cells-with-fixed-ids-again.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0031-arm64-dts-mediatek-mt6785-add-subsys-clocks-to-the-I.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0028-begonia-wifi-gen4m-check-broadcast-PN-per-key-index.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0028-begonia-wifi-gen4m-check-broadcast-PN-per-key-index.patch
+new file mode 100644
+index 0000000000..0743e108ee
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0028-begonia-wifi-gen4m-check-broadcast-PN-per-key-index.patch
+@@ -0,0 +1,60 @@
++From 7af4dc2661f42c0c9601cd4812e0a05c5c7f4c4b Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 20:34:49 +0800
++Subject: [PATCH 28/31] begonia: wifi: gen4m: check broadcast PN per key index
++
++qmHandleRxReplay() checked every group-addressed frame against the PN
++record of the most recently installed group key, whatever key index
++the frame carried. On a group rekey the AP keeps transmitting with the
++old key for a while, so the first such frame seeds the new key's
++record with the old key's PN. Once the AP switches to the new key, whose
++PN starts again from zero, every broadcast and multicast frame is
++dropped as a replay ("Drop BC replay packet!"). ARP requests and IPv6
++neighbour solicitations no longer reach the host, so other machines
++cannot reach the phone until it talks to them first; this matched the
++"unreachable after idling" reports, which each followed the AP's hourly
++GTK rekey.
++
++Keep the PN per key index, as mac80211 does (ieee80211_key rx_pn,
++checked against the frame's own key index); nicCmdEventSetAddKey()
++already resets the record of the index being installed.
++
++Upstream searched: mainline mt76/mac80211 (per-key RX PN), other gen4m
++copies indexed on the web (mt7668-wifi-mod only moves the call site);
++no gen4m fix found. Not confirmed whether newer MediaTek gen4m drops
++fixed it.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../connectivity/wlan/gen4m/nic/que_mgt.c         | 15 ++++++++-------
++ 1 file changed, 8 insertions(+), 7 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c
++index 68bb17d862..6ee16b9929 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c
++@@ -8377,13 +8377,14 @@ u_int8_t qmHandleRxReplay(struct ADAPTER *prAdapter,
++ 
++ 	prDetRplyInfo = aisGetDetRplyInfo(prAdapter,
++ 		secGetBssIdxByRfb(prAdapter, prSwRfb));
++-	/* TODO : Need check fw rekey while fw rekey event. */
++-	if (ucKeyID != prDetRplyInfo->ucCurKeyId) {
++-		DBGLOG(QM, TRACE,
++-			"use last keyID while detect replay information.(0x%x->0x%x)\n",
++-			prDetRplyInfo->ucCurKeyId, ucKeyID);
++-		ucKeyID = prDetRplyInfo->ucCurKeyId;
++-	}
+++	/*
+++	 * Track the PN per key index, as mac80211 does. During a group
+++	 * rekey the AP keeps sending with the old key for a while; checking
+++	 * those frames against the new key's record seeds it with the old
+++	 * key's (large) PN, and every frame under the new key, whose PN
+++	 * starts again from zero, is then dropped as a replay: broadcast
+++	 * and multicast (ARP, ND) stop until the new PN catches up.
+++	 */
++ 
++ 	if (prDetRplyInfo->arReplayPNInfo[ucKeyID].fgFirstPkt) {
++ 		prDetRplyInfo->arReplayPNInfo[ucKeyID].fgFirstPkt = FALSE;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0029-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0029-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch
+new file mode 100644
+index 0000000000..bad01cd001
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0029-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch
+@@ -0,0 +1,89 @@
++From bc16d5b427ba1035a1cc560836d5620c1e1729e1 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 20:44:13 +0800
++Subject: [PATCH 29/31] begonia: connectivity: stop BTIF and gen4m ISR log spam
++
++The imported BTIF driver logs at BTIF_LOG_LOUD by default; the
++MediaTek kernel for this phone (MiCode begonia-r-oss mtk_btif.c) uses
++BTIF_LOG_INFO. At LOUD every Bluetooth transfer prints a dozen DMA and
++clock lines, most of the journal, and the kernel reports "Missed N
++kernel messages". Restore the MediaTek default; the level can still be
++raised through the driver's "flag" attribute ("8 4").
++
++mtk_axi_interrupt() and wmt_lib_ps_handler() called __ratelimit() around
++a pr_debug(), and the
++ratelimit state prints "callbacks suppressed" at warning level every
++two seconds even though the debug message itself is disabled. Use
++pr_debug_ratelimited(), which only rate-limits when the message is
++enabled through dynamic debug.
++
++Upstream searched: pr_debug_ratelimited is the mainline helper for this;
++BTIF/gen4m have no mainline counterpart.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/misc/mediatek/btif/common/mtk_btif.c                  | 2 +-
++ .../mediatek/connectivity/common/common_main/core/wmt_lib.c   | 4 +---
++ .../mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c   | 4 +---
++ 3 files changed, 3 insertions(+), 7 deletions(-)
++
++diff --git a/drivers/misc/mediatek/btif/common/mtk_btif.c b/drivers/misc/mediatek/btif/common/mtk_btif.c
++index c6a91fe67f..1fc31d32c2 100644
++--- a/drivers/misc/mediatek/btif/common/mtk_btif.c
+++++ b/drivers/misc/mediatek/btif/common/mtk_btif.c
++@@ -211,7 +211,7 @@ static int g_max_pding_data_size = BTIF_RX_BUFFER_SIZE * 3 / 4;
++ #if BTIF_DBG_SUPPORT
++ int g_enable_btif_rxd_test;
++ #endif
++-static int mtk_btif_dbg_lvl = BTIF_LOG_LOUD;
+++static int mtk_btif_dbg_lvl = BTIF_LOG_INFO;
++ #if BTIF_RXD_BE_BLOCKED_DETECT
++ static struct timeval btif_rxd_time_stamp[MAX_BTIF_RXD_TIME_REC];
++ #endif
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++index d7b376a042..2ef8e9f048 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++@@ -943,7 +943,6 @@ static INT32 wmt_lib_ps_handler(MTKSTP_PSM_ACTION_T action)
++ {
++ 	INT32 ret;
++ 	MTK_WCN_BOOL bRet = MTK_WCN_BOOL_FALSE;
++-	static DEFINE_RATELIMIT_STATE(_rs, 2 * HZ, 1);
++ 
++ 	ret = 0;		/* TODO:[FixMe][George] initial value or compile warning? */
++ 	/* if(g_block_tx && (action == SLEEP)) */
++@@ -1064,8 +1063,7 @@ static INT32 wmt_lib_ps_handler(MTKSTP_PSM_ACTION_T action)
++ 		WMT_DBG_FUNC("send op --------------------------------> eirq job\n");
++ 
++ 		if (!mtk_wcn_stp_is_sdio_mode()) {
++-			if (__ratelimit(&_rs))
++-				pr_debug("conn2ap_btif0_wakeup_out_b EIRQ handler\n");
+++			pr_debug_ratelimited("conn2ap_btif0_wakeup_out_b EIRQ handler\n");
++ 			WMT_DBG_FUNC("disable host eirq\n");
++ 			/* Disable interrupt */
++ 			/*wmt_plat_eirq_ctrl(PIN_BGF_EINT, PIN_STA_EINT_DIS);*/
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
++index 4d4b28dd68..5110945773 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
++@@ -683,7 +683,6 @@ static int _init_resv_mem(struct platform_device *pdev)
++ static irqreturn_t mtk_axi_interrupt(int irq, void *dev_instance)
++ {
++ 	struct GLUE_INFO *prGlueInfo = NULL;
++-	static DEFINE_RATELIMIT_STATE(_rs, 2 * HZ, 1);
++ 
++ 	prGlueInfo = (struct GLUE_INFO *)dev_instance;
++ 	if (!prGlueInfo) {
++@@ -700,8 +699,7 @@ static irqreturn_t mtk_axi_interrupt(int irq, void *dev_instance)
++ 	}
++ 
++ 	kalSetIntEvent(prGlueInfo);
++-	if (__ratelimit(&_rs))
++-		pr_debug("[wlan] In HIF ISR.\n");
+++	pr_debug_ratelimited("[wlan] In HIF ISR.\n");
++ 
++ 	return IRQ_HANDLED;
++ }
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0030-mfd-ti-lmu-register-the-cells-with-fixed-ids-again.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0030-mfd-ti-lmu-register-the-cells-with-fixed-ids-again.patch
+new file mode 100644
+index 0000000000..722177efe4
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0030-mfd-ti-lmu-register-the-cells-with-fixed-ids-again.patch
+@@ -0,0 +1,39 @@
++From 292bd06f7d7f3d0b57670d7b60328cfb3840dfbd Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 20:44:50 +0800
++Subject: [PATCH 30/31] mfd: ti-lmu: register the cells with fixed ids again
++
++Commit "mfd: ti-lmu: Align with regulator changes and switch to
++PLATFORM_DEVID_AUTO" made the cell devices auto-numbered
++(lm36274-backlight.N.auto, lm363x-regulator.N.auto). N depends on probe
++order, so the backlight's udev ID_PATH changes from boot to boot and
++systemd-backlight saves and looks up its state under a different name
++each time; the brightness is never restored.
++
++The cells of one LMU chip all have different names, so the fixed base
++id 0 that mainline uses is enough to keep the names unique and stable.
++
++Upstream searched: mainline ti-lmu.c (devm_mfd_add_devices() with id 0);
++systemd backlight.c / path_id (keys on ID_PATH, platform sysname).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/mfd/ti-lmu.c | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/drivers/mfd/ti-lmu.c b/drivers/mfd/ti-lmu.c
++index 0d5fe5fa20..43d8510efc 100644
++--- a/drivers/mfd/ti-lmu.c
+++++ b/drivers/mfd/ti-lmu.c
++@@ -153,7 +153,7 @@ static int ti_lmu_probe(struct i2c_client *cl)
++ 
++ 	i2c_set_clientdata(cl, lmu);
++ 
++-	return devm_mfd_add_devices(lmu->dev, PLATFORM_DEVID_AUTO, data->cells,
+++	return devm_mfd_add_devices(lmu->dev, 0, data->cells,
++ 				    data->num_cells, NULL, 0, NULL);
++ }
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0031-arm64-dts-mediatek-mt6785-add-subsys-clocks-to-the-I.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0031-arm64-dts-mediatek-mt6785-add-subsys-clocks-to-the-I.patch
+new file mode 100644
+index 0000000000..a4b1c33cad
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0031-arm64-dts-mediatek-mt6785-add-subsys-clocks-to-the-I.patch
+@@ -0,0 +1,75 @@
++From 7c7c9142511774f5eb66796840243e4e165a00c1 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 21:15:30 +0800
++Subject: [PATCH 31/31] arm64: dts: mediatek: mt6785: add subsys clocks to the
++ ISP, VDEC and VENC domains
++
++The ISP, VDEC and VENC power domains only listed their top-level mux
++clock. Their larb, main and GALS clocks are not held by anyone while
++the domains are on, so clk_disable_unused gates them; powering the
++domain off afterwards then times out in the first bus protection step
++(no ack from INFRA_TOPAXI_PROTECTEN_MM) and the domain stays on.
++
++List them as subsys clocks ("isp-N", "vdec-N", "venc-N"), as mt8183
++and mt8192 do for the same domains; mtk-pm-domains keeps them enabled
++while the domain is on and around the bus protection sequence.
++
++Found once fw_devlink.sync_state=timeout let genpd power off unused
++domains: cam, md, audio and the GPU cores went off, while ISP, VDEC and
++VENC returned -ETIMEDOUT from scpsys_bus_protect_set() (kprobe trace).
++
++Upstream searched: mt8183.dtsi / mt8192.dtsi power domains (subsys
++clocks), mt6785-mainline (no subsys clocks); MediaTek clk-mt6785-pg.c
++uses the same bus protection steps.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 18 ++++++++++++------
++ 1 file changed, 12 insertions(+), 6 deletions(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++index dd1f7d75e2..51e38e4ab4 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++@@ -1007,8 +1007,10 @@ power-domain@MT6785_POWER_DOMAIN_CAM {
++ 
++ 					power-domain@MT6785_POWER_DOMAIN_ISP {
++ 						reg = <MT6785_POWER_DOMAIN_ISP>;
++-						clocks = <&topckgen CLK_TOP_IMG>;
++-						clock-names = "isp";
+++						clocks = <&topckgen CLK_TOP_IMG>,
+++							 <&imgsys CLK_IMG_LARB5>,
+++							 <&imgsys CLK_IMG_LARB4>;
+++						clock-names = "isp", "isp-0", "isp-1";
++ 						mediatek,infracfg = <&infracfg>;
++ 						mediatek,smi = <&smi_common>;
++ 						#power-domain-cells = <0>;
++@@ -1016,8 +1018,10 @@ power-domain@MT6785_POWER_DOMAIN_ISP {
++ 
++ 					power-domain@MT6785_POWER_DOMAIN_VDEC {
++ 						reg = <MT6785_POWER_DOMAIN_VDEC>;
++-						clocks = <&topckgen CLK_TOP_VDEC>;
++-						clock-names = "vdec";
+++						clocks = <&topckgen CLK_TOP_VDEC>,
+++							 <&vdecsys CLK_VDEC_MAIN>,
+++							 <&vdecsys CLK_VDEC_LARB1>;
+++						clock-names = "vdec", "vdec-0", "vdec-1";
++ 						mediatek,infracfg = <&infracfg>;
++ 						mediatek,smi = <&smi_common>;
++ 						#power-domain-cells = <0>;
++@@ -1025,8 +1029,10 @@ power-domain@MT6785_POWER_DOMAIN_VDEC {
++ 
++ 					power-domain@MT6785_POWER_DOMAIN_VENC {
++ 						reg = <MT6785_POWER_DOMAIN_VENC>;
++-						clocks = <&topckgen CLK_TOP_VENC>;
++-						clock-names = "venc";
+++						clocks = <&topckgen CLK_TOP_VENC>,
+++							 <&vencsys CLK_VENC_LARB>,
+++							 <&vencsys CLK_VENC_GALS>;
+++						clock-names = "venc", "venc-0", "venc-1";
++ 						mediatek,infracfg = <&infracfg>;
++ 						mediatek,smi = <&smi_common>;
++ 						#power-domain-cells = <0>;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 10ea06403a..46ae578f26 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=25
++pkgrel=29
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -69,6 +69,10 @@ source="
+ 	0025-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-IR-.patch
+ 	0026-thermal-drivers-mediatek-lvts_thermal-complete-the-M.patch
+ 	0027-watchdog-mtk_wdt-keep-DRAM-across-panic-resets-on-MT.patch
++	0028-begonia-wifi-gen4m-check-broadcast-PN-per-key-index.patch
++	0029-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch
++	0030-mfd-ti-lmu-register-the-cells-with-fixed-ids-again.patch
++	0031-arm64-dts-mediatek-mt6785-add-subsys-clocks-to-the-I.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -132,4 +136,8 @@ ad06984450cdbae57acd0fb52f09c180a1f53443e1c9ae52b803d67ef800574f02d84c3406cdbe84
+ 7b006bb2e78bb09fbbd5eb1133eb4f10ec1a0947166020912d8ddaacc1cb24dc7157a0adda72a907125d035765f3cd9be63bd3dab5a9686145ec3f308d1596e3  0025-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-IR-.patch
+ e1be5420f634778f64126c20b095ecb491abb8b34296af226f544c28dea77a0cc59c7273b6b134f76b7c8b08dbd3003ed984fd5f9e86ec68456ce28628c9da7a  0026-thermal-drivers-mediatek-lvts_thermal-complete-the-M.patch
+ 504c453f67694657e5dc4c5b69e6ed1162bca7df19ed2693f2d1bbad84ab991f708fed7418c02aa301d3c86fa723a15ded5956b5c10de97b387f4a3d8fe843d6  0027-watchdog-mtk_wdt-keep-DRAM-across-panic-resets-on-MT.patch
++8eb5694e78c5a3eac71562ee9654979c02b4b5e133e7f8330c1a57c017430d21b5ddc7f3d06c32ad3e66f7b6a825aabdb28ff83fe7941c05673db0d9b7e8b8b7  0028-begonia-wifi-gen4m-check-broadcast-PN-per-key-index.patch
++e6b1d4389c0f12ed507e2098c301d84a19ee8ad414b5f21e44bfdc7947be53071c73f9e288e0f739b04516c26d5f65cd44508307581cadd4a4262084867429ba  0029-begonia-connectivity-stop-BTIF-and-gen4m-ISR-log-spa.patch
++60da550840dd5d9eb96ede9aba03bfdcbeff042282413d256011311f99f45e58d9c1d095be9609e8a73ad9e4d842fbf2a2c4dcadef3e43cae301f00b344f4218  0030-mfd-ti-lmu-register-the-cells-with-fixed-ids-again.patch
++5166f563d8091f91a9ba3169d122d69255f4dd5ae72e7131df2605402f04cc9fb85e7a30845fdf672c7273afc4bb4554bab02e40018c24fe3f632deba0cc1cfc  0031-arm64-dts-mediatek-mt6785-add-subsys-clocks-to-the-I.patch
+ "
+-- 
+2.43.0
+

@@ -1,0 +1,132 @@
+From b083ccc7f983ca3959d219efc6d21816bfcea410 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 22:35:20 +0800
+Subject: [PATCH 19/19] main/buffybox: buffyboard: only wake the screen on a
+ touch while blanked (3.6.0-r2)
+
+A touch on a blanked console woke the screen and also typed the key
+under the finger. The patch asks the kernel (TIOCL_BLANKEDSCREEN) and
+then sends a lone modifier key, which unblanks without typing. Tested
+with consoleblank and injected touches: the screen wakes, nothing is
+typed, the next touch types normally. Upstream buffybox has no such
+handling (main branch, MRs searched).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...-the-screen-on-a-touch-while-blanked.patch | 76 +++++++++++++++++++
+ main/buffybox/APKBUILD                        |  4 +-
+ 2 files changed, 79 insertions(+), 1 deletion(-)
+ create mode 100644 main/buffybox/0002-buffyboard-only-wake-the-screen-on-a-touch-while-blanked.patch
+
+diff --git a/main/buffybox/0002-buffyboard-only-wake-the-screen-on-a-touch-while-blanked.patch b/main/buffybox/0002-buffyboard-only-wake-the-screen-on-a-touch-while-blanked.patch
+new file mode 100644
+index 0000000000..c7c3fb85e0
+--- /dev/null
++++ b/main/buffybox/0002-buffyboard-only-wake-the-screen-on-a-touch-while-blanked.patch
+@@ -0,0 +1,76 @@
++From: begonia-dev <dev@redmi-nura>
++Subject: [PATCH] buffyboard: only wake the screen on a touch while the console
++ is blanked
++
++When the console is blanked (consoleblank, or TIOCL_BLANKSCREEN), the
++first touch on the keyboard area both wakes the screen and types the
++key under the finger. Ask the kernel whether the console is blanked
++(TIOCLINUX/TIOCL_BLANKEDSCREEN) and in that case send a lone modifier
++key, which unblanks the console without typing anything.
++---
++--- a/buffyboard/main.c	2026-12-01 21:48:51
+++++ b/buffyboard/main.c	2026-12-01 21:48:51
++@@ -19,7 +19,9 @@
++ #include "../shared/themes.h"
++ #include "../squeek2lvgl/sq2lv.h"
++ 
+++#include <linux/tiocl.h>
++ #include <sys/epoll.h>
+++#include <sys/ioctl.h>
++ #include <errno.h>
++ #include <fcntl.h>
++ #include <signal.h>
++@@ -76,7 +78,14 @@
++  */
++ static void pop_checked_modifier_keys(void);
++ 
+++/**
+++ * Check whether the kernel console is currently blanked.
+++ *
+++ * @return true if the console is blanked
+++ */
+++static bool console_is_blanked(void);
++ 
+++
++ /**
++  * Static functions
++  */
++@@ -103,6 +112,17 @@
++         return;
++     }
++ 
+++    /* A touch on a blanked console should only wake the screen. Any key event unblanks the console,
+++     * so send a lone modifier key instead of the touched key, which would otherwise be typed. */
+++    if (console_is_blanked()) {
+++        uint32_t num_modifiers = 0;
+++        const uint32_t *modifier_idxs = sq2lv_get_modifier_indexes(keyboard, &num_modifiers);
+++        if (num_modifiers > 0) {
+++            emit_key_events(modifier_idxs[0], true, true);
+++            return;
+++        }
+++    }
+++
++     bbx_force_feedback_play();
++ 
++     if (sq2lv_is_layer_switcher(kb, btn_id)) {
++@@ -161,7 +181,20 @@
++             emit_key_events(modifier_idxs[i], false, true);
++             lv_buttonmatrix_set_button_ctrl(keyboard, modifier_idxs[i], LV_BUTTONMATRIX_CTRL_CHECKED);
++         }
+++    }
+++}
+++
+++static bool console_is_blanked(void) {
+++    int fd = open("/dev/tty0", O_RDONLY | O_NOCTTY | O_CLOEXEC);
+++    if (fd < 0) {
+++        return false;
++     }
+++
+++    char subcode = TIOCL_BLANKEDSCREEN;
+++    int blanked = ioctl(fd, TIOCLINUX, &subcode);
+++    close(fd);
+++
+++    return blanked > 0;
++ }
++ 
++ static void on_new_terminal() {
+diff --git a/main/buffybox/APKBUILD b/main/buffybox/APKBUILD
+index bbd4ebf8f6..2b906f0bbe 100644
+--- a/main/buffybox/APKBUILD
++++ b/main/buffybox/APKBUILD
+@@ -2,7 +2,7 @@
+ maintainer="Johannes Marbach <n0-0ne+gitlab@mailbox.org>"
+ pkgname=buffybox
+ pkgver=3.6.0
+-pkgrel=1
++pkgrel=2
+ _commit_lvgl=85aa60d18b3d5e5588d7b247abf90198f07c8a63
+ pkgdesc="Framebuffer-based disk unlocker for the initramfs based on LVGL"
+ url="https://gitlab.postmarketos.org/postmarketOS/buffybox"
+@@ -23,6 +23,7 @@ source="
+ 	https://gitlab.postmarketos.org/postmarketOS/buffybox/-/archive/$pkgver/buffybox-$pkgver.tar.gz
+ 	lvgl-$_commit_lvgl.tar.gz::https://github.com/lvgl/lvgl/archive/$_commit_lvgl.tar.gz
+ 	0001-buffyboard-getty-drop-in-signal-with-pkill.patch
++	0002-buffyboard-only-wake-the-screen-on-a-touch-while-blanked.patch
+ 	"
+ # check: no tests
+ options="!check"
+@@ -126,4 +127,5 @@ sha512sums="
+ 368938531616c1fd517c99e419b2ff387f1745f007d7c7bed3f132ca556018a34e7a1794f783945c85b48933339a5d7de90c0b9a7f1948aa6086ec41cd584f9e  buffybox-3.6.0.tar.gz
+ b2a7c72e81cb60c9eb059bb7fb1f4a3765586941222591addc8f493af0bd45b5412fa24fb875a9878b2a8e8c16486b20c6d1715a6cd3ae26c9825eb9ad1f86c6  lvgl-85aa60d18b3d5e5588d7b247abf90198f07c8a63.tar.gz
+ 3268f71ea5dae6603bc3998ba9e7396518da320f0a65fe953b8fbbcf3a1f94368e5ae4edb535a1315035e9c2ff3741a6d62d7d1cd6952316c905de73ac10ba55  0001-buffyboard-getty-drop-in-signal-with-pkill.patch
++11ddabd89e8f2ac22bd4656bb3c6bdaf288eea4132d3a73d19c62f74e99e700056687b62232154f6dc88a117e93f0e3fddddca2c34079b164283d89dcc56e150  0002-buffyboard-only-wake-the-screen-on-a-touch-while-blanked.patch
+ "
+-- 
+2.43.0
+

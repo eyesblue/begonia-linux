@@ -1,0 +1,52 @@
+From dc8b025c05d5926194200b4b3eeb8dd9b9beb138 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 22:35:20 +0800
+Subject: [PATCH 18/19] device-xiaomi-begonia: let genpd sync_state time out
+ (7-r8)
+
+The display dither and postmask nodes have no driver of their own, so
+the power controller's sync_state() never ran and every power domain
+LK left on (md, audio, cam, isp, vdec, venc, GPU cores) stayed on.
+fw_devlink.sync_state=timeout is the kernel's mechanism for this; the
+upstream discussion on these nodes is not settled. With kernel 7.1-r29
+all of those domains now power off after boot; display, GPU (kmscube),
+Wi-Fi and Bluetooth tested.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD            | 4 ++--
+ device/testing/device-xiaomi-begonia/kernel-cmdline.conf | 2 +-
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 24d3f58a60..566d83599f 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=7
++pkgrel=8
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -92,7 +92,7 @@ sha512sums="
+ 6c08e34a59e2cae5bfcf80cd073c038b5f8b9469b752ce8b527f111b58a559d89badcfcccaa0af1d49fca17750b44e9683f2db3cd05aa82475092de9e36e3a45  80-device-xiaomi-begonia.preset
+ 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+-3872bb0e04902449cce2ee8dcbca623f462c131b21a18c607979cc57fdd5040579a5d00413eb31e6e76166ec085db3825e2ac03a8d5d2d8cb8b6c49377880a29  kernel-cmdline.conf
++2c3c4c57caa9b6812138955a574e849f7c080e2a3043f5228cba860a6a6d49c4bc9a3afc8948b954d6262effb7e8043ac4139a6b761cbd579fc5440ac3f756bd  kernel-cmdline.conf
+ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+ 85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
+ dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+diff --git a/device/testing/device-xiaomi-begonia/kernel-cmdline.conf b/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
+index 9fd9ec6213..3cf5291ee8 100644
+--- a/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
++++ b/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
+@@ -1 +1 @@
+-bootopt=64S3,32N2,64N2 fbcon=font:TER16x32 consoleblank=300
++bootopt=64S3,32N2,64N2 fbcon=font:TER16x32 consoleblank=300 fw_devlink.sync_state=timeout
+-- 
+2.43.0
+
