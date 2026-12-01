@@ -203,8 +203,8 @@
 		reset-gpios = <&pio 44 GPIO_ACTIVE_LOW>;
 
 		vddio-supply = <&mt6359_vio18_ldo_reg>;
-		vddneg-supply = <&backlight_vddpos>;
-		vddpos-supply = <&backlight_vddneg>;
+		vddneg-supply = <&backlight_vddneg>;
+		vddpos-supply = <&backlight_vddpos>;
 
 		pinctrl-names = "default";
 		pinctrl-0 = <&panel_pins>;
@@ -298,6 +298,7 @@
 		reg = <0x0c>;
 
 		vdd-supply = <&mt6359_vio18_ldo_reg>;
+		vid-supply = <&mt6359_vio18_ldo_reg>;
 	};
 
 	proximity@47 {
@@ -766,6 +767,9 @@
 
 		spi-cs-setup-delay-ns = <20>;
 		spi-max-frequency = <5000000>;
+
+		iovcc-supply = <&mt6359_vio18_ldo_reg>;
+		vcc-supply = <&backlight_vddpos>;
 
 		pinctrl-names = "default";
 		pinctrl-0 = <&touchscreen_pins>;
