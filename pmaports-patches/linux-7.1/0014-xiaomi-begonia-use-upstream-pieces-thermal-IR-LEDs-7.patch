@@ -1,0 +1,1467 @@
+From cc73f112416b427cf4a682a9853fe3933ef6d2fe Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 16:09:40 +0800
+Subject: [PATCH] xiaomi-begonia: use upstream pieces, thermal, IR, LEDs
+ (7.1-r21, 7-r7)
+
+Audit of our own mechanisms against upstream (see docs/12 in the port
+notes); replaced what upstream already has:
+
+linux-postmarketos-mediatek-mt6785 7.1-r21:
+- 0008: backport iio.git 3032c3811a8b "iio: adc: mt6359-auxadc: fix
+  scale calculation"; our 0009 keeps only the MT6359 VBAT mask and IBAT
+  handling upstream does not have.
+- 0024: mt6785.dtsi efuse, LVTS and thermal zones (the LVTS driver,
+  binding header and reset already exist in mt6785-mainline; no DT used
+  them). Calibration cells from the stock begonia LVTS driver.
+- 0025: begonia IR LED as pwm-ir-tx on pwm0/GPIO26 (stock DT).
+- 0026: complete the MT6785 LVTS data (ops, num_cal_offsets, conn/init
+  commands) missed when the support was rebased.
+- config: CONFIG_FONT_TER16x32 (console font from the kernel),
+  CONFIG_LEDS_MT6360, CONFIG_MEDIATEK_MT6360_ADC (DT nodes existed).
+
+device-xiaomi-begonia 7-r7:
+- OpenRC parts in a -openrc subpackage (default_openrc), as current
+  device packages do.
+- kernel-cmdline: fbcon=font:TER16x32 and consoleblank=300. The
+  postmarketos-release /etc/issue blanking escape is never printed by
+  this agetty (util-linux 2.42.4 needs --issue-file), so set the same
+  5 minutes on the kernel command line.
+
+buffybox 3.6.0-r1: new buffyboard-systemd subpackage with upstream's
+getty@.service.d drop-in, patched to pkill: busybox kill takes PIDs
+only and Alpine has no util-linux kill.
+postmarketos-ui-buffyboard 4-r2: drop our copy of that drop-in.
+
+Upstream searched: linux-next / iio testing, mt6785-mainline branches
+and MRs, drivers/thermal/mediatek, bindings, pmaports devices using
+fbcon=font / default_openrc, buffybox 3.6.0 sources, Alpine APKINDEX.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD |  14 +-
+ .../device-xiaomi-begonia-openrc.post-install |   3 +
+ .../device-xiaomi-begonia-openrc.post-upgrade |   3 +
+ .../device-xiaomi-begonia.post-install        |   5 -
+ .../device-xiaomi-begonia.post-upgrade        |   5 -
+ .../device-xiaomi-begonia/kernel-cmdline.conf |   2 +-
+ ...-mt6359-auxadc-fix-scale-calculation.patch |  44 ++
+ ...xadc-fix-MT6359-battery-impedance-r.patch} |  44 +-
+ ...ric-adc-battery-estimate-capacity-w.patch} |   4 +-
+ ...k-mt6785-xiaomi-begonia-add-battery.patch} |   4 +-
+ ...60_charger-set-input-and-charge-cur.patch} |   4 +-
+ ...battery-helper-use-the-charger-s-en.patch} |   4 +-
+ ...oth-HCI-driver-over-the-vendor-WMT-.patch} |   4 +-
+ ...WMT-teardown-and-init-failure-unwin.patch} |   4 +-
+ ...-the-CONN-power-domain-on-across-sy.patch} |   4 +-
+ ...-supply-mt6360-add-monitored-batter.patch} |   4 +-
+ ...t6397-allow-reboot-mode-properties-.patch} |   4 +-
+ ...il-larb-runtime-resume-until-compon.patch} |   4 +-
+ ...the-WMT-STP-transport-at-module-ini.patch} |   4 +-
+ ...ch-the-CONN-power-domain-through-ru.patch} |   4 +-
+ ...-mt6785-keep-the-CONN-domain-defaul.patch} |   4 +-
+ ...t-a-pending-station-scan-when-Wi-Fi.patch} |   4 +-
+ ...ek-mt6785-add-efuse-LVTS-and-thermal.patch | 474 ++++++++++++++++++
+ ...ek-mt6785-xiaomi-begonia-add-the-IR-.patch |  59 +++
+ ...mediatek-lvts_thermal-complete-the-M.patch |  55 ++
+ .../APKBUILD                                  |  72 +--
+ ...onfig-postmarketos-mediatek-mt6785.aarch64 |  18 +-
+ ...oard-getty-drop-in-signal-with-pkill.patch |  20 +
+ main/buffybox/APKBUILD                        |  15 +-
+ main/postmarketos-ui-buffyboard/APKBUILD      |   9 +-
+ .../buffyboard.service                        |   2 +-
+ .../getty-buffyboard.conf                     |   4 -
+ 32 files changed, 786 insertions(+), 118 deletions(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/device-xiaomi-begonia-openrc.post-install
+ create mode 100644 device/testing/device-xiaomi-begonia/device-xiaomi-begonia-openrc.post-upgrade
+ delete mode 100644 device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-install
+ delete mode 100644 device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-upgrade
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-calculation.patch
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch => 0009-iio-adc-mt6359-auxadc-fix-MT6359-battery-impedance-r.patch} (67%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0009-power-supply-generic-adc-battery-estimate-capacity-w.patch => 0010-power-supply-generic-adc-battery-estimate-capacity-w.patch} (98%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch => 0011-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch} (95%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch => 0012-power-supply-mt6360_charger-set-input-and-charge-cur.patch} (98%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch => 0013-power-supply-adc-battery-helper-use-the-charger-s-en.patch} (92%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch => 0014-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch} (99%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch => 0015-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch} (98%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch => 0016-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch} (94%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch => 0017-dt-bindings-power-supply-mt6360-add-monitored-batter.patch} (91%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch => 0018-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch} (90%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch => 0019-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch} (97%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0019-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch => 0020-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch} (93%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch => 0021-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch} (98%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch => 0022-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch} (90%)
+ rename device/testing/linux-postmarketos-mediatek-mt6785/{0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch => 0023-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch} (93%)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0024-arm64-dts-mediatek-mt6785-add-efuse-LVTS-and-thermal.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0025-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-IR-.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0026-thermal-drivers-mediatek-lvts_thermal-complete-the-M.patch
+ create mode 100644 main/buffybox/0001-buffyboard-getty-drop-in-signal-with-pkill.patch
+ delete mode 100644 main/postmarketos-ui-buffyboard/getty-buffyboard.conf
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 5d69475945..24d3f58a60 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,12 +3,12 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=5
++pkgrel=7
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+ options="!check !archcheck"
+-install="$pkgname.post-install $pkgname.post-upgrade"
++install="$pkgname-openrc.post-install $pkgname-openrc.post-upgrade"
+ depends="
+ 	bootmac
+ 	firmware-xiaomi-begonia-connectivity
+@@ -19,6 +19,7 @@ depends="
+ "
+ makedepends="android-tools devicepkg-dev dtc"
+ subpackages="
++	$pkgname-openrc
+ 	$pkgname-kernel-csot:kernel_csot
+ 	$pkgname-kernel-tianma:kernel_tianma
+ "
+@@ -53,7 +54,7 @@ package() {
+ 	install -Dm644 "$builddir/empty.dtbo" \
+ 		"$pkgdir/boot/"
+ 
+-	# Internal Wi-Fi bring-up, shared by OpenRC and systemd
++	# Internal Wi-Fi bring-up, shared by OpenRC (moved to -openrc) and systemd
+ 	install -Dm755 "$srcdir/mediatek-wifi.sh" \
+ 		"$pkgdir/usr/libexec/mediatek-wifi"
+ 	install -Dm755 "$srcdir/mediatek-wifi.initd" \
+@@ -66,6 +67,11 @@ package() {
+ 		-t "$pkgdir/usr/lib/systemd/system-preset/"
+ }
+ 
++openrc() {
++	default_openrc
++	mkdir -p "$subpkgdir"
++}
++
+ kernel_csot() {
+ 	pkgdesc="Kernel for devices with CSOT panel"
+ 	depends="linux-postmarketos-mediatek-mt6785"
+@@ -86,7 +92,7 @@ sha512sums="
+ 6c08e34a59e2cae5bfcf80cd073c038b5f8b9469b752ce8b527f111b58a559d89badcfcccaa0af1d49fca17750b44e9683f2db3cd05aa82475092de9e36e3a45  80-device-xiaomi-begonia.preset
+ 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+-d89b08ef9888faae6cb96a378421669e6119023307a3b5a109e18b7f9e2c70e1f8b240ba8f9b9d22d319fa28e416565d06074d34382f482c9b037b7ab3f4861c  kernel-cmdline.conf
++3872bb0e04902449cce2ee8dcbca623f462c131b21a18c607979cc57fdd5040579a5d00413eb31e6e76166ec085db3825e2ac03a8d5d2d8cb8b6c49377880a29  kernel-cmdline.conf
+ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+ 85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
+ dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+diff --git a/device/testing/device-xiaomi-begonia/device-xiaomi-begonia-openrc.post-install b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia-openrc.post-install
+new file mode 100644
+index 0000000000..0380e565ce
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia-openrc.post-install
+@@ -0,0 +1,3 @@
++#!/bin/sh
++rc-update -q add mediatek-wifi default
++exit 0
+diff --git a/device/testing/device-xiaomi-begonia/device-xiaomi-begonia-openrc.post-upgrade b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia-openrc.post-upgrade
+new file mode 100644
+index 0000000000..0380e565ce
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia-openrc.post-upgrade
+@@ -0,0 +1,3 @@
++#!/bin/sh
++rc-update -q add mediatek-wifi default
++exit 0
+diff --git a/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-install b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-install
+deleted file mode 100644
+index 4192128473..0000000000
+--- a/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-install
++++ /dev/null
+@@ -1,5 +0,0 @@
+-#!/bin/sh
+-if command -v rc-update >/dev/null 2>&1; then
+-	rc-update -q add mediatek-wifi default
+-fi
+-exit 0
+diff --git a/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-upgrade b/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-upgrade
+deleted file mode 100644
+index 4192128473..0000000000
+--- a/device/testing/device-xiaomi-begonia/device-xiaomi-begonia.post-upgrade
++++ /dev/null
+@@ -1,5 +0,0 @@
+-#!/bin/sh
+-if command -v rc-update >/dev/null 2>&1; then
+-	rc-update -q add mediatek-wifi default
+-fi
+-exit 0
+diff --git a/device/testing/device-xiaomi-begonia/kernel-cmdline.conf b/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
+index c89a40ed5f..9fd9ec6213 100644
+--- a/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
++++ b/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
+@@ -1 +1 @@
+-bootopt=64S3,32N2,64N2
++bootopt=64S3,32N2,64N2 fbcon=font:TER16x32 consoleblank=300
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-calculation.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-calculation.patch
+new file mode 100644
+index 0000000000..d8e7fa1803
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-calculation.patch
+@@ -0,0 +1,44 @@
++From ec0e14fa2feaabf5a796dda331a294c55f4ab9cd Mon Sep 17 00:00:00 2001
++From: Roman Vivchar <rva333@protonmail.com>
++Date: Tue, 17 Nov 2026 19:56:34 +0200
++Subject: [PATCH 08/23] iio: adc: mt6359-auxadc: fix scale calculation
++
++IIO_CHAN_INFO_SCALE currently returns value without dividing by
++2^realbits, overflowing the integer to an invalid value.
++
++Fix this by using IIO_VAL_FRACTIONAL and setting val2 to the ADC
++resolution.
++
++Fixes: 3587914bf61d ("iio: adc: Add support for MediaTek MT6357/8/9 Auxiliary ADC")
++Signed-off-by: Roman Vivchar <rva333@protonmail.com>
++Cc: stable@vger.kernel.org
++Signed-off-by: Jonathan Cameron <jonathan.cameron@oss.qualcomm.com>
++(cherry picked from commit 3032c3811a8bb0dc2da49d0a3031ee7e3b727c0d
++ jic23/iio.git testing)
++---
++ drivers/iio/adc/mt6359-auxadc.c | 8 ++------
++ 1 file changed, 2 insertions(+), 6 deletions(-)
++
++diff --git a/drivers/iio/adc/mt6359-auxadc.c b/drivers/iio/adc/mt6359-auxadc.c
++index 1d9724ef09..8fcf9c0cb6 100644
++--- a/drivers/iio/adc/mt6359-auxadc.c
+++++ b/drivers/iio/adc/mt6359-auxadc.c
++@@ -771,13 +771,9 @@ static int mt6359_auxadc_read_raw(struct iio_dev *indio_dev,
++ 
++ 	if (mask == IIO_CHAN_INFO_SCALE) {
++ 		*val = desc->r_ratio.numerator * cinfo->vref_mV;
+++		*val2 = desc->r_ratio.denominator << chan->scan_type.realbits;
++ 
++-		if (desc->r_ratio.denominator > 1) {
++-			*val2 = desc->r_ratio.denominator;
++-			return IIO_VAL_FRACTIONAL;
++-		}
++-
++-		return IIO_VAL_INT;
+++		return IIO_VAL_FRACTIONAL;
++ 	}
++ 
++ 	scoped_guard(mutex, &adc_dev->lock) {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0009-iio-adc-mt6359-auxadc-fix-MT6359-battery-impedance-r.patch
+similarity index 67%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0009-iio-adc-mt6359-auxadc-fix-MT6359-battery-impedance-r.patch
+index 82df77dc63..236e050cd6 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0009-iio-adc-mt6359-auxadc-fix-MT6359-battery-impedance-r.patch
+@@ -1,14 +1,8 @@
+-From ac66cabb75288f512ae0c91f3ac313b1ccadb35e Mon Sep 17 00:00:00 2001
++From 83d328062624655ad606485b4aaad1e564659d9d Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 07:35:38 +0800
+-Subject: [PATCH 08/10] iio: adc: mt6359-auxadc: fix scale and battery
+- impedance readings
+-
+-The reported scale is VREF times the resistor divider ratio, which is the
+-full scale of the ADC, not the value of one LSB. Divide it by 2^realbits
+-so that raw * scale yields millivolts. With this, a MT6359 bat_adc raw
+-value of 22266 on a charged battery maps to 4281 mV (previously the
+-scale was 32768 times too large).
++Subject: [PATCH 09/23] iio: adc: mt6359-auxadc: fix MT6359 battery impedance
++ readings
+ 
+ The MT6359 impedance (PTIM) battery voltage register carries a status
+ flag in bit 15, so mask the reading to the 15-bit conversion result:
+@@ -20,13 +14,16 @@ mt6359 gauge driver). Report it as a signed channel and give it its own
+ scale for the 5 mOhm sense resistor of the MediaTek reference design
+ (0.610352 mA per LSB) instead of the voltage scale.
+ 
+-There are no in-tree consumers of these channels yet.
++The scale fix for the voltage channels this patch carried before is now
++the upstream commit 3032c3811a8b ("iio: adc: mt6359-auxadc: fix scale
++calculation"), applied before it. Upstream (iio testing, linux-next) has
++no equivalent of the VBAT mask or the IBAT handling yet.
+ ---
+- drivers/iio/adc/mt6359-auxadc.c | 42 ++++++++++++++++++++++++++-------
+- 1 file changed, 34 insertions(+), 8 deletions(-)
++ drivers/iio/adc/mt6359-auxadc.c | 36 ++++++++++++++++++++++++++++++---
++ 1 file changed, 33 insertions(+), 3 deletions(-)
+ 
+ diff --git a/drivers/iio/adc/mt6359-auxadc.c b/drivers/iio/adc/mt6359-auxadc.c
+-index 1d9724ef09..0575575cb6 100644
++index 8fcf9c0cb6..4bfbbb835a 100644
+ --- a/drivers/iio/adc/mt6359-auxadc.c
+ +++ b/drivers/iio/adc/mt6359-auxadc.c
+ @@ -46,6 +46,16 @@
+@@ -80,29 +77,20 @@ index 1d9724ef09..0575575cb6 100644
+  
+  	return 0;
+  }
+-@@ -770,14 +793,17 @@ static int mt6359_auxadc_read_raw(struct iio_dev *indio_dev,
++@@ -770,6 +793,13 @@ static int mt6359_auxadc_read_raw(struct iio_dev *indio_dev,
+  	int ret;
+  
+  	if (mask == IIO_CHAN_INFO_SCALE) {
+--		*val = desc->r_ratio.numerator * cinfo->vref_mV;
+--
+--		if (desc->r_ratio.denominator > 1) {
+--			*val2 = desc->r_ratio.denominator;
+ +		if (chan->type == IIO_CURRENT &&
+ +		    chan->scan_index == PMIC_AUXADC_CHAN_IBAT) {
+ +			*val = MT6359_IBAT_SCALE_NUM;
+ +			*val2 = MT6359_IBAT_SCALE_DEN;
+- 			return IIO_VAL_FRACTIONAL;
+- 		}
+- 
+--		return IIO_VAL_INT;
+-+		/* Full scale (VREF times the divider ratio) spans 2^realbits */
+-+		*val = desc->r_ratio.numerator * cinfo->vref_mV;
+-+		*val2 = desc->r_ratio.denominator << chan->scan_type.realbits;
+-+		return IIO_VAL_FRACTIONAL;
+- 	}
+++			return IIO_VAL_FRACTIONAL;
+++		}
+++
++ 		*val = desc->r_ratio.numerator * cinfo->vref_mV;
++ 		*val2 = desc->r_ratio.denominator << chan->scan_type.realbits;
+  
+- 	scoped_guard(mutex, &adc_dev->lock) {
+ -- 
+ 2.43.0
+ 
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0009-power-supply-generic-adc-battery-estimate-capacity-w.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0010-power-supply-generic-adc-battery-estimate-capacity-w.patch
+similarity index 98%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0010-power-supply-generic-adc-battery-estimate-capacity-w.patch
+index 934cd08ca5..4a8e29c952 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0010-power-supply-generic-adc-battery-estimate-capacity-w.patch
+@@ -1,7 +1,7 @@
+-From 7b2d9a9d25fac19e9343c2834eabe13d815c8f13 Mon Sep 17 00:00:00 2001
++From 29e9fa689141d33feac2cbd3862343a85d102760 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 07:36:58 +0800
+-Subject: [PATCH 09/10] power: supply: generic-adc-battery: estimate capacity
++Subject: [PATCH 10/23] power: supply: generic-adc-battery: estimate capacity
+  with adc-battery-helper
+ 
+ Battery voltage alone says little about the remaining capacity, but many
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0011-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+similarity index 95%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0011-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+index 5c7f83ee83..301a9ef45e 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0011-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+@@ -1,7 +1,7 @@
+-From fe7ef5fcda022a018bad79e80964582dd953d140 Mon Sep 17 00:00:00 2001
++From e8687a1442eb0eee8c6dd20c6b874b0234fe062d Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 07:37:49 +0800
+-Subject: [PATCH 10/12] arm64: dts: mediatek: mt6785-xiaomi-begonia: add
++Subject: [PATCH 11/23] arm64: dts: mediatek: mt6785-xiaomi-begonia: add
+  battery and fuel gauge
+ 
+ Describe the 4500 mAh battery and estimate its capacity with the
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+similarity index 98%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+index b35b380b60..0362cc9885 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+@@ -1,7 +1,7 @@
+-From ab14f08ae3e9b2c5c105df432cc9aa48435aace8 Mon Sep 17 00:00:00 2001
++From 8cb43cc57c3c0f9abe5762a3bb4c4e39f7b31b07 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 08:24:30 +0800
+-Subject: [PATCH 11/17] power: supply: mt6360_charger: set input and charge
++Subject: [PATCH 12/23] power: supply: mt6360_charger: set input and charge
+  current limits
+ 
+ The driver never adjusts the input current limit (AICR) or the charge
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0013-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+similarity index 92%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0013-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+index 7afd084b83..e675f547a9 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0013-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+@@ -1,7 +1,7 @@
+-From b75db4e9746a80300ad7755c01d8d4447bffae29 Mon Sep 17 00:00:00 2001
++From bf5309d8d5418ab14fa9fe995f19ac01230fa509 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 08:27:00 +0800
+-Subject: [PATCH 12/12] power: supply: adc-battery-helper: use the charger's
++Subject: [PATCH 13/23] power: supply: adc-battery-helper: use the charger's
+  end-of-charge status
+ 
+ Without a charged GPIO, a full battery is only detected when the averaged
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+similarity index 99%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+index 0ec63e42a2..de6862b2b6 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+@@ -1,7 +1,7 @@
+-From 0d9ec6cc0722a957b68f91f7e50c25e5b2d4edd8 Mon Sep 17 00:00:00 2001
++From 39c430b1728c96b04418d8038dad462151de2251 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 08:34:37 +0800
+-Subject: [PATCH 13/18] begonia-bt: Bluetooth HCI driver over the vendor
++Subject: [PATCH 14/23] begonia-bt: Bluetooth HCI driver over the vendor
+  WMT/STP core
+ 
+ The MT6785 CONSYS Bluetooth shares the STP link on BTIF with WMT and
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+similarity index 98%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+index 20c294a30a..442940549c 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+@@ -1,7 +1,7 @@
+-From 1adf33a89cc49df74b54edb39fb34e24cd6242cb Mon Sep 17 00:00:00 2001
++From 254db19d4092771e504a072f1f485bc7f1fb9d49 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 10:09:37 +0800
+-Subject: [PATCH 14/17] begonia-wifi: fix WMT teardown and init-failure
++Subject: [PATCH 15/23] begonia-wifi: fix WMT teardown and init-failure
+  unwinding
+ 
+ wmt_drv (vendor WMT/STP core from mt6785-mainline/linux MR !2) could not
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0016-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+similarity index 94%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0016-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+index 685f3d6544..dda81383e2 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0016-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+@@ -1,7 +1,7 @@
+-From 5da6bfb9366c446bffef8ed069d22cc9f13a88b8 Mon Sep 17 00:00:00 2001
++From 14243dcf805462f829b99ffb82d56df021fa296e Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 10:11:05 +0800
+-Subject: [PATCH 15/17] begonia-wifi: keep the CONN power domain on across
++Subject: [PATCH 16/23] begonia-wifi: keep the CONN power domain on across
+  system sleep
+ 
+ Stock MT6785 held CONN on with the scpsys "conn" clock while WMT was up.
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+similarity index 91%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+index 4396408519..b7cd59dd65 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+@@ -1,7 +1,7 @@
+-From 8f43c6b6a1e81e1eca299de538940186e03004c5 Mon Sep 17 00:00:00 2001
++From 3335619d9cf2e6eb8ad841c35476b07af956e4be Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 10:13:40 +0800
+-Subject: [PATCH 16/17] dt-bindings: power: supply: mt6360: add
++Subject: [PATCH 17/23] dt-bindings: power: supply: mt6360: add
+  monitored-battery
+ 
+ The charger now programs its constant charge current/voltage and the
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0018-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+similarity index 90%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0018-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+index d0b2efa81a..8ca7f951ee 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0018-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+@@ -1,7 +1,7 @@
+-From 8e56f5303572a7ac8657086a27e9a03bf468526e Mon Sep 17 00:00:00 2001
++From c84ebc706ebe0bcbafcd28c1c61af7f029b6d671 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 10:13:41 +0800
+-Subject: [PATCH 17/17] dt-bindings: mfd: mt6397: allow reboot-mode properties
++Subject: [PATCH 18/23] dt-bindings: mfd: mt6397: allow reboot-mode properties
+  on the RTC
+ 
+ The MT6397-family RTC driver can now store a reboot mode in an RTC spare
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0019-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+similarity index 97%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0019-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+index db3afd4ccb..b5e844f154 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0019-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+@@ -1,7 +1,7 @@
+-From 82355e5e323fce6479f0a1269242f1d49d481856 Mon Sep 17 00:00:00 2001
++From 55403eed77d2d1baac474a921d9d8b435b4f925b Mon Sep 17 00:00:00 2001
+ From: Valentin Haudiquet <valentin.haudiquet@canonical.com>
+ Date: Sat, 26 Sep 2026 21:24:17 +0200
+-Subject: [PATCH 18/18] memory: mtk-smi: fail larb runtime resume until
++Subject: [PATCH 19/23] memory: mtk-smi: fail larb runtime resume until
+  component bind
+ 
+ With mtk-smi and mtk-iommu built as modules, a consumer probe (e.g.
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0019-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
+similarity index 93%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0019-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
+index 34fee67bd8..d99a1ca149 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0019-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
+@@ -1,7 +1,7 @@
+-From 5b22f549ea4b035c4f87165b5277d4f7fa063a69 Mon Sep 17 00:00:00 2001
++From ce7761c9959f2e62df8b4754f35570be1b906e68 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 13:43:48 +0800
+-Subject: [PATCH 19/19] begonia-wifi: set the WMT STP transport at module init
++Subject: [PATCH 20/23] begonia-wifi: set the WMT STP transport at module init
+ 
+ The headless bring-up replays the launcher's SET_CHIP_ID and
+ DO_MODULE_INIT at wmt_drv init, but registered BTIF as the STP transport
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0021-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
+similarity index 98%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0021-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
+index 56de30de50..7bc2aa6ceb 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0021-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
+@@ -1,7 +1,7 @@
+-From 975f5a9fa52efccd9b4e9fb57f0fea4a191d8a05 Mon Sep 17 00:00:00 2001
++From a6a3945aea4a364a961fe13dd46327f81fbdcbd9 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 14:03:27 +0800
+-Subject: [PATCH 20/20] begonia-wifi: switch the CONN power domain through
++Subject: [PATCH 21/23] begonia-wifi: switch the CONN power domain through
+  runtime PM
+ 
+ Stock powered the CONN MTCMOS through the scpsys "conn" clock, so a WMT
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0022-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
+similarity index 90%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0022-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
+index e7d683cb1b..ea5db82b15 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0022-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
+@@ -1,7 +1,7 @@
+-From ebec098ba4b2b00d126e8c26f1105096a8e972c8 Mon Sep 17 00:00:00 2001
++From d1ba0f502269d2db19a2565b7ad2fa5f412c10b4 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 14:11:44 +0800
+-Subject: [PATCH 21/21] pmdomain: mediatek: mt6785: keep the CONN domain
++Subject: [PATCH 22/23] pmdomain: mediatek: mt6785: keep the CONN domain
+  default off
+ 
+ Like the CONN domains of MT6893, MT8189, MT8192, MT8196 and MT8365, mark
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0023-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
+similarity index 93%
+rename from device/testing/linux-postmarketos-mediatek-mt6785/0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
+rename to device/testing/linux-postmarketos-mediatek-mt6785/0023-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
+index 2944149cf3..dc1ef7b4c4 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0023-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
+@@ -1,7 +1,7 @@
+-From 7445c5b51e5bc03884f49dbb02133d6ac55e37c5 Mon Sep 17 00:00:00 2001
++From bbfe215992ea908db030161e9ae2cedf805f1150 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 14:20:44 +0800
+-Subject: [PATCH 22/22] begonia-wifi: abort a pending station scan when Wi-Fi
++Subject: [PATCH 23/23] begonia-wifi: abort a pending station scan when Wi-Fi
+  is powered off
+ 
+ With a persistent wlan0, powering Wi-Fi off through WMT (/dev/wmtWifi)
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0024-arm64-dts-mediatek-mt6785-add-efuse-LVTS-and-thermal.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0024-arm64-dts-mediatek-mt6785-add-efuse-LVTS-and-thermal.patch
+new file mode 100644
+index 0000000000..bd722365c9
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0024-arm64-dts-mediatek-mt6785-add-efuse-LVTS-and-thermal.patch
+@@ -0,0 +1,474 @@
++From 9bc9ef66a6a3743b2c1d922676aa9663428074b0 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 15:26:55 +0800
++Subject: [PATCH 24/25] arm64: dts: mediatek: mt6785: add efuse, LVTS and
++ thermal zones
++
++The LVTS driver, its dt-binding header and the infracfg thermal reset
++for MT6785 are in the tree already ("thermal/drivers/mediatek/
++lvts_thermal: Add MT6785 support"), but no node used them, so the SoC
++had no thermal zones at all: no temperature readings and no thermal
++throttling or critical shutdown.
++
++Describe the efuse block and the LVTS controller, and add thermal zones
++for every sensor with the trip points MT8186 uses (85 C passive with CPU
++or GPU cooling, 95 C hot, 100 C critical); the CPUs get #cooling-cells.
++
++Hardware data from the stock begonia kernel (MiCode begonia-r-oss):
++therm_ctrl@1100b000, GIC_SPI 100 level-low, INFRACFG_AO_THERM_CG,
++efuse controller at 0x11c10000. The stock LVTS driver (mt6785
++mtk_lvts_tc.c) reads the golden temperature from efuse 0x1b0 and the
++per-sensor count_r from 0x1c8/0x1cc (BIG CPU0/1) and 0x93c..0x950
++(LITTLE CPU0-2, GPU0-1, VPU); three cells over those ranges concatenate
++to exactly the calibration offsets the mainline MT6785 data expects
++(golden temperature at 0, sensors at 4, 8, ... 32).
++
++The bindings get the third calibration cell name the MT6785 rule
++(minItems: 3) already requires, and the MT6785 efuse compatible.
++---
++ .../bindings/nvmem/mediatek,efuse.yaml        |   1 +
++ .../thermal/mediatek,lvts-thermal.yaml        |   2 +
++ arch/arm64/boot/dts/mediatek/mt6785.dtsi      | 321 ++++++++++++++++++
++ 3 files changed, 324 insertions(+)
++
++diff --git a/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml b/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml
++index f9323b3ecf..1f2cb4aa0b 100644
++--- a/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml
+++++ b/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml
++@@ -44,6 +44,7 @@ properties:
++ 
++       - items:
++           - enum:
+++              - mediatek,mt6785-efuse
++               - mediatek,mt7622-efuse
++               - mediatek,mt7623-efuse
++               - mediatek,mt7981-efuse
++diff --git a/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml b/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
++index 09072559b1..00266fff8b 100644
++--- a/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
+++++ b/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
++@@ -49,12 +49,14 @@ properties:
++     items:
++       - description: Calibration eFuse data 1 for LVTS
++       - description: Calibration eFuse data 2 for LVTS
+++      - description: Calibration eFuse data 3 for LVTS
++ 
++   nvmem-cell-names:
++     minItems: 1
++     items:
++       - const: lvts-calib-data-1
++       - const: lvts-calib-data-2
+++      - const: lvts-calib-data-3
++ 
++   "#thermal-sensor-cells":
++     const: 1
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++index 7ef15e9fd5..dd1f7d75e2 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++@@ -12,6 +12,8 @@
++ #include <dt-bindings/pinctrl/mediatek,mt6785-pinfunc.h>
++ #include <dt-bindings/power/mediatek,mt6785-power.h>
++ #include <dt-bindings/reset/mediatek,mt6785-resets.h>
+++#include <dt-bindings/thermal/mediatek,lvts-thermal.h>
+++#include <dt-bindings/thermal/thermal.h>
++ 
++ / {
++ 	#address-cells = <2>;
++@@ -380,6 +382,7 @@ cpu0: cpu@0 {
++ 			d-cache-sets = <128>;
++ 			next-level-cache = <&l2_0>;
++ 			mediatek,cci = <&cci>;
+++			#cooling-cells = <2>;
++ 		};
++ 
++ 		cpu1: cpu@100 {
++@@ -401,6 +404,7 @@ cpu1: cpu@100 {
++ 			d-cache-sets = <128>;
++ 			next-level-cache = <&l2_0>;
++ 			mediatek,cci = <&cci>;
+++			#cooling-cells = <2>;
++ 		};
++ 
++ 		cpu2: cpu@200 {
++@@ -422,6 +426,7 @@ cpu2: cpu@200 {
++ 			d-cache-sets = <128>;
++ 			next-level-cache = <&l2_0>;
++ 			mediatek,cci = <&cci>;
+++			#cooling-cells = <2>;
++ 		};
++ 
++ 		cpu3: cpu@300 {
++@@ -443,6 +448,7 @@ cpu3: cpu@300 {
++ 			d-cache-sets = <128>;
++ 			next-level-cache = <&l2_0>;
++ 			mediatek,cci = <&cci>;
+++			#cooling-cells = <2>;
++ 		};
++ 
++ 		cpu4: cpu@400 {
++@@ -464,6 +470,7 @@ cpu4: cpu@400 {
++ 			d-cache-sets = <128>;
++ 			next-level-cache = <&l2_0>;
++ 			mediatek,cci = <&cci>;
+++			#cooling-cells = <2>;
++ 		};
++ 
++ 		cpu5: cpu@500 {
++@@ -485,6 +492,7 @@ cpu5: cpu@500 {
++ 			d-cache-sets = <128>;
++ 			next-level-cache = <&l2_0>;
++ 			mediatek,cci = <&cci>;
+++			#cooling-cells = <2>;
++ 		};
++ 
++ 		cpu6: cpu@600 {
++@@ -506,6 +514,7 @@ cpu6: cpu@600 {
++ 			d-cache-sets = <256>;
++ 			next-level-cache = <&l2_1>;
++ 			mediatek,cci = <&cci>;
+++			#cooling-cells = <2>;
++ 		};
++ 
++ 		cpu7: cpu@700 {
++@@ -527,6 +536,7 @@ cpu7: cpu@700 {
++ 			d-cache-sets = <256>;
++ 			next-level-cache = <&l2_1>;
++ 			mediatek,cci = <&cci>;
+++			#cooling-cells = <2>;
++ 		};
++ 
++ 		l2_0: l2-cache0 {
++@@ -1192,6 +1202,19 @@ btif: btif@1100c000 {
++ 			status = "disabled";
++ 		};
++ 
+++		lvts: thermal-sensor@1100b000 {
+++			compatible = "mediatek,mt6785-lvts";
+++			reg = <0 0x1100b000 0 0x1000>;
+++			interrupts = <GIC_SPI 100 IRQ_TYPE_LEVEL_LOW>;
+++			clocks = <&infracfg CLK_INFRA_THERM>;
+++			resets = <&infracfg MT6785_INFRA_THERM_CTRL_RST>;
+++			nvmem-cells = <&lvts_efuse_data1>, <&lvts_efuse_data2>,
+++				      <&lvts_efuse_data3>;
+++			nvmem-cell-names = "lvts-calib-data-1", "lvts-calib-data-2",
+++					   "lvts-calib-data-3";
+++			#thermal-sensor-cells = <1>;
+++		};
+++
++ 		pwm1: pwm@1100e000 {
++ 			compatible = "mediatek,mt6785-disp-pwm",
++ 				     "mediatek,mt8183-disp-pwm";
++@@ -1444,6 +1467,28 @@ ufshci: ufshci@11270000 {
++ 			status = "disabled";
++ 		};
++ 
+++		efuse: efuse@11c10000 {
+++			compatible = "mediatek,mt6785-efuse", "mediatek,efuse";
+++			reg = <0 0x11c10000 0 0x1000>;
+++			#address-cells = <1>;
+++			#size-cells = <1>;
+++
+++			/* LVTS golden temperature */
+++			lvts_efuse_data1: lvts1-calib@1b0 {
+++				reg = <0x1b0 0x4>;
+++			};
+++
+++			/* LVTS count_r: BIG CPU0, CPU1 */
+++			lvts_efuse_data2: lvts2-calib@1c8 {
+++				reg = <0x1c8 0x8>;
+++			};
+++
+++			/* LVTS count_r: LITTLE CPU0-2, GPU0-1, VPU */
+++			lvts_efuse_data3: lvts3-calib@93c {
+++				reg = <0x93c 0x18>;
+++			};
+++		};
+++
++ 		u3phy: t-phy@11e40000 {
++ 			compatible = "mediatek,mt6785-tphy", "mediatek,generic-tphy-v2";
++ 			#address-cells = <1>;
++@@ -2044,4 +2089,280 @@ larb6: larb@1a001000 {
++ 			power-domains = <&spm MT6785_POWER_DOMAIN_CAM>;
++ 		};
++ 	};
+++
+++	thermal_zones: thermal-zones {
+++		cpu-little0-thermal {
+++			polling-delay = <1000>;
+++			polling-delay-passive = <150>;
+++			thermal-sensors = <&lvts MT6785_LITTLE_CPU0>;
+++
+++			trips {
+++				cpu_little0_alert0: trip-alert0 {
+++					temperature = <85000>;
+++					hysteresis = <2000>;
+++					type = "passive";
+++				};
+++
+++				cpu_little0_alert1: trip-alert1 {
+++					temperature = <95000>;
+++					hysteresis = <2000>;
+++					type = "hot";
+++				};
+++
+++				cpu_little0_crit: trip-crit {
+++					temperature = <100000>;
+++					hysteresis = <0>;
+++					type = "critical";
+++				};
+++			};
+++
+++			cooling-maps {
+++				map0 {
+++					trip = <&cpu_little0_alert0>;
+++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+++				};
+++			};
+++		};
+++
+++		cpu-little1-thermal {
+++			polling-delay = <1000>;
+++			polling-delay-passive = <150>;
+++			thermal-sensors = <&lvts MT6785_LITTLE_CPU1>;
+++
+++			trips {
+++				cpu_little1_alert0: trip-alert0 {
+++					temperature = <85000>;
+++					hysteresis = <2000>;
+++					type = "passive";
+++				};
+++
+++				cpu_little1_alert1: trip-alert1 {
+++					temperature = <95000>;
+++					hysteresis = <2000>;
+++					type = "hot";
+++				};
+++
+++				cpu_little1_crit: trip-crit {
+++					temperature = <100000>;
+++					hysteresis = <0>;
+++					type = "critical";
+++				};
+++			};
+++
+++			cooling-maps {
+++				map0 {
+++					trip = <&cpu_little1_alert0>;
+++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+++				};
+++			};
+++		};
+++
+++		cpu-little2-thermal {
+++			polling-delay = <1000>;
+++			polling-delay-passive = <150>;
+++			thermal-sensors = <&lvts MT6785_LITTLE_CPU2>;
+++
+++			trips {
+++				cpu_little2_alert0: trip-alert0 {
+++					temperature = <85000>;
+++					hysteresis = <2000>;
+++					type = "passive";
+++				};
+++
+++				cpu_little2_alert1: trip-alert1 {
+++					temperature = <95000>;
+++					hysteresis = <2000>;
+++					type = "hot";
+++				};
+++
+++				cpu_little2_crit: trip-crit {
+++					temperature = <100000>;
+++					hysteresis = <0>;
+++					type = "critical";
+++				};
+++			};
+++
+++			cooling-maps {
+++				map0 {
+++					trip = <&cpu_little2_alert0>;
+++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+++				};
+++			};
+++		};
+++
+++		cpu-big0-thermal {
+++			polling-delay = <1000>;
+++			polling-delay-passive = <150>;
+++			thermal-sensors = <&lvts MT6785_BIG_CPU0>;
+++
+++			trips {
+++				cpu_big0_alert0: trip-alert0 {
+++					temperature = <85000>;
+++					hysteresis = <2000>;
+++					type = "passive";
+++				};
+++
+++				cpu_big0_alert1: trip-alert1 {
+++					temperature = <95000>;
+++					hysteresis = <2000>;
+++					type = "hot";
+++				};
+++
+++				cpu_big0_crit: trip-crit {
+++					temperature = <100000>;
+++					hysteresis = <0>;
+++					type = "critical";
+++				};
+++			};
+++
+++			cooling-maps {
+++				map0 {
+++					trip = <&cpu_big0_alert0>;
+++					cooling-device = <&cpu6 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+++				};
+++			};
+++		};
+++
+++		cpu-big1-thermal {
+++			polling-delay = <1000>;
+++			polling-delay-passive = <150>;
+++			thermal-sensors = <&lvts MT6785_BIG_CPU1>;
+++
+++			trips {
+++				cpu_big1_alert0: trip-alert0 {
+++					temperature = <85000>;
+++					hysteresis = <2000>;
+++					type = "passive";
+++				};
+++
+++				cpu_big1_alert1: trip-alert1 {
+++					temperature = <95000>;
+++					hysteresis = <2000>;
+++					type = "hot";
+++				};
+++
+++				cpu_big1_crit: trip-crit {
+++					temperature = <100000>;
+++					hysteresis = <0>;
+++					type = "critical";
+++				};
+++			};
+++
+++			cooling-maps {
+++				map0 {
+++					trip = <&cpu_big1_alert0>;
+++					cooling-device = <&cpu6 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+++							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+++				};
+++			};
+++		};
+++
+++		gpu0-thermal {
+++			polling-delay = <1000>;
+++			polling-delay-passive = <150>;
+++			thermal-sensors = <&lvts MT6785_GPU0>;
+++
+++			trips {
+++				gpu0_alert0: trip-alert0 {
+++					temperature = <85000>;
+++					hysteresis = <2000>;
+++					type = "passive";
+++				};
+++
+++				gpu0_alert1: trip-alert1 {
+++					temperature = <95000>;
+++					hysteresis = <2000>;
+++					type = "hot";
+++				};
+++
+++				gpu0_crit: trip-crit {
+++					temperature = <100000>;
+++					hysteresis = <0>;
+++					type = "critical";
+++				};
+++			};
+++
+++			cooling-maps {
+++				map0 {
+++					trip = <&gpu0_alert0>;
+++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+++				};
+++			};
+++		};
+++
+++		gpu1-thermal {
+++			polling-delay = <1000>;
+++			polling-delay-passive = <150>;
+++			thermal-sensors = <&lvts MT6785_GPU1>;
+++
+++			trips {
+++				gpu1_alert0: trip-alert0 {
+++					temperature = <85000>;
+++					hysteresis = <2000>;
+++					type = "passive";
+++				};
+++
+++				gpu1_alert1: trip-alert1 {
+++					temperature = <95000>;
+++					hysteresis = <2000>;
+++					type = "hot";
+++				};
+++
+++				gpu1_crit: trip-crit {
+++					temperature = <100000>;
+++					hysteresis = <0>;
+++					type = "critical";
+++				};
+++			};
+++
+++			cooling-maps {
+++				map0 {
+++					trip = <&gpu1_alert0>;
+++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+++				};
+++			};
+++		};
+++
+++		vpu-thermal {
+++			polling-delay = <1000>;
+++			polling-delay-passive = <150>;
+++			thermal-sensors = <&lvts MT6785_VPU>;
+++
+++			trips {
+++				vpu_alert0: trip-alert0 {
+++					temperature = <85000>;
+++					hysteresis = <2000>;
+++					type = "passive";
+++				};
+++
+++				vpu_alert1: trip-alert1 {
+++					temperature = <95000>;
+++					hysteresis = <2000>;
+++					type = "hot";
+++				};
+++
+++				vpu_crit: trip-crit {
+++					temperature = <100000>;
+++					hysteresis = <0>;
+++					type = "critical";
+++				};
+++			};
+++		};
+++	};
++ };
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0025-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-IR-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0025-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-IR-.patch
+new file mode 100644
+index 0000000000..6a8fac1042
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0025-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-IR-.patch
+@@ -0,0 +1,59 @@
++From a9a7cab87f27a5d86bfe48db7adb31e9a973077a Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 15:27:53 +0800
++Subject: [PATCH 25/25] arm64: dts: mediatek: mt6785-xiaomi-begonia: add the IR
++ transmitter
++
++begonia has an IR LED on GPIO26, driven by PWM channel 0 (stock
++xiaomi-mt6785-common.dtsi: irtx_pwm with pwm_ch = <0>, GPIO26 muxed to
++PWM_0). Describe it with the generic pwm-ir-tx binding and enable pwm0,
++like other phones with a PWM IR LED (e.g. msm8996-xiaomi-common).
++---
++ .../mediatek/mt6785-xiaomi-begonia-common.dtsi  | 17 +++++++++++++++++
++ 1 file changed, 17 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 97b8f54180..42c813b685 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -16,6 +16,13 @@
++ / {
++ 	chassis-type = "handset";
++ 
+++	irled {
+++		compatible = "pwm-ir-tx";
+++		pwms = <&pwm0 0 26316>;
+++		pinctrl-names = "default";
+++		pinctrl-0 = <&irled_pins>;
+++	};
+++
++ 	/*
++ 	 * 4500 mAh Li-ion battery (BM4J). The OCV table is the 25 degC
++ 	 * profile of the vendor fuel gauge data (battery id 0; the other two
++@@ -557,6 +564,12 @@ pins-enable {
++ 		};
++ 	};
++ 
+++	irled_pins: irled-pins {
+++		pins-ir {
+++			pinmux = <PINMUX_GPIO26__FUNC_PWM_0>;
+++		};
+++	};
+++
++ 	i2c0_pins: i2c0-pins {
++ 		pins-bus {
++ 			pinmux = <PINMUX_GPIO51__FUNC_SCL0>,
++@@ -714,6 +727,10 @@ touchscreen: touchscreen@0 {
++ 	};
++ };
++ 
+++&pwm0 {
+++	status = "okay";
+++};
+++
++ &pmic {
++ 	interrupts-extended = <&pio 193 IRQ_TYPE_LEVEL_HIGH>;
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0026-thermal-drivers-mediatek-lvts_thermal-complete-the-M.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0026-thermal-drivers-mediatek-lvts_thermal-complete-the-M.patch
+new file mode 100644
+index 0000000000..a05326a5d6
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0026-thermal-drivers-mediatek-lvts_thermal-complete-the-M.patch
+@@ -0,0 +1,55 @@
++From 59ff53688a43da63b7604c65d4761d2807723021 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 15:50:44 +0800
++Subject: [PATCH 26/26] thermal/drivers/mediatek/lvts_thermal: complete the
++ MT6785 data
++
++The MT6785 data predates the per-SoC fields added to struct lvts_data
++since and sets none of them, so on this tree:
++- without connection/init commands the controllers were never
++  configured and every read failed with -ENODATA;
++- with them, the first reading dereferenced the NULL ops table in
++  lvts_raw_to_temp() (oops in the thermal_events worker while holding
++  the zone lock, after which every temperature read blocked);
++- num_cal_offsets was 0, so no calibration byte would be read.
++
++Fill them in from what the hardware and the other users of the MT7988
++coefficients need:
++- ops: lvts_platform_ops_mt7988, as every SoC with LVTS_COEFF_*_MT7988.
++- num_cal_offsets: LVTS_NUM_CAL_OFFSETS_MT7988 (3); the stock driver
++  takes a 24-bit count_r per sensor.
++- conn_cmd: default_conn_cmds. The stock MT6785 LVTS driver (MiCode
++  begonia-r-oss mtk_lvts_tc.c) identifies the devices with 0xFF=0xFF and
++  0x02=0x55.
++- init_cmd: mt7987_init_cmds. The stock driver initialises with 03=00,
++  04=20, 05=00, 08=C3/C7/CE/C7, 09=8D, 0A=A8, 0B=04, 0C=7C, 06=B8 and
++  0E=01, which is that table apart from the first 08 write and the 07=A6
++  write all upstream tables carry.
++---
++ drivers/thermal/mediatek/lvts_thermal.c | 6 ++++++
++ 1 file changed, 6 insertions(+)
++
++diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/lvts_thermal.c
++index aee5440b40..bedd4e49d2 100755
++--- a/drivers/thermal/mediatek/lvts_thermal.c
+++++ b/drivers/thermal/mediatek/lvts_thermal.c
++@@ -2065,10 +2065,16 @@ static const struct lvts_platform_ops lvts_platform_ops_mt8196 = {
++ static const struct lvts_data mt6785_lvts_data = {
++ 	.lvts_ctrl	= mt6785_lvts_data_ctrl,
++ 	.num_lvts_ctrl	= ARRAY_SIZE(mt6785_lvts_data_ctrl),
+++	.conn_cmd	= default_conn_cmds,
+++	.init_cmd	= mt7987_init_cmds,
+++	.num_conn_cmd	= ARRAY_SIZE(default_conn_cmds),
+++	.num_init_cmd	= ARRAY_SIZE(mt7987_init_cmds),
++ 	.temp_factor	= LVTS_COEFF_A_MT7988,
++ 	.temp_offset	= LVTS_COEFF_B_MT7988,
++ 	.gt_calib_bit_offset = 0,
++ 	.def_calibration = 19000,
+++	.num_cal_offsets = LVTS_NUM_CAL_OFFSETS_MT7988,
+++	.ops = &lvts_platform_ops_mt7988,
++ };
++ 
++ static const struct lvts_data mt7987_lvts_ap_data = {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 3492e298cf..6d6733ba40 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=17
++pkgrel=21
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -49,21 +49,25 @@ source="
+ 	0005-begonia-wifi-add-void-prototypes-for-clang.patch
+ 	0006-begonia-wifi-adapt-the-WMT-gen4m-forward-port-to-Lin.patch
+ 	0007-begonia-wifi-build-gen4m-with-a-single-station-inter.patch
+-	0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
+-	0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
+-	0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+-	0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+-	0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+-	0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+-	0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+-	0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+-	0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+-	0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+-	0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+-	0019-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
+-	0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
+-	0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
+-	0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
++	0008-iio-adc-mt6359-auxadc-fix-scale-calculation.patch
++	0009-iio-adc-mt6359-auxadc-fix-MT6359-battery-impedance-r.patch
++	0010-power-supply-generic-adc-battery-estimate-capacity-w.patch
++	0011-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
++	0012-power-supply-mt6360_charger-set-input-and-charge-cur.patch
++	0013-power-supply-adc-battery-helper-use-the-charger-s-en.patch
++	0014-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
++	0015-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
++	0016-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
++	0017-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
++	0018-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
++	0019-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
++	0020-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
++	0021-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
++	0022-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
++	0023-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
++	0024-arm64-dts-mediatek-mt6785-add-efuse-LVTS-and-thermal.patch
++	0025-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-IR-.patch
++	0026-thermal-drivers-mediatek-lvts_thermal-complete-the-M.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -99,7 +103,7 @@ package() {
+ sha512sums="
+ 942074da4bcef0c9f9a1b155b16242a27ce66c7f48e187b45dbb2ad39a2dbedd6ceadcfa0f9029ba78876f5be0cb2b43578c906f1a7e33f8bc77e246e54564df  linux-7.1-r0.tar.gz
+ 4b777c3faa8a201413ee501906b4bddec007ff24f491a68d3fd915b51ea2dceb9b07fb7b6e26e577129822547f49d9c7f48c580004080404a495f08e568afbde  mt6785-conn-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
+-964760a17399112846dad8c25831d18113453d7327bfe70acf9aedf2c95acda0c83544707afc2307afb02b9de93df503a52f058341174b00d129a6c46c054483  config-postmarketos-mediatek-mt6785.aarch64
++f8bb3daa8eb675dbb44b0d8f02441a04d92803288321cb0b031e539dd8d55efd11b24f6105023489a4d35d40e1f0182cafdec22a3f32bab58e16e1d5218f1324  config-postmarketos-mediatek-mt6785.aarch64
+ 4622dc49191d75fd2de10e8957152ce9a64e79553d69bd192e742cc83766791f32b700103c50fbaff7428d8a69ff425cedb4f482aaed713ab340b706a2938938  0001-meow.patch
+ 222be9417faa8e41467a1c9c4d79d02df3b7893d00a040f82f35caff54a5b9b013d1a381021424787129849333e75f570dc7cebb7696f730081009ab45200728  0002-rtc-mt6397-support-reboot-mode-for-begonia-fastboot.patch
+ 2342aeca0955c7f9b488bb266f1855d7685776866371fe83a32aacb7ec4e4ce663cb54ccb7b8c3aa09e78b011949b3209adb191422d9d2f3be4383f8a62e07a5  0003-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vmodem.patch
+@@ -107,19 +111,23 @@ sha512sums="
+ 39c05f01abfed9c7981793df09f376edaf2abf164ff0ac411a337acb23465c6f69fdca36f3f2a67e9ae290b3980df988526d30643644d7d7b63a95a31b110c8a  0005-begonia-wifi-add-void-prototypes-for-clang.patch
+ 7039e059319387dafc5941188248e8644fedab75677a1b702de4308930c47c8fd7fd8f543173cfd22f8b40d627dc16ca210ca270f29e2c9b0850d1453438f362  0006-begonia-wifi-adapt-the-WMT-gen4m-forward-port-to-Lin.patch
+ efe947a634c116487f625492044137d138212b39588e62591152e1c5130c2305f64f5a024d1f932cd209576d0d89a0561c47ca6a71513fd33fc78ffed21f42f8  0007-begonia-wifi-build-gen4m-with-a-single-station-inter.patch
+-cbf7bd1dbfed4da4c47fcf7136976c948c95ab9b5cfdc3c1b248cc8b7988ec554866faaf33a01e538173110596e76a9dd585373b1c6b3a0cfdf1a8fc57028e77  0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
+-f2a0fd9cc3a9142e5a8e8869580fecad5da0564da1996a320f6614b2dafa9e1b9294eec46bfa3970b655cd326fe8c1d3f7ca2039bd2c0fb3a0c3b3197fd4163a  0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
+-1621385211a6eadae7ebbc6b991c18f351670f9d4ff575cc4c044204086a6e5845e9c2211c0406df355ae8d337f868179b45eaa29c0c85ba741436c8916e3ce7  0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+-119540f7e3f03feba6376fefa0955f22d86f921b4f108addbb037798a4fa242881c2382fd27a9ffccb8197d1dfaaf972541ae35654141871545b376bb26410a2  0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+-efbda5c4106fdb10ba34c1d795f396a44d9cfe440dab40259567b492de01d0bc00eb354611dc511a63e2cba83279e4b08c8f7ef07148d3e598cc42db791e756b  0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+-c9c2250c5528e534d7f5f4a9387c1333df27cfc4ceb08a4faaa7cfbf999d83bc820bb9abccbcf657b726fada09f217950b650ffd2c936e7c039278911cbdb44a  0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+-58d49427f2ff21f933183a6b04a6adec00bf58a0300d2ecad408fecb2802e063227766f7a5e48719bf5903eb6cc41096a5751b8fc15bb96f8f2891ae6103c9ed  0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+-fbbda06d0712e9ad3defd4a930271612ed24acdcd2ed2ed9e1f4051bcefd60bdd999f50e644735cc4c8a66da4deddf6ff48722569f2252fe68a18fabfe405112  0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+-8a3fcddb621f60e3a3d10e84c7854583df86bdc30c0a9f1505f26f36ccbfc413c718a843df3ccd8a91bdae3424c93a4777c28287fe7564093c1f61432250169f  0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+-2dc8cbf5850aa2f5c4a5bdde7cef0b41ae1c1dfd70b65aaab20612c8a9cbb71ddb927de04e835713b817f9983463242706a2fe698e82cdf994bfb55c61163013  0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+-057daa58917f5f6701a962e19c36f267bf7a90ddb43a8fe81235069c7d2cda8dbfd423e3750ab85beb80b679382ec0e29b81ff35d411d69d9435cc70b4b0c05d  0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+-5ed034897477134c460ace3605861c520031d1d74b7363bba4804c21a204208b99713ecfa4e00d7ee6a4caecd45b0986bd3630ba7ea2e71a0a047baa3b3e62a5  0019-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
+-e92bf8c5d6a89d93f6d5b9ed69b02c62863f8ae98a1df81126960f562876d488df21025d33ea3f2fb69de70a3dabf9cb431614e6ce96f42672eca7341fd75feb  0020-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
+-423ed98beb846837a8df89df67f246a70e3e352770e9168e228ef0ed20083063d07f3607313bb0aa837197ae295239ef857a92b3dcae3d26dba7812152986be7  0021-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
+-ba1e5af7c643303f4ff893172e1a04d1c56a911e5b8eab52ae5adca737907b76ec84e694cd1af1d9fe11b073a86de0f8494cc3aaca882d7051a26d3384c0c50f  0022-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
++60e738a1805178c2ab76e62217f32c3e0671a092031a4716e331880116af5582e2493b16b0c2d6c62e4c16789f83008c3b38e456c35b4918fe6a4f6bb474fad3  0008-iio-adc-mt6359-auxadc-fix-scale-calculation.patch
++1934a1ed6097c2c969085599eb63edecca2b9a171e60a1b810c4fb2972585025b936bd56708ddc5bc95e84588a770b31f102b8c80fb868b7bacb76729b82012d  0009-iio-adc-mt6359-auxadc-fix-MT6359-battery-impedance-r.patch
++3f54fabaeb8ad8a95180d3dda4192c41e1770268d124cd9e3282adf409ec6673aa61b7b339d4e9d868de397c0b562e176690abadc3d54f212787f3bd70f9c7c4  0010-power-supply-generic-adc-battery-estimate-capacity-w.patch
++4e1e9e2a1e788f2c1c4bcb87dcf2a02bd6bb51354381b14e7d7841c364e677722072cdf8cb7735a4f2961c1504274b6dc9a849b721069ee0756c1370f019fe19  0011-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
++a577eecc7f070608066b3c4ce6d053361ebea6a3cc4133006ab28a6ca1c7d380c7d84dc8b31e37fac2e98bb2542fc32ab7d4f0ed95b68dad343eefd4d769d19e  0012-power-supply-mt6360_charger-set-input-and-charge-cur.patch
++6a582a703f579e73d08e61becbef9862bb505c1cf675af8a57eba1e1ee0629983b4361cca5211c67747c1baa66c58affddedf1f209480045ed7befba1554a534  0013-power-supply-adc-battery-helper-use-the-charger-s-en.patch
++0a3fcbadce736fe3f2c5eff09f9ddf5cbf84b550a2f64d26830559f3880155efac3dc64552ffdd8d8561198750642dd768a9113bb8596a168c3ae371f7a8e61f  0014-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
++77f663f74d3b0f1dfd0e405beb1da86d5d90f04c8c4f4ea7422cee715d3069a434d01d3a652d35ea73e74fdc00462676f1b7cc28836fecbea020c2e31b394257  0015-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
++e5d0e5d7fa23fcd56564a943a11ad49052145e9246d778442f8a83c428c3cd1555f9407c15ced849097b0ef3688792446cf1df4a7af35755d6ea8327c8af505d  0016-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
++e46588e1afe1c0717a2af9a6a5d2ae4387b0896a62a82ed46639eca623deed7f7fccc6ee43af2303c49199d7869b9cf4b54e9e5cd1295029c2e3d12a190c6761  0017-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
++f9269a764dedc955bd4c33f1cb8a412cb79390ddb48d54e06968f3d68b12ad79a34e9fc44db1d652949ff23a0ee4713481e00b3355f88b0171e607b53e8128cf  0018-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
++a17e3b26c9df7b84982cc5a2e68f699a34a25420c3a66869499c121e4ea2ee026c07a5d46c2b4c8d46f6d1dab62bc3818e2b7de541537751d94d97f4eb999425  0019-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
++af84a20be2919509ca1ce87c8cc5be49daf3aecd174bc7b85277b20a83edd780b1baf557068cbe8525a423bb7928d54ed90b167611c0b0027b05e589a532a377  0020-begonia-wifi-set-the-WMT-STP-transport-at-module-ini.patch
++ad06984450cdbae57acd0fb52f09c180a1f53443e1c9ae52b803d67ef800574f02d84c3406cdbe84d1c971de92f2ee54d278ee4e35a73e57ca951c6bddda4b15  0021-begonia-wifi-switch-the-CONN-power-domain-through-ru.patch
++80da41e69cc65e8262ba35a1746fd9616e5a138029414763f8c01692d399b21dcd8705c2fb79128737f37aae9de1442dfe71384d0dff669df18302772c9f36c0  0022-pmdomain-mediatek-mt6785-keep-the-CONN-domain-defaul.patch
++3e8a0d92d82b40014f2b9292384c177dcc1793e4a7f30d80cd6f21c97937620763def11f8b808a0448deb5260d2cd1d7d71d360256f9e68a3c7ca45db39e8d20  0023-begonia-wifi-abort-a-pending-station-scan-when-Wi-Fi.patch
++189ad00b2af423438bebc854b07917d66ee3ed923a5ce1aef8880d4ddf50cf4069c45d1dcc876efc2b571a8891fb0e35bf9f9a8f8d96360617000acdb4aa6e9a  0024-arm64-dts-mediatek-mt6785-add-efuse-LVTS-and-thermal.patch
++7b006bb2e78bb09fbbd5eb1133eb4f10ec1a0947166020912d8ddaacc1cb24dc7157a0adda72a907125d035765f3cd9be63bd3dab5a9686145ec3f308d1596e3  0025-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-IR-.patch
++e1be5420f634778f64126c20b095ecb491abb8b34296af226f544c28dea77a0cc59c7273b6b134f76b7c8b08dbd3003ed984fd5f9e86ec68456ce28628c9da7a  0026-thermal-drivers-mediatek-lvts_thermal-complete-the-M.patch
+ "
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64 b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+index dcf953dcf6..6f6d3c0523 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+@@ -7048,7 +7048,7 @@ CONFIG_LEDS_TI_LMU_COMMON=m
+ # CONFIG_LEDS_AS3645A is not set
+ # CONFIG_LEDS_KTD2692 is not set
+ # CONFIG_LEDS_LM3601X is not set
+-# CONFIG_LEDS_MT6360 is not set
++CONFIG_LEDS_MT6360=m
+ # CONFIG_LEDS_RT4505 is not set
+ # CONFIG_LEDS_RT8515 is not set
+ # CONFIG_LEDS_SGM3140 is not set
+@@ -8072,7 +8072,7 @@ CONFIG_MAX9611=m
+ # CONFIG_MCP3564 is not set
+ # CONFIG_MCP3911 is not set
+ CONFIG_MEDIATEK_MT6359_AUXADC=m
+-# CONFIG_MEDIATEK_MT6360_ADC is not set
++CONFIG_MEDIATEK_MT6360_ADC=m
+ CONFIG_MEDIATEK_MT6577_AUXADC=m
+ # CONFIG_NAU7802 is not set
+ # CONFIG_NCT7201 is not set
+@@ -9606,9 +9606,21 @@ CONFIG_HAVE_GENERIC_VDSO=y
+ CONFIG_GENERIC_GETTIMEOFDAY=y
+ CONFIG_VDSO_GETRANDOM=y
+ CONFIG_FONT_SUPPORT=y
+-# CONFIG_FONTS is not set
++CONFIG_FONTS=y
+ CONFIG_FONT_8x8=y
+ CONFIG_FONT_8x16=y
++# CONFIG_FONT_6x11 is not set
++# CONFIG_FONT_7x14 is not set
++# CONFIG_FONT_PEARL_8x8 is not set
++# CONFIG_FONT_ACORN_8x8 is not set
++# CONFIG_FONT_MINI_4x6 is not set
++# CONFIG_FONT_6x10 is not set
++# CONFIG_FONT_10x18 is not set
++# CONFIG_FONT_SUN8x16 is not set
++# CONFIG_FONT_SUN12x22 is not set
++# CONFIG_FONT_TER10x18 is not set
++CONFIG_FONT_TER16x32=y
++# CONFIG_FONT_6x8 is not set
+ CONFIG_SG_POOL=y
+ CONFIG_MEMREGION=y
+ CONFIG_ARCH_HAS_CPU_CACHE_INVALIDATE_MEMREGION=y
+diff --git a/main/buffybox/0001-buffyboard-getty-drop-in-signal-with-pkill.patch b/main/buffybox/0001-buffyboard-getty-drop-in-signal-with-pkill.patch
+new file mode 100644
+index 0000000000..883f2b6748
+--- /dev/null
++++ b/main/buffybox/0001-buffyboard-getty-drop-in-signal-with-pkill.patch
+@@ -0,0 +1,20 @@
++From: begonia-dev <dev@redmi-nura>
++Subject: [PATCH] buffyboard: signal from the getty drop-in with pkill
++
++/usr/bin/kill only accepts a process name with util-linux. Alpine has
++no util-linux kill; busybox kill takes PIDs only, so the drop-in failed
++with "kill: invalid number 'buffyboard'" and buffyboard never shrank the
++console above the keyboard. pkill (busybox and procps) does the same
++by name.
++---
++ buffyboard/getty-buffyboard.conf | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/buffyboard/getty-buffyboard.conf b/buffyboard/getty-buffyboard.conf
++--- a/buffyboard/getty-buffyboard.conf
+++++ b/buffyboard/getty-buffyboard.conf
++@@ -1,3 +1,3 @@
++ [Service]
++-ExecStartPost=-/usr/bin/kill -s SIGUSR1 buffyboard
+++ExecStartPost=-/usr/bin/pkill -USR1 -x buffyboard
++ StandardError=journal
+diff --git a/main/buffybox/APKBUILD b/main/buffybox/APKBUILD
+index 4022051f56..bbd4ebf8f6 100644
+--- a/main/buffybox/APKBUILD
++++ b/main/buffybox/APKBUILD
+@@ -2,7 +2,7 @@
+ maintainer="Johannes Marbach <n0-0ne+gitlab@mailbox.org>"
+ pkgname=buffybox
+ pkgver=3.6.0
+-pkgrel=0
++pkgrel=1
+ _commit_lvgl=85aa60d18b3d5e5588d7b247abf90198f07c8a63
+ pkgdesc="Framebuffer-based disk unlocker for the initramfs based on LVGL"
+ url="https://gitlab.postmarketos.org/postmarketOS/buffybox"
+@@ -22,12 +22,14 @@ makedepends="
+ source="
+ 	https://gitlab.postmarketos.org/postmarketOS/buffybox/-/archive/$pkgver/buffybox-$pkgver.tar.gz
+ 	lvgl-$_commit_lvgl.tar.gz::https://github.com/lvgl/lvgl/archive/$_commit_lvgl.tar.gz
++	0001-buffyboard-getty-drop-in-signal-with-pkill.patch
+ 	"
+ # check: no tests
+ options="!check"
+ subpackages="
+ 	$pkgname-doc
+ 	buffyboard
++	buffyboard-systemd:buffyboard_systemd
+ 	f0rmz
+ 	iskey
+ 	unl0kr
+@@ -75,6 +77,16 @@ buffyboard() {
+ 	amove usr/share/buffyboard/buffyboard.conf
+ }
+ 
++buffyboard_systemd() {
++	pkgdesc="Touch-enabled framebuffer keyboard (systemd getty integration)"
++	install_if="buffyboard=$pkgver-r$pkgrel systemd"
++
++	# Let buffyboard shrink the console above the keyboard when a new
++	# login prompt appears (upstream getty@.service drop-in). The
++	# buffyboard.service unit itself comes from the UI package.
++	amove usr/lib/systemd/system/getty@.service.d/buffyboard.conf
++}
++
+ f0rmz() {
+ 	pkgdesc="Framebuffer-based form wizard for the initramfs based on LVGL"
+ 
+@@ -113,4 +125,5 @@ unl0kr_agent() {
+ sha512sums="
+ 368938531616c1fd517c99e419b2ff387f1745f007d7c7bed3f132ca556018a34e7a1794f783945c85b48933339a5d7de90c0b9a7f1948aa6086ec41cd584f9e  buffybox-3.6.0.tar.gz
+ b2a7c72e81cb60c9eb059bb7fb1f4a3765586941222591addc8f493af0bd45b5412fa24fb875a9878b2a8e8c16486b20c6d1715a6cd3ae26c9825eb9ad1f86c6  lvgl-85aa60d18b3d5e5588d7b247abf90198f07c8a63.tar.gz
++3268f71ea5dae6603bc3998ba9e7396518da320f0a65fe953b8fbbcf3a1f94368e5ae4edb535a1315035e9c2ff3741a6d62d7d1cd6952316c905de73ac10ba55  0001-buffyboard-getty-drop-in-signal-with-pkill.patch
+ "
+diff --git a/main/postmarketos-ui-buffyboard/APKBUILD b/main/postmarketos-ui-buffyboard/APKBUILD
+index 5263a00143..9bb61328bf 100644
+--- a/main/postmarketos-ui-buffyboard/APKBUILD
++++ b/main/postmarketos-ui-buffyboard/APKBUILD
+@@ -2,7 +2,7 @@
+ maintainer="exkc <exkc@exkc.moe>"
+ pkgname=postmarketos-ui-buffyboard
+ pkgver=4
+-pkgrel=1
++pkgrel=2
+ pkgdesc="Plain framebuffer console with modern touchscreen keyboard support"
+ url="https://gitlab.postmarketos.org/postmarketOS/buffybox"
+ arch="all"
+@@ -14,14 +14,12 @@ depends="
+ 	postmarketos-base-ui-networkmanager
+ 	"
+ subpackages="$pkgname-openrc $pkgname-systemd"
+-source="buffyboard.init buffyboard.service getty-buffyboard.conf"
++source="buffyboard.init buffyboard.service"
+ options="!check pmb:default-openrc pmb:support-openrc pmb:support-systemd" # No tests
+ 
+ package() {
+ 	install -Dm755 "$srcdir"/buffyboard.init "$pkgdir"/etc/init.d/buffyboard
+ 	install -Dm644 "$srcdir"/buffyboard.service -t "$pkgdir"/usr/lib/systemd/system
+-	install -Dm644 "$srcdir"/getty-buffyboard.conf \
+-		"$pkgdir"/usr/lib/systemd/system/getty@tty1.service.d/buffyboard.conf
+ }
+ 
+ openrc() {
+@@ -35,6 +33,5 @@ openrc() {
+ 
+ sha512sums="
+ 73f5259eefb08d2c1782e7803c120e2e4c4ec16d362e312dcc730089c66696d2b3caf6c01be3c5154a7f78adf4a4c2ceedb9e35e8b601f5fd35fce25b4c85125  buffyboard.init
+-385c45b6a7aaa60a17c76edd754a35b7dfeb33079dc7a0baa3c41d677e2c5077abcbe7599adedf16b0236f2904282bdb4d7de65616d93cddb96f81e93b26deb3  buffyboard.service
+-0ded863f61f28315c7d54c95effe9e65682b2d2c5b37b80e1f19a592958510fae1a1e8ab709cc85c2dab71f0ffa3937ebb0a1a98630913bc88484c2941739ed2  getty-buffyboard.conf
++9bb962651a71ad6d39086a07a72534dac52241521285b344ed60fb440f633f463b832784cfa08508e5144908a41dde190f62e7a0f391be01a00b259cea7a683c  buffyboard.service
+ "
+diff --git a/main/postmarketos-ui-buffyboard/buffyboard.service b/main/postmarketos-ui-buffyboard/buffyboard.service
+index fbbe3d4ca4..2dbfc5cb55 100644
+--- a/main/postmarketos-ui-buffyboard/buffyboard.service
++++ b/main/postmarketos-ui-buffyboard/buffyboard.service
+@@ -8,7 +8,7 @@ Type=exec
+ ExecStart=/bin/sh -c "exec /usr/bin/buffyboard -r $(cat /sys/class/graphics/fbcon/rotate)"
+ ExecStartPre=-modprobe uinput
+ ExecStartPre=-/bin/sh -c "echo 0 > /sys/class/graphics/fbcon/cursor_blink"
+-# getty@tty1 starts first, so its SIGUSR1 (getty-buffyboard.conf) comes
++# getty@tty1 starts first, so its SIGUSR1 (buffybox getty drop-in) comes
+ # before buffyboard runs. Ask it to shrink the console above the keyboard
+ # once its signal handler is installed.
+ ExecStartPost=-/bin/sh -c 'sleep 2; kill -USR1 $MAINPID'
+diff --git a/main/postmarketos-ui-buffyboard/getty-buffyboard.conf b/main/postmarketos-ui-buffyboard/getty-buffyboard.conf
+deleted file mode 100644
+index 94f0af30b4..0000000000
+--- a/main/postmarketos-ui-buffyboard/getty-buffyboard.conf
++++ /dev/null
+@@ -1,4 +0,0 @@
+-# From buffybox (buffyboard/getty-buffyboard.conf): after a new login
+-# prompt, let buffyboard shrink the console and redraw the keyboard.
+-[Service]
+-ExecStartPost=-/usr/bin/systemctl kill -s SIGUSR1 --kill-whom=main buffyboard.service
+-- 
+2.43.0
+
