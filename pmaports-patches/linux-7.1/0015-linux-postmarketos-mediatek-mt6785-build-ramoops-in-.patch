@@ -1,0 +1,73 @@
+From 522b0f7e8f2c6af93dbc4e0e2002c4ad7fc3344d Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 19:57:39 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: build ramoops in
+ (7.1-r23)
+
+LK passes ramoops.mem_address/mem_size/console_size/pmsg_size on the
+command line for the reserved "mblock-13-pstore" region, as for the stock
+kernel. With PSTORE_RAM=m nothing loaded the module, so pstore had no
+backend. Build it in (REED_SOLOMON follows) and enable PSTORE_CONSOLE;
+ramoops now registers from those parameters.
+
+Records do not survive a reboot yet: MediaTek keeps DRAM across the
+TOPRGU reset only in its DDR-reserve mode (stock: mtk_rgu_dram_reserved()
+and the DBGTOP DRAM latch on the exception path), which mainline lacks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD  | 4 ++--
+ .../config-postmarketos-mediatek-mt6785.aarch64             | 6 +++---
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 6d6733ba40..0087b71f54 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=21
++pkgrel=23
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -103,7 +103,7 @@ package() {
+ sha512sums="
+ 942074da4bcef0c9f9a1b155b16242a27ce66c7f48e187b45dbb2ad39a2dbedd6ceadcfa0f9029ba78876f5be0cb2b43578c906f1a7e33f8bc77e246e54564df  linux-7.1-r0.tar.gz
+ 4b777c3faa8a201413ee501906b4bddec007ff24f491a68d3fd915b51ea2dceb9b07fb7b6e26e577129822547f49d9c7f48c580004080404a495f08e568afbde  mt6785-conn-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
+-f8bb3daa8eb675dbb44b0d8f02441a04d92803288321cb0b031e539dd8d55efd11b24f6105023489a4d35d40e1f0182cafdec22a3f32bab58e16e1d5218f1324  config-postmarketos-mediatek-mt6785.aarch64
++210d3525c11f58f554f0abdfec5edefef4166096e0d4d8555a9deca8ec911a93e079190c3975e31614f8f33332ae9c3806b79ca6eaa5cecce06ed4d00e38273d  config-postmarketos-mediatek-mt6785.aarch64
+ 4622dc49191d75fd2de10e8957152ce9a64e79553d69bd192e742cc83766791f32b700103c50fbaff7428d8a69ff425cedb4f482aaed713ab340b706a2938938  0001-meow.patch
+ 222be9417faa8e41467a1c9c4d79d02df3b7893d00a040f82f35caff54a5b9b013d1a381021424787129849333e75f570dc7cebb7696f730081009ab45200728  0002-rtc-mt6397-support-reboot-mode-for-begonia-fastboot.patch
+ 2342aeca0955c7f9b488bb266f1855d7685776866371fe83a32aacb7ec4e4ce663cb54ccb7b8c3aa09e78b011949b3209adb191422d9d2f3be4383f8a62e07a5  0003-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vmodem.patch
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64 b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+index 6f6d3c0523..c932284ef6 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+@@ -9000,10 +9000,10 @@ CONFIG_SQUASHFS_FRAGMENT_CACHE_SIZE=3
+ CONFIG_PSTORE=y
+ CONFIG_PSTORE_DEFAULT_KMSG_BYTES=10240
+ CONFIG_PSTORE_COMPRESS=y
+-# CONFIG_PSTORE_CONSOLE is not set
++CONFIG_PSTORE_CONSOLE=y
+ # CONFIG_PSTORE_PMSG is not set
+ # CONFIG_PSTORE_FTRACE is not set
+-CONFIG_PSTORE_RAM=m
++CONFIG_PSTORE_RAM=y
+ # CONFIG_PSTORE_BLK is not set
+ # CONFIG_UFS_FS is not set
+ CONFIG_EROFS_FS=m
+@@ -9545,7 +9545,7 @@ CONFIG_DECOMPRESS_LZO=y
+ CONFIG_DECOMPRESS_LZ4=y
+ CONFIG_DECOMPRESS_ZSTD=y
+ CONFIG_GENERIC_ALLOCATOR=y
+-CONFIG_REED_SOLOMON=m
++CONFIG_REED_SOLOMON=y
+ CONFIG_REED_SOLOMON_ENC8=y
+ CONFIG_REED_SOLOMON_DEC8=y
+ CONFIG_INTERVAL_TREE=y
+-- 
+2.43.0
+
