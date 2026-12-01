@@ -153,7 +153,7 @@ static int ti_lmu_probe(struct i2c_client *cl)
 
 	i2c_set_clientdata(cl, lmu);
 
-	return devm_mfd_add_devices(lmu->dev, PLATFORM_DEVID_AUTO, data->cells,
+	return devm_mfd_add_devices(lmu->dev, 0, data->cells,
 				    data->num_cells, NULL, 0, NULL);
 }
 
