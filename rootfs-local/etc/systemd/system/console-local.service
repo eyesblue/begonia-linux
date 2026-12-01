@@ -1,17 +1,17 @@
 [Unit]
-Description=Console font and screen blanking (local)
+Description=Console backlight (local)
 After=getty@tty1.service
 Before=buffyboard.service
+
+# The console font comes from the kernel (CONFIG_FONT_TER16x32,
+# fbcon=font:TER16x32 in kernel-cmdline.conf) and console blanking from
+# postmarketos-base's /etc/issue (5 minutes); neither needs a unit here.
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# systemd-vconsole-setup skips the font while plymouth holds tty1
-ExecStart=/bin/sh -c '. /etc/vconsole.conf && setfont -C /dev/tty1 "$FONT"'
-# Blank the console (panel and backlight off) after 1 minute without input
-ExecStart=/bin/sh -c 'TERM=linux setterm --blank 1 </dev/tty1 >/dev/tty1'
 # Full brightness. systemd-backlight cannot restore it: the backlight's
-# sysfs path (lm36274-backlight.N.auto) changes from boot to boot.
+# udev ID_PATH (…lm36274-backlight.N.auto) changes from boot to boot.
 ExecStart=/bin/sh -c 'for b in /sys/class/backlight/*; do cat $b/max_brightness > $b/brightness; done'
 
 [Install]
