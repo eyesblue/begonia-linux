@@ -62,7 +62,9 @@ properties:
 
   rtc:
     type: object
-    $ref: /schemas/rtc/rtc.yaml#
+    allOf:
+      - $ref: /schemas/rtc/rtc.yaml#
+      - $ref: /schemas/power/reset/reboot-mode.yaml#
     unevaluatedProperties: false
     description:
       MT6397 Real Time Clock.
