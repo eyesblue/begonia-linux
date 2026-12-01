@@ -231,7 +231,7 @@ void tracing_mark_write(const char *fmt, ...)
 	buf[BUFFER_SIZE - 1] = '\0';
 	va_end(ap);
 
-	trace_printk("%s", buf);
+	pr_debug("%s", buf);
 }
 #endif
 
