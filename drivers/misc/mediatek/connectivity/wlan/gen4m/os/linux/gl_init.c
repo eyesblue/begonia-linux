@@ -5158,6 +5158,22 @@ static void wlanRemove(void)
 	/* Have tried to do scan done here, but the exception occurs for */
 	/* the P2P scan. Keep the original design that scan done in the	 */
 	/* p2pStop/wlanStop.						 */
+	/*
+	 * begonia: wlan0 persists across a WMT power off, so wlanStop() does
+	 * not run and a pending station scan would never be completed; the
+	 * next power on clears prScanRequest and cfg80211 then rejects every
+	 * scan with -EBUSY. Abort it here as wlanStop() does (station only).
+	 */
+	{
+		GLUE_SPIN_LOCK_DECLARATION();
+
+		GLUE_ACQUIRE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
+		if (prGlueInfo->prScanRequest) {
+			kalCfg80211ScanDone(prGlueInfo->prScanRequest, TRUE);
+			prGlueInfo->prScanRequest = NULL;
+		}
+		GLUE_RELEASE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
+	}
 
 #if WLAN_INCLUDE_PROC
 	procRemoveProcfs();
