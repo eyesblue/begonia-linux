@@ -1,0 +1,234 @@
+From 4a39e09424ba76f02bc3061ac61b50e4803272fd Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 12:49:34 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: fix BT init and SMI boot
+ race (7.1-r11)
+
+- 0013 btmtk_wmt: set HCI_QUIRK_BROKEN_LOCAL_EXT_FEATURES_PAGE_2. The
+  CONNSYS BT core advertises Synchronization Train in LMP features page 2
+  but rejects Read Synchronization Train Parameters (0x0c77), aborting
+  controller init (same handling as RTL8723CS in mainline btrtl).
+- 0018: backport linux-next dfadc8ba7d2d "memory: mtk-smi: fail larb
+  runtime resume until component bind". mediatek-drm probe could resume
+  an SMI larb before mtk-iommu bound it and oops on larb->mmu, leaving the
+  boot without a framebuffer (about 1 in 5 boots on begonia).
+
+Upstream searched: linux-next drivers/memory/mtk-smi.c log, mainline
+net/bluetooth hci quirks and drivers/bluetooth/btrtl.c.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ooth-HCI-driver-over-the-vendor-WMT-.patch |  21 +++-
+ ...ail-larb-runtime-resume-until-compon.patch | 112 ++++++++++++++++++
+ .../APKBUILD                                  |   6 +-
+ 3 files changed, 131 insertions(+), 8 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+index 968ea3b16a..0614c906e0 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+@@ -1,7 +1,8 @@
+-From 1fceafb34ce80525933a743c40e456d3cd0a5491 Mon Sep 17 00:00:00 2001
++From 50c1197d92d4f9f752bb6f4a30d837420c7b5927 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 08:34:37 +0800
+-Subject: [PATCH] begonia-bt: Bluetooth HCI driver over the vendor WMT/STP core
++Subject: [PATCH 13/17] begonia-bt: Bluetooth HCI driver over the vendor
++ WMT/STP core
+ 
+ The MT6785 CONSYS Bluetooth shares the STP link on BTIF with WMT and
+ Wi-Fi, so btmtkuart (which owns the UART) cannot be used while the vendor
+@@ -19,8 +20,8 @@ hci_reset_dev() on a WMT whole-chip reset.
+  drivers/misc/mediatek/connectivity/Kconfig    |  11 +
+  drivers/misc/mediatek/connectivity/Makefile   |   1 +
+  .../misc/mediatek/connectivity/bt/Makefile    |  12 +
+- .../misc/mediatek/connectivity/bt/btmtk_wmt.c | 269 ++++++++++++++++++
+- 4 files changed, 293 insertions(+)
++ .../misc/mediatek/connectivity/bt/btmtk_wmt.c | 277 ++++++++++++++++++
++ 4 files changed, 301 insertions(+)
+  create mode 100644 drivers/misc/mediatek/connectivity/bt/Makefile
+  create mode 100644 drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+ 
+@@ -72,10 +73,10 @@ index 0000000000..7cad348b33
+ +obj-$(CONFIG_MTK_WMT_BT) += btmtk_wmt.o
+ diff --git a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+ new file mode 100644
+-index 0000000000..94673bd7f7
++index 0000000000..49c7707784
+ --- /dev/null
+ +++ b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+-@@ -0,0 +1,269 @@
++@@ -0,0 +1,277 @@
+ +// SPDX-License-Identifier: GPL-2.0
+ +/*
+ + * Bluetooth HCI driver for the MediaTek CONSYS (CONNAC 1.0) Bluetooth on top
+@@ -314,6 +315,14 @@ index 0000000000..94673bd7f7
+ +	hdev->setup = btmtk_wmt_setup;
+ +	hdev->set_bdaddr = btmtk_set_bdaddr;
+ +
+++	/*
+++	 * The CONNSYS BT core reports LMP features page 2 with the
+++	 * Synchronization Train bit set, but rejects Read Synchronization
+++	 * Train Parameters (0x0c77) as an unknown command, which aborts
+++	 * controller init. Same handling as RTL8723CS in btrtl.
+++	 */
+++	hci_set_quirk(hdev, HCI_QUIRK_BROKEN_LOCAL_EXT_FEATURES_PAGE_2);
+++
+ +	btmtk_wmt = bw;
+ +	mtk_wcn_wmt_msgcb_reg(WMTDRV_TYPE_BT, btmtk_wmt_msg_cb);
+ +
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+new file mode 100644
+index 0000000000..db3afd4ccb
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+@@ -0,0 +1,112 @@
++From 82355e5e323fce6479f0a1269242f1d49d481856 Mon Sep 17 00:00:00 2001
++From: Valentin Haudiquet <valentin.haudiquet@canonical.com>
++Date: Sat, 26 Sep 2026 21:24:17 +0200
++Subject: [PATCH 18/18] memory: mtk-smi: fail larb runtime resume until
++ component bind
++
++With mtk-smi and mtk-iommu built as modules, a consumer probe (e.g.
++mediatek-drm on MT8183) runtime-resumes its smi-larb suppliers via
++pm_runtime_get_suppliers(), possibly before the iommu's component master
++bind.  mtk_smi_larb_resume() then calls
++mtk_smi_larb_config_port_gen2_general(), which dereferences larb->mmu
++and larb->bank, both populated only in mtk_smi_larb_bind():
++
++  Internal error: Oops: 0000000096000004 [#1] SMP
++  pc : mtk_smi_larb_config_port_gen2_general+0xe0/0x660 [mtk_smi]
++  lr : mtk_smi_larb_resume+0xb8/0x1b8 [mtk_smi]
++  Call trace:
++   mtk_smi_larb_config_port_gen2_general+0xe0/0x660 [mtk_smi] (P)
++   mtk_smi_larb_resume+0xb8/0x1b8 [mtk_smi]
++   ...
++   pm_runtime_get_suppliers+0x6c/0xb8
++   __driver_probe_device+0x68/0x230
++   ...
++   mtk_drm_init+0x38/0xfd0 [mediatek_drm]
++
++The oopsing udev worker holds the module loader locks, so the boot
++hangs in the initrd.  The same was reported on MT8188 from mtk_mdp3.
++
++Track the bind state with a flag published with smp_store_release()
++and fail the resume with -EAGAIN until it is set.  The larb stays
++suspended rather than active with unconfigured ports, the error is
++ignored by pm_runtime_get_suppliers(), and the consumer's first real
++resume (e.g. in mtk_crtc_atomic_enable()) happens after the bind and
++configures the ports.
++
++Fixes: 4f0a1a1ae351 ("memory: mtk-smi: Invoke pm runtime_callback to enable clocks")
++Reported-by: Jian Hui Lee <jianhui.lee@canonical.com>
++Closes: https://lore.kernel.org/linux-arm-kernel/20251111124853.2916889-1-jianhui.lee@canonical.com/
++Cc: stable@vger.kernel.org
++Signed-off-by: Valentin Haudiquet <valentin.haudiquet@canonical.com>
++Reviewed-by: Yong Wu <yong.wu@mediatek.com>
++Link: https://patch.msgid.link/20260926192417.1448813-1-valentin.haudiquet@canonical.com
++[krzk: Rewrite huge wall of LLM text into something shorted and
++ manageable]
++Signed-off-by: Krzysztof Kozlowski <krzk@kernel.org>
++(cherry picked from linux-next commit dfadc8ba7d2d32fcf7f8f740aa8a0a60e3e731ec)
++---
++ drivers/memory/mtk-smi.c | 27 ++++++++++++++++++++++++++-
++ 1 file changed, 26 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/memory/mtk-smi.c b/drivers/memory/mtk-smi.c
++index a6711b72c7..0ec6314330 100755
++--- a/drivers/memory/mtk-smi.c
+++++ b/drivers/memory/mtk-smi.c
++@@ -157,6 +157,7 @@ struct mtk_smi_larb { /* larb: local arbiter */
++ 	int				larbid;
++ 	u32				*mmu;
++ 	unsigned char			*bank;
+++	bool				bound; /* set once the iommu binds us */
++ };
++ 
++ static int
++@@ -171,6 +172,11 @@ mtk_smi_larb_bind(struct device *dev, struct device *master, void *data)
++ 			larb->larbid = i;
++ 			larb->mmu = &larb_mmu[i].mmu;
++ 			larb->bank = larb_mmu[i].bank;
+++			/*
+++			 * Publish larb->mmu and larb->bank; pairs with
+++			 * smp_load_acquire() in mtk_smi_larb_resume().
+++			 */
+++			smp_store_release(&larb->bound, true);
++ 			return 0;
++ 		}
++ 	}
++@@ -180,7 +186,13 @@ mtk_smi_larb_bind(struct device *dev, struct device *master, void *data)
++ static void
++ mtk_smi_larb_unbind(struct device *dev, struct device *master, void *data)
++ {
++-	/* Do nothing as the iommu is always enabled. */
+++	struct mtk_smi_larb *larb = dev_get_drvdata(dev);
+++
+++	/*
+++	 * The iommu data recorded at bind time is going away; make the
+++	 * next runtime resume wait for a fresh bind.
+++	 */
+++	WRITE_ONCE(larb->bound, false);
++ }
++ 
++ static const struct component_ops mtk_smi_larb_component_ops = {
++@@ -720,6 +732,19 @@ static int __maybe_unused mtk_smi_larb_resume(struct device *dev)
++ 	const struct mtk_smi_larb_gen *larb_gen = larb->larb_gen;
++ 	int ret;
++ 
+++	/*
+++	 * With modular builds a consumer device probe can runtime-resume
+++	 * the larb (pm_runtime_get_suppliers()) before the iommu's
+++	 * component master bind has populated larb->mmu and larb->bank.
+++	 * Fail the resume with -EAGAIN: the larb stays RPM_SUSPENDED and
+++	 * retryable, and the next resume after the bind configures the
+++	 * larb ports.
+++	 */
+++	if (!smp_load_acquire(&larb->bound)) {
+++		dev_dbg(dev, "not yet bound to an iommu, skipping port configuration\n");
+++		return -EAGAIN;
+++	}
+++
++ 	ret = clk_bulk_prepare_enable(larb->smi.clk_num, larb->smi.clks);
++ 	if (ret)
++ 		return ret;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 71b0356b71..d6174eb60b 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=9
++pkgrel=11
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -59,6 +59,7 @@ source="
+ 	0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+ 	0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+ 	0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
++	0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -107,9 +108,10 @@ f2a0fd9cc3a9142e5a8e8869580fecad5da0564da1996a320f6614b2dafa9e1b9294eec46bfa3970
+ 1621385211a6eadae7ebbc6b991c18f351670f9d4ff575cc4c044204086a6e5845e9c2211c0406df355ae8d337f868179b45eaa29c0c85ba741436c8916e3ce7  0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+ 119540f7e3f03feba6376fefa0955f22d86f921b4f108addbb037798a4fa242881c2382fd27a9ffccb8197d1dfaaf972541ae35654141871545b376bb26410a2  0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+ efbda5c4106fdb10ba34c1d795f396a44d9cfe440dab40259567b492de01d0bc00eb354611dc511a63e2cba83279e4b08c8f7ef07148d3e598cc42db791e756b  0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+-222aab38924f206edf6606a85777ed96716f529e8eaa3c6daa91fd9876621226cecee3ea5e861568639538d17fc1f2e2d77d2447ee922c8a4db885466e72c768  0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
++4aee796a100652939d24090abab7e566d599ae8678da6b452537b0ed5f9357ef1f429fe6b06a7439944972468db335afea4b0f749d29f9301bf3f747cfe88ce4  0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+ 58d49427f2ff21f933183a6b04a6adec00bf58a0300d2ecad408fecb2802e063227766f7a5e48719bf5903eb6cc41096a5751b8fc15bb96f8f2891ae6103c9ed  0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+ fbbda06d0712e9ad3defd4a930271612ed24acdcd2ed2ed9e1f4051bcefd60bdd999f50e644735cc4c8a66da4deddf6ff48722569f2252fe68a18fabfe405112  0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+ 8a3fcddb621f60e3a3d10e84c7854583df86bdc30c0a9f1505f26f36ccbfc413c718a843df3ccd8a91bdae3424c93a4777c28287fe7564093c1f61432250169f  0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+ 2dc8cbf5850aa2f5c4a5bdde7cef0b41ae1c1dfd70b65aaab20612c8a9cbb71ddb927de04e835713b817f9983463242706a2fe698e82cdf994bfb55c61163013  0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
++057daa58917f5f6701a962e19c36f267bf7a90ddb43a8fe81235069c7d2cda8dbfd423e3750ab85beb80b679382ec0e29b81ff35d411d69d9435cc70b4b0c05d  0018-memory-mtk-smi-fail-larb-runtime-resume-until-compon.patch
+ "
+-- 
+2.43.0
+
