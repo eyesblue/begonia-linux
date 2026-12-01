@@ -679,7 +679,7 @@
 	mmc1_pins_detect: mmc1-pins-detect {
 		pins-insert {
 			pinmux = <PINMUX_GPIO8__FUNC_GPIO8>;
-			bias-pull-up;
+			bias-pull-down;
 			input-enable;
 		};
 	};
