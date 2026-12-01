@@ -21,6 +21,7 @@
 #include <dt-bindings/reset/mt8192-resets.h>
 #include <dt-bindings/reset/mt8195-resets.h>
 #include <linux/delay.h>
+#include <linux/panic_notifier.h>
 #include <linux/err.h>
 #include <linux/init.h>
 #include <linux/io.h>
@@ -57,6 +58,14 @@
 #define WDT_MODE_DUAL_EN	(1 << 6)
 #define WDT_MODE_CNT_SEL	(1 << 8)
 #define WDT_MODE_KEY		0x22000000
+#define WDT_MODE_DDR_RESERVE	(1 << 7)
+
+#define WDT_DEBUG_CTL		0x40
+#define WDT_DEBUG_CTL_KEY	0x59000000
+#define WDT_DEBUG_CTL_DVFSRC_PAUSE	(1 << 15)
+#define WDT_DEBUG_CTL_DVFSRC_ACK	(1 << 21)
+#define WDT_DEBUG_CTL2		0xa0
+#define WDT_DEBUG_CTL2_DVFSRC_EN	(1 << 9)
 
 #define WDT_SWRST		0x14
 #define WDT_SWRST_KEY		0x1209
@@ -85,12 +94,15 @@ struct mtk_wdt_dev {
 	bool has_swsysrst_en;
 	const u8 *toprgu_sw_rst_tb;
 	int toprgu_sw_rst_num;
+	bool ddr_reserve;
+	struct notifier_block panic_nb;
 };
 
 struct mtk_wdt_data {
 	const u8 *toprgu_sw_rst_tb;
 	const int toprgu_sw_rst_num;
 	const bool has_swsysrst_en;
+	const bool ddr_reserve;
 };
 
 static const struct mtk_wdt_data mt2712_data = {
@@ -107,6 +119,7 @@ static const struct mtk_wdt_data mt6735_data = {
 
 static const struct mtk_wdt_data mt6785_data = {
 	.toprgu_sw_rst_num = MT6785_TOPRGU_RST_NUM,
+	.ddr_reserve = true,
 };
 
 static const struct mtk_wdt_data mt6795_data = {
@@ -272,6 +285,50 @@ static int toprgu_register_reset_controller(struct platform_device *pdev,
 	return ret;
 }
 
+
+/*
+ * DDR reserve mode: keep DRAM in self-refresh across the TOPRGU reset so
+ * that pstore/ramoops records survive. Before resetting from a panic,
+ * pause DVFSRC (DRAM DVFS) so the reset does not hit a DRAM frequency
+ * switch, as the MediaTek kernel does.
+ */
+static void mtk_wdt_set_ddr_reserve(void __iomem *base, bool enable)
+{
+	u32 reg = readl(base + WDT_MODE);
+
+	if (enable)
+		reg |= WDT_MODE_DDR_RESERVE;
+	else
+		reg &= ~WDT_MODE_DDR_RESERVE;
+	writel(reg | WDT_MODE_KEY, base + WDT_MODE);
+}
+
+static int mtk_wdt_panic_notify(struct notifier_block *nb,
+				unsigned long action, void *data)
+{
+	struct mtk_wdt_dev *mtk_wdt = container_of(nb, struct mtk_wdt_dev,
+						   panic_nb);
+	void __iomem *base = mtk_wdt->wdt_base;
+	u32 reg;
+	int i;
+
+	mtk_wdt_set_ddr_reserve(base, true);
+
+	if (!(readl(base + WDT_DEBUG_CTL2) & WDT_DEBUG_CTL2_DVFSRC_EN))
+		return NOTIFY_DONE;
+
+	reg = readl(base + WDT_DEBUG_CTL);
+	writel(reg | WDT_DEBUG_CTL_DVFSRC_PAUSE | WDT_DEBUG_CTL_KEY,
+	       base + WDT_DEBUG_CTL);
+	for (i = 0; i < 100; i++) {
+		if (readl(base + WDT_DEBUG_CTL) & WDT_DEBUG_CTL_DVFSRC_ACK)
+			break;
+		udelay(10);
+	}
+
+	return NOTIFY_DONE;
+}
+
 static int mtk_wdt_restart(struct watchdog_device *wdt_dev,
 			   unsigned long action, void *data)
 {
@@ -284,6 +341,17 @@ static int mtk_wdt_restart(struct watchdog_device *wdt_dev,
 	/* Enable reset in order to issue a system reset instead of an IRQ */
 	reg = readl(wdt_base + WDT_MODE);
 	reg &= ~WDT_MODE_IRQ_EN;
+	/*
+	 * Keep DRAM only when resetting from a panic, so that the crash log
+	 * survives; a normal reboot leaves DDR reserve mode, as the MediaTek
+	 * kernel does.
+	 */
+	if (mtk_wdt->ddr_reserve) {
+		if (panic_in_progress())
+			reg |= WDT_MODE_DDR_RESERVE;
+		else
+			reg &= ~WDT_MODE_DDR_RESERVE;
+	}
 	writel(reg | WDT_MODE_KEY, wdt_base + WDT_MODE);
 
 	while (1) {
@@ -535,7 +603,14 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 
 	watchdog_init_timeout(&mtk_wdt->wdt_dev, timeout, dev);
 	watchdog_set_nowayout(&mtk_wdt->wdt_dev, nowayout);
-	watchdog_set_restart_priority(&mtk_wdt->wdt_dev, 128);
+	/*
+	 * With DDR reserve mode, reset through TOPRGU rather than the PSCI
+	 * system reset (priority 129), which does not keep DRAM.
+	 */
+	wdt_data = of_device_get_match_data(dev);
+	watchdog_set_restart_priority(&mtk_wdt->wdt_dev,
+				      wdt_data && wdt_data->ddr_reserve ?
+				      192 : 128);
 
 	watchdog_set_drvdata(&mtk_wdt->wdt_dev, mtk_wdt);
 
@@ -545,11 +620,11 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 	mtk_wdt->reset_by_toprgu =
 		of_property_read_bool(dev->of_node, "mediatek,reset-by-toprgu");
 
-	wdt_data = of_device_get_match_data(dev);
 	if (wdt_data) {
 		mtk_wdt->toprgu_sw_rst_num = wdt_data->toprgu_sw_rst_num;
 		mtk_wdt->toprgu_sw_rst_tb = wdt_data->toprgu_sw_rst_tb;
 		mtk_wdt->has_swsysrst_en = wdt_data->has_swsysrst_en;
+		mtk_wdt->ddr_reserve = wdt_data->ddr_reserve;
 
 		err = toprgu_register_reset_controller(pdev,
 						       wdt_data->toprgu_sw_rst_num);
@@ -569,6 +644,15 @@ static int mtk_wdt_probe(struct platform_device *pdev)
 
 	dev_info(dev, "Watchdog enabled (timeout=%d sec, nowayout=%d)\n",
 		 mtk_wdt->wdt_dev.timeout, nowayout);
+
+	if (mtk_wdt->ddr_reserve) {
+		mtk_wdt_set_ddr_reserve(mtk_wdt->wdt_base, true);
+		mtk_wdt->panic_nb.notifier_call = mtk_wdt_panic_notify;
+		atomic_notifier_chain_register(&panic_notifier_list,
+					       &mtk_wdt->panic_nb);
+		dev_info(dev, "DDR reserve mode enabled (WDT_MODE 0x%x)\n",
+			 readl(mtk_wdt->wdt_base + WDT_MODE));
+	}
 
 	return 0;
 }
