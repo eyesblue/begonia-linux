@@ -211,7 +211,7 @@ static int g_max_pding_data_size = BTIF_RX_BUFFER_SIZE * 3 / 4;
 #if BTIF_DBG_SUPPORT
 int g_enable_btif_rxd_test;
 #endif
-static int mtk_btif_dbg_lvl = BTIF_LOG_LOUD;
+static int mtk_btif_dbg_lvl = BTIF_LOG_INFO;
 #if BTIF_RXD_BE_BLOCKED_DETECT
 static struct timeval btif_rxd_time_stamp[MAX_BTIF_RXD_TIME_REC];
 #endif
