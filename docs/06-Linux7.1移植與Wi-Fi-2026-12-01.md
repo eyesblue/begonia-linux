@@ -62,7 +62,8 @@
 
 - vmodem 常開的耗電（見上）。
 - Wi-Fi 驅動原有問題：CONN 電源域整段開機都開著、休眠時可能被 genpd 關掉；
-  `wmt_drv` 初始化失敗後卸載可能 oops。
+  `wmt_drv` 初始化失敗後卸載可能 oops。（休眠與卸載已在 docs/11 修正，kernel 7.1-r8，未實機測；
+  Wi-Fi 關閉時關掉 CONN 省電仍未做）
 - 7.1 偶發 `vblank wait timed out`（開機 17–25 秒間，顯示路徑），
   沒有 Wi-Fi 的 7.1-r0～r2 也出現過，與本次修改無關。
 - 電源鍵沒有動作、螢幕不會自動關閉（已在 docs/07 處理）。

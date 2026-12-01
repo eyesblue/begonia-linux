@@ -1,0 +1,93 @@
+From db3d998f54d9acf67d5827a12a0e0ffcefd4f120 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 10:14:43 +0800
+Subject: [PATCH 1/2] main/postmarketos-ui-buffyboard: fix systemd unit and add
+ getty drop-in
+
+- Drop PIDFile=/run/buffyboard.pid: buffyboard never writes it, and with
+  Type=exec it is unused until an ExecStartPost is added, at which point
+  systemd waits for the file and the unit (and boot) stays activating.
+- Install buffybox upstream getty-buffyboard.conf for getty@tty1 so a new
+  login prompt makes buffyboard shrink the console above the keyboard.
+  Without it console output covers the keyboard.
+- getty@tty1 starts before buffyboard, so also signal buffyboard once
+  after start.
+
+Upstream: buffybox ships getty-buffyboard.conf; pmaports main (c8038f7c43)
+still has PIDFile and no drop-in. Tested as local drop-ins on begonia
+(docs/07); the packaged form is not yet installed on the device.
+---
+ main/postmarketos-ui-buffyboard/APKBUILD              | 9 ++++++---
+ main/postmarketos-ui-buffyboard/buffyboard.service    | 5 ++++-
+ main/postmarketos-ui-buffyboard/getty-buffyboard.conf | 4 ++++
+ 3 files changed, 14 insertions(+), 4 deletions(-)
+ create mode 100644 main/postmarketos-ui-buffyboard/getty-buffyboard.conf
+
+diff --git a/main/postmarketos-ui-buffyboard/APKBUILD b/main/postmarketos-ui-buffyboard/APKBUILD
+index 478ebadc10..5263a00143 100644
+--- a/main/postmarketos-ui-buffyboard/APKBUILD
++++ b/main/postmarketos-ui-buffyboard/APKBUILD
+@@ -2,7 +2,7 @@
+ maintainer="exkc <exkc@exkc.moe>"
+ pkgname=postmarketos-ui-buffyboard
+ pkgver=4
+-pkgrel=0
++pkgrel=1
+ pkgdesc="Plain framebuffer console with modern touchscreen keyboard support"
+ url="https://gitlab.postmarketos.org/postmarketOS/buffybox"
+ arch="all"
+@@ -14,12 +14,14 @@ depends="
+ 	postmarketos-base-ui-networkmanager
+ 	"
+ subpackages="$pkgname-openrc $pkgname-systemd"
+-source="buffyboard.init buffyboard.service"
++source="buffyboard.init buffyboard.service getty-buffyboard.conf"
+ options="!check pmb:default-openrc pmb:support-openrc pmb:support-systemd" # No tests
+ 
+ package() {
+ 	install -Dm755 "$srcdir"/buffyboard.init "$pkgdir"/etc/init.d/buffyboard
+ 	install -Dm644 "$srcdir"/buffyboard.service -t "$pkgdir"/usr/lib/systemd/system
++	install -Dm644 "$srcdir"/getty-buffyboard.conf \
++		"$pkgdir"/usr/lib/systemd/system/getty@tty1.service.d/buffyboard.conf
+ }
+ 
+ openrc() {
+@@ -33,5 +35,6 @@ openrc() {
+ 
+ sha512sums="
+ 73f5259eefb08d2c1782e7803c120e2e4c4ec16d362e312dcc730089c66696d2b3caf6c01be3c5154a7f78adf4a4c2ceedb9e35e8b601f5fd35fce25b4c85125  buffyboard.init
+-3d5e7295db30310dc20815ad199c82e93e29e546af04631303c1a8749d7648136854dce2dabe97edc06d6d13caedd6a72c33b2079e59ae8817d7a4ad5bbb1f5c  buffyboard.service
++385c45b6a7aaa60a17c76edd754a35b7dfeb33079dc7a0baa3c41d677e2c5077abcbe7599adedf16b0236f2904282bdb4d7de65616d93cddb96f81e93b26deb3  buffyboard.service
++0ded863f61f28315c7d54c95effe9e65682b2d2c5b37b80e1f19a592958510fae1a1e8ab709cc85c2dab71f0ffa3937ebb0a1a98630913bc88484c2941739ed2  getty-buffyboard.conf
+ "
+diff --git a/main/postmarketos-ui-buffyboard/buffyboard.service b/main/postmarketos-ui-buffyboard/buffyboard.service
+index 42b462396d..fbbe3d4ca4 100644
+--- a/main/postmarketos-ui-buffyboard/buffyboard.service
++++ b/main/postmarketos-ui-buffyboard/buffyboard.service
+@@ -8,9 +8,12 @@ Type=exec
+ ExecStart=/bin/sh -c "exec /usr/bin/buffyboard -r $(cat /sys/class/graphics/fbcon/rotate)"
+ ExecStartPre=-modprobe uinput
+ ExecStartPre=-/bin/sh -c "echo 0 > /sys/class/graphics/fbcon/cursor_blink"
++# getty@tty1 starts first, so its SIGUSR1 (getty-buffyboard.conf) comes
++# before buffyboard runs. Ask it to shrink the console above the keyboard
++# once its signal handler is installed.
++ExecStartPost=-/bin/sh -c 'sleep 2; kill -USR1 $MAINPID'
+ Restart=always
+ RestartSec=1s
+-PIDFile=/run/buffyboard.pid
+ 
+ [Install]
+ WantedBy=multi-user.target
+diff --git a/main/postmarketos-ui-buffyboard/getty-buffyboard.conf b/main/postmarketos-ui-buffyboard/getty-buffyboard.conf
+new file mode 100644
+index 0000000000..94f0af30b4
+--- /dev/null
++++ b/main/postmarketos-ui-buffyboard/getty-buffyboard.conf
+@@ -0,0 +1,4 @@
++# From buffybox (buffyboard/getty-buffyboard.conf): after a new login
++# prompt, let buffyboard shrink the console and redraw the keyboard.
++[Service]
++ExecStartPost=-/usr/bin/systemctl kill -s SIGUSR1 --kill-whom=main buffyboard.service
+-- 
+2.43.0
+

@@ -1,0 +1,523 @@
+From 25ee1d75ca3c8a81ac6337f1eab0dd61c9a4ec81 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 10:19:13 +0800
+Subject: [PATCH 2/2] linux-postmarketos-mediatek-mt6785: fix WMT teardown,
+ keep CONN on in sleep, bindings
+
+0014: wmt_drv could oops on rmmod (UTC sync timer never stopped, double
+kthread_stop) and left state behind when WMT init failed.
+0015: mark the consys device syscore so genpd keeps CONN powered across
+system sleep, as the stock scpsys conn clock did.
+0016/0017: dt-binding updates for properties begonia already uses
+(mt6360 charger monitored-battery, mt6397 RTC reboot-mode); dtbs_check.
+---
+ ...-WMT-teardown-and-init-failure-unwin.patch | 317 ++++++++++++++++++
+ ...p-the-CONN-power-domain-on-across-sy.patch |  50 +++
+ ...r-supply-mt6360-add-monitored-batter.patch |  37 ++
+ ...mt6397-allow-reboot-mode-properties-.patch |  35 ++
+ .../APKBUILD                                  |  10 +-
+ 5 files changed, 448 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+new file mode 100644
+index 0000000000..20c294a30a
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+@@ -0,0 +1,317 @@
++From 1adf33a89cc49df74b54edb39fb34e24cd6242cb Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 10:09:37 +0800
++Subject: [PATCH 14/17] begonia-wifi: fix WMT teardown and init-failure
++ unwinding
++
++wmt_drv (vendor WMT/STP core from mt6785-mainline/linux MR !2) could not
++be unloaded safely and left state behind when WMT_init() failed:
++
++- wmt_lib_init() starts a UTC sync timer that re-queues work; nothing
++  stopped it, so after rmmod it fired into freed module memory and the
++  memset of gDevWmt corrupted the timer list. Shut down both timers and
++  cancel the UTC sync, worker and assert works in wmt_lib_deinit().
++- osal_thread_stop() kept the task pointer after kthread_stop(), so the
++  osal_thread_destroy() later in wmt_lib_deinit() stopped the freed task
++  again (use-after-free). Clear the pointer. Also check kthread_create()
++  with IS_ERR(), it never returns NULL.
++- wmt_plat_deinit() unregistered a syscore op and platform driver that
++  were never registered when wmt_lib_init() failed early (e.g. missing
++  WMT_SOC.cfg). Only undo the platform after wmt_plat_init() ran.
++- WMT_init() error path: stp_drv_init() result was ignored and never
++  undone, wmt_lib_deinit() ran even before wmt_lib_init(), ERR_PTR/NULL
++  went to device_destroy()/class_destroy(), and the chrdev region leaked.
++  Unwind with one label per step.
++- wmt_detect returned 0 when WMT init failed, leaving Wi-Fi/BT callers
++  able to reach an uninitialised WMT core. Fail the module load instead
++  (there is no wmt_launcher to retry through /dev/wmtdetect).
++
++Upstream: Linux mainline/linux-next have no WMT/STP core; these files
++exist only in vendor trees. The MediaTek/Xiaomi vendor trees carry the
++same code (never unloaded on Android). Fixed here with the smallest
++change to the existing driver.
++---
++ .../common/common_detect/wmt_detect.c         | 22 +++++-
++ .../common/common_main/core/wmt_lib.c         | 34 ++++++++-
++ .../common/common_main/linux/osal.c           | 12 ++-
++ .../common/common_main/linux/wmt_dev.c        | 74 +++++++++++--------
++ 4 files changed, 100 insertions(+), 42 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
++index 60239a5e5f..89c6fdf445 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
++@@ -301,6 +301,7 @@ static int wmt_detect_driver_init(void)
++ 	dev_t devID = MKDEV(gWmtDetectMajor, 0);
++ 	int cdevErr = -1;
++ 	int ret = -1;
+++	int drv_err = 0;
++ 
++ 	/*init SDIO-DETECT module */
++ 	sdio_detect_init();
++@@ -363,12 +364,23 @@ static int wmt_detect_driver_init(void)
++ 				   soc_chipid, wmt_detect_get_chip_type());
++ 	}
++ 
++-	ret = mtk_wcn_common_drv_init();
++-	if (ret)
++-		WMT_DETECT_PR_ERR("headless DO_MODULE_INIT (common_drv_init) fail ret:%d\n", ret);
+++	/*
+++	 * begonia: fail the module load if WMT did not come up. Staying loaded
+++	 * let Wi-Fi/BT callers reach an uninitialised WMT core, and there is no
+++	 * launcher here to retry DO_MODULE_INIT through /dev/wmtdetect.
+++	 */
+++	drv_err = mtk_wcn_common_drv_init();
+++	if (drv_err) {
+++		WMT_DETECT_PR_ERR("headless DO_MODULE_INIT (common_drv_init) fail ret:%d\n", drv_err);
+++		goto err3;
+++	}
++ 
++ 	return 0;
++ 
+++err3:
+++	device_destroy(pDetectClass, devID);
+++	pDetectDev = NULL;
+++
++ err2:
++ 
++ 	if (pDetectClass) {
++@@ -393,7 +405,9 @@ static int wmt_detect_driver_init(void)
++ 	platform_driver_unregister(&wmt_detect_driver);
++ #endif
++ 
++-	return ret ? ret : -1;
+++	if (ret)
+++		return ret;
+++	return drv_err ? drv_err : -1;
++ }
++ 
++ static void wmt_detect_driver_exit(void)
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++index 273d0cc92f..d7b376a042 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++@@ -104,6 +104,8 @@ struct assert_work_st {
++ };
++ 
++ static struct assert_work_st wmt_assert_work;
+++/* begonia: wmt_plat_init() ran, so wmt_plat_deinit() has something to undo */
+++static MTK_WCN_BOOL wmt_lib_plat_inited;
++ 
++ static INT32 g_bt_no_acl_link = 1;
++ static INT32 g_bt_no_br_acl_link = 1;
++@@ -416,6 +418,7 @@ INT32 wmt_lib_init(VOID)
++ 		WMT_ERR_FUNC("no pwr on seq and clk par found\n");
++ 		iRet = wmt_plat_init(NULL, 0);
++ 	}
+++	wmt_lib_plat_inited = MTK_WCN_BOOL_TRUE;
++ 	chip_type = wmt_detect_get_chip_type();
++ 	if (chip_type == WMT_CHIP_TYPE_SOC)
++ 		gDevWmt.rWmtGenConf.co_clock_flag = wmt_plat_soc_co_clock_flag_get();
++@@ -489,6 +492,18 @@ INT32 wmt_lib_deinit(VOID)
++ 
++ 	/* stop->deinit->destroy */
++ 
+++	/*
+++	 * begonia: the UTC sync timer re-queues its work every UTC_SYNC_TIME and
+++	 * was never stopped, so after rmmod (or a failed init) it fired into
+++	 * freed module memory, and the memset below corrupted the timer list.
+++	 * Stop it before the threads, the worker timer and the works after.
+++	 * Fields are zero if wmt_lib_init() failed before setting them up.
+++	 */
+++	if (pDevWmt->utc_sync_timer.timer.function)
+++		timer_shutdown_sync(&pDevWmt->utc_sync_timer.timer);
+++	if (pDevWmt->utcSyncWorker.func)
+++		cancel_work_sync(&pDevWmt->utcSyncWorker);
+++
++ 	/* 1. stop: stop running mtk_wmtd */
++ 	iRet = osal_thread_stop(pThread);
++ 	if (iRet) {
++@@ -502,6 +517,13 @@ INT32 wmt_lib_deinit(VOID)
++ 		iResult += 1;
++ 	}
++ 
+++	if (pDevWmt->worker_timer.timer.function)
+++		timer_shutdown_sync(&pDevWmt->worker_timer.timer);
+++	if (pDevWmt->wmtd_worker_thread_work.func)
+++		cancel_work_sync(&pDevWmt->wmtd_worker_thread_work);
+++	if (wmt_assert_work.work.func)
+++		cancel_work_sync(&wmt_assert_work.work);
+++
++ 	/* 2. deinit: */
++ 
++ #if CFG_WMT_PS_SUPPORT
++@@ -512,10 +534,14 @@ INT32 wmt_lib_deinit(VOID)
++ 	}
++ #endif
++ 
++-	iRet = wmt_plat_deinit();
++-	if (iRet) {
++-		WMT_ERR_FUNC("wmt_plat_deinit fail(%d)\n", iRet);
++-		iResult += 4;
+++	/* begonia: unregistering a never-registered syscore op corrupts the list */
+++	if (wmt_lib_plat_inited) {
+++		iRet = wmt_plat_deinit();
+++		if (iRet) {
+++			WMT_ERR_FUNC("wmt_plat_deinit fail(%d)\n", iRet);
+++			iResult += 4;
+++		}
+++		wmt_lib_plat_inited = MTK_WCN_BOOL_FALSE;
++ 	}
++ 
++ 	osal_event_deinit(&pDevWmt->cmdReq);
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
++index 2d323c692d..0a10fc0b4d 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
++@@ -372,8 +372,11 @@ INT32 osal_thread_create(P_OSAL_THREAD pThread)
++ 		return -1;
++ 
++ 	pThread->pThread = kthread_create(pThread->pThreadFunc, pThread->pThreadData, pThread->threadName);
++-	if (pThread->pThread == NULL)
+++	/* begonia: kthread_create() returns ERR_PTR, never NULL */
+++	if (IS_ERR(pThread->pThread)) {
+++		pThread->pThread = NULL;
++ 		return -1;
+++	}
++ 
++ 	return 0;
++ }
++@@ -394,7 +397,12 @@ INT32 osal_thread_stop(P_OSAL_THREAD pThread)
++ 
++ 	if ((pThread) && (pThread->pThread)) {
++ 		iRet = kthread_stop(pThread->pThread);
++-		/* pThread->pThread = NULL; */
+++		/*
+++		 * begonia: kthread_stop() drops the task reference; keeping the
+++		 * pointer made the later osal_thread_destroy() in wmt_lib_deinit()
+++		 * stop the freed task again (use-after-free on rmmod).
+++		 */
+++		pThread->pThread = NULL;
++ 		return iRet;
++ 	}
++ 	return -1;
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
++index e42aeb5796..cc0c83b348 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
++@@ -1639,13 +1639,17 @@ static INT32 WMT_init(VOID)
++ 	gWmtInitStatus = WMT_INIT_START;
++ 	init_waitqueue_head((wait_queue_head_t *) &gWmtInitWq);
++ 	/* begonia: hif_sdio transport removed (BTIF-only SoC) */
++-	stp_drv_init();
+++	ret = stp_drv_init();
+++	if (ret) {
+++		WMT_ERR_FUNC("stp_drv_init() fails (%d)\n", ret);
+++		gWmtInitStatus = WMT_INIT_NOT_START;
+++		return ret;
+++	}
++ 
++ 	ret = register_chrdev_region(devID, WMT_DEV_NUM, WMT_DRIVER_NAME);
++ 	if (ret) {
++ 		WMT_ERR_FUNC("fail to register chrdev\n");
++-		gWmtInitStatus = WMT_INIT_NOT_START;
++-		return ret;
+++		goto err_stp;
++ 	}
++ 
++ 	cdev_init(&gWmtCdev, &gWmtFops);
++@@ -1654,18 +1658,25 @@ static INT32 WMT_init(VOID)
++ 	cdevErr = cdev_add(&gWmtCdev, devID, WMT_DEV_NUM);
++ 	if (cdevErr) {
++ 		WMT_ERR_FUNC("cdev_add() fails (%d)\n", cdevErr);
++-		goto error;
+++		ret = cdevErr;
+++		goto err_region;
++ 	}
++ 	WMT_INFO_FUNC("driver(major %d) installed\n", gWmtMajor);
++ 
++ #if WMT_CREATE_NODE_DYNAMIC
++ 	/* 4.14->6.4: class_create() no longer takes an owner argument. */
++ 	wmt_class = class_create("stpwmt");
++-	if (IS_ERR(wmt_class))
++-		goto error;
+++	if (IS_ERR(wmt_class)) {
+++		ret = PTR_ERR(wmt_class);
+++		wmt_class = NULL;
+++		goto err_cdev;
+++	}
++ 	wmt_dev = device_create(wmt_class, NULL, devID, NULL, "stpwmt");
++-	if (IS_ERR(wmt_dev))
++-		goto error;
+++	if (IS_ERR(wmt_dev)) {
+++		ret = PTR_ERR(wmt_dev);
+++		wmt_dev = NULL;
+++		goto err_class;
+++	}
++ #endif
++ 
++ #if 0
++@@ -1693,7 +1704,9 @@ static INT32 WMT_init(VOID)
++ 	ret = wmt_lib_init();
++ 	if (ret) {
++ 		WMT_ERR_FUNC("wmt_lib_init() fails (%d)\n", ret);
++-		goto error;
+++		/* undo whatever wmt_lib_init() got to (threads, timers, platform) */
+++		wmt_lib_deinit();
+++		goto err_dev;
++ 	}
++ #if CFG_WMT_DBG_SUPPORT
++ 	wmt_dev_dbg_setup();
++@@ -1741,33 +1754,30 @@ static INT32 WMT_init(VOID)
++ 
++ 	return 0;
++ 
++-error:
++-	wmt_lib_deinit();
++-#if CFG_WMT_DBG_SUPPORT
++-	wmt_dev_dbg_remove();
++-#endif
++-	wmt_dev_user_proc_remove();
+++	/*
+++	 * begonia: unwind only what was set up. The old single error label ran
+++	 * wmt_lib_deinit() before wmt_lib_init(), passed ERR_PTR/NULL to
+++	 * device_destroy()/class_destroy(), never released the chrdev region
+++	 * (ret was non-zero there) and left the STP core registered.
+++	 */
+++err_dev:
++ #if WMT_CREATE_NODE_DYNAMIC
++-	if (!(IS_ERR(wmt_dev)))
++-		device_destroy(wmt_class, devID);
++-	if (!(IS_ERR(wmt_class))) {
++-		class_destroy(wmt_class);
++-		wmt_class = NULL;
++-	}
+++	device_destroy(wmt_class, devID);
+++	wmt_dev = NULL;
+++err_class:
+++	class_destroy(wmt_class);
+++	wmt_class = NULL;
+++err_cdev:
++ #endif
++-
++-	if (cdevErr == 0)
++-		cdev_del(&gWmtCdev);
++-
++-	if (ret == 0) {
++-		unregister_chrdev_region(devID, WMT_DEV_NUM);
++-		gWmtMajor = -1;
++-	}
++-
+++	cdev_del(&gWmtCdev);
+++err_region:
+++	unregister_chrdev_region(devID, WMT_DEV_NUM);
+++err_stp:
+++	stp_drv_exit();
++ 	gWmtInitStatus = WMT_INIT_NOT_START;
++-	WMT_ERR_FUNC("fail\n");
+++	WMT_ERR_FUNC("fail (%d)\n", ret);
++ 
++-	return -1;
+++	return ret ? ret : -1;
++ }
++ 
++ static VOID WMT_exit(VOID)
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+new file mode 100644
+index 0000000000..685f3d6544
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
+@@ -0,0 +1,50 @@
++From 5da6bfb9366c446bffef8ed069d22cc9f13a88b8 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 10:11:05 +0800
++Subject: [PATCH 15/17] begonia-wifi: keep the CONN power domain on across
++ system sleep
++
++Stock MT6785 held CONN on with the scpsys "conn" clock while WMT was up.
++On mainline CONN is a genpd domain (MT6785_POWER_DOMAIN_CONN) that stays
++on only because the consys device never enables runtime PM. During
++system sleep genpd still powers it off in the noirq phase, before the
++WMT syscore suspend callback (and after the noirq resume) accesses
++CONNSYS registers, which would hit a powered-off domain.
++
++Mark the consys device syscore, as the vendor code already does on SoCs
++that store the pdev, so genpd does not count it suspended and leaves
++CONN on across sleep, matching the stock clock behaviour.
++
++Upstream: mainline has no CONNSYS WMT driver; mtk-pm-domains has no
++per-domain keep-on-in-suspend flag for CONN on MT6785 (other SoCs use
++MTK_SCPD_ACTIVE_WAKEUP only with a wakeup path). Runtime PM get/put
++around WMT power on/off would let CONN power off when Wi-Fi/BT are off,
++but it needs on-device testing and is left for later.
++---
++ .../common/common_main/platform/mtk_wcn_consys_hw.c    | 10 ++++++++++
++ 1 file changed, 10 insertions(+)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++index 7b7d85d5f8..64c0ee1af5 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++@@ -350,6 +350,16 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
++ 		}
++ 	}
++ 
+++	/*
+++	 * begonia: stock held CONN on through the scpsys "conn" clock; on
+++	 * mainline CONN is a genpd domain kept on only because this device
+++	 * never enables runtime PM. In system sleep genpd would still power
+++	 * it off in the noirq phase, before the WMT syscore suspend (and after
+++	 * that resume) touch CONNSYS registers. Mark the device syscore so the
+++	 * domain stays on across sleep, as with the stock clock.
+++	 */
+++	dev_pm_syscore_device(&pdev->dev, true);
+++
++ 	if (wmt_consys_ic_ops->consys_ic_read_reg_from_dts)
++ 		iRet = wmt_consys_ic_ops->consys_ic_read_reg_from_dts(pdev);
++ 	else
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+new file mode 100644
+index 0000000000..4396408519
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
+@@ -0,0 +1,37 @@
++From 8f43c6b6a1e81e1eca299de538940186e03004c5 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 10:13:40 +0800
++Subject: [PATCH 16/17] dt-bindings: power: supply: mt6360: add
++ monitored-battery
++
++The charger now programs its constant charge current/voltage and the
++charge termination current from a simple-battery node, like bq256xx and
++other chargers. Document the property; begonia uses it and dtbs_check
++reported it as unexpected.
++
++Upstream: mainline mt6360_charger.yaml has no monitored-battery; the
++property itself is the standard one from power-supply bindings.
++---
++ .../devicetree/bindings/power/supply/mt6360_charger.yaml    | 6 ++++++
++ 1 file changed, 6 insertions(+)
++
++diff --git a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
++index 3e86890192..f425e1f575 100644
++--- a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
+++++ b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
++@@ -17,6 +17,12 @@ properties:
++   compatible:
++     const: mediatek,mt6360-chg
++ 
+++  monitored-battery:
+++    $ref: /schemas/types.yaml#/definitions/phandle
+++    description:
+++      Phandle to a simple-battery node. Its constant charge current/voltage
+++      and charge termination current are programmed into the charger.
+++
++   richtek,vinovp-microvolt:
++     description: Maximum CHGIN regulation voltage in uV.
++     enum: [ 5500000, 6500000, 11000000, 14500000 ]
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+new file mode 100644
+index 0000000000..d0b2efa81a
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+@@ -0,0 +1,35 @@
++From 8e56f5303572a7ac8657086a27e9a03bf468526e Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 10:13:41 +0800
++Subject: [PATCH 17/17] dt-bindings: mfd: mt6397: allow reboot-mode properties
++ on the RTC
++
++The MT6397-family RTC driver can now store a reboot mode in an RTC spare
++register (begonia uses mode-bootloader to reboot into fastboot). Reference
++reboot-mode.yaml from the rtc node, as qcom,pon.yaml does, so dtbs_check
++accepts the mode-* properties.
++
++Upstream: mainline has no reboot-mode on the mt6397 RTC; follows the
++existing reboot-mode.yaml pattern.
++---
++ Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml | 4 +++-
++ 1 file changed, 3 insertions(+), 1 deletion(-)
++
++diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml
++index 05c121b0cb..02d9d1980a 100644
++--- a/Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml
+++++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml
++@@ -55,7 +55,9 @@ properties:
++ 
++   rtc:
++     type: object
++-    $ref: /schemas/rtc/rtc.yaml#
+++    allOf:
+++      - $ref: /schemas/rtc/rtc.yaml#
+++      - $ref: /schemas/power/reset/reboot-mode.yaml#
++     unevaluatedProperties: false
++     description:
++       MT6397 Real Time Clock.
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 651c1907c8..a4321479d1 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=7
++pkgrel=8
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -55,6 +55,10 @@ source="
+ 	0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+ 	0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+ 	0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
++	0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
++	0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
++	0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
++	0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -104,4 +108,8 @@ f2a0fd9cc3a9142e5a8e8869580fecad5da0564da1996a320f6614b2dafa9e1b9294eec46bfa3970
+ 44f8de526b011589276684f07e5f832c5dd80cc41f7702a3cc445d6615142f789bd0302eba3f3afe3c9b877e331132b24f28d3c7479b241ab326692280872c33  0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+ efbda5c4106fdb10ba34c1d795f396a44d9cfe440dab40259567b492de01d0bc00eb354611dc511a63e2cba83279e4b08c8f7ef07148d3e598cc42db791e756b  0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+ 222aab38924f206edf6606a85777ed96716f529e8eaa3c6daa91fd9876621226cecee3ea5e861568639538d17fc1f2e2d77d2447ee922c8a4db885466e72c768  0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
++58d49427f2ff21f933183a6b04a6adec00bf58a0300d2ecad408fecb2802e063227766f7a5e48719bf5903eb6cc41096a5751b8fc15bb96f8f2891ae6103c9ed  0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
++fbbda06d0712e9ad3defd4a930271612ed24acdcd2ed2ed9e1f4051bcefd60bdd999f50e644735cc4c8a66da4deddf6ff48722569f2252fe68a18fabfe405112  0015-begonia-wifi-keep-the-CONN-power-domain-on-across-sy.patch
++8a3fcddb621f60e3a3d10e84c7854583df86bdc30c0a9f1505f26f36ccbfc413c718a843df3ccd8a91bdae3424c93a4777c28287fe7564093c1f61432250169f  0016-dt-bindings-power-supply-mt6360-add-monitored-batter.patch
++2dc8cbf5850aa2f5c4a5bdde7cef0b41ae1c1dfd70b65aaab20612c8a9cbb71ddb927de04e835713b817f9983463242706a2fe698e82cdf994bfb55c61163013  0017-dt-bindings-mfd-mt6397-allow-reboot-mode-properties-.patch
+ "
+-- 
+2.43.0
+
