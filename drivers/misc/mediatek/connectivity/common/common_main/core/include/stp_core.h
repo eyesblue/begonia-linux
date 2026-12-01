@@ -62,7 +62,7 @@ extern INT32 gStpDbgLvl;
 
 #define STP_INFO_FUNC(fmt, arg...)   do {\
 	if (gStpDbgLvl >= STP_LOG_INFO)\
-		osal_warn_print(PFX "%s:[I] " fmt, __func__, ##arg);\
+		osal_info_print(PFX "%s:[I] " fmt, __func__, ##arg);\
 } while (0)
 
 #define STP_WARN_RATELIMITED_FUNC(fmt, arg...)   do {\
