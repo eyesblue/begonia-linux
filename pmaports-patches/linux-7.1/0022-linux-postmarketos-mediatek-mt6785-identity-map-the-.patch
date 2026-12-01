@@ -1,0 +1,261 @@
+From 3bb51842fc6cc8d2782aef9498a98d2b04ae3b38 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 06:11:13 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: identity-map the LK boot
+ splash (7.1-r34)
+
+0038 lets mtk_iommu report the reserved regions described in the device
+tree (iommu_dma_get_resv_regions(), as other IOMMU drivers do) and makes
+map/unmap/iova_to_phys safe before the domain's page table exists, so
+the core can retry the direct mappings after attaching. 0039 describes
+LK's splash framebuffer with "iommu-addresses" for OVL0/OVL0_2L, outside
+/reserved-memory (LK does not boot with a second region over its own).
+
+Result: the display's IOMMU group has 0x7d9b0000-0x7fbfffff as a direct
+region and the ~10 boot-time "mtk-iommu: fault type=0x5" lines are gone;
+display, buffyboard, Wi-Fi checked.
+
+Tested builds r31-r33 (not committed): r31/r32 with the node under
+/reserved-memory did not boot (reboot loop); r33 booted but oopsed in
+mtk_iommu_iova_to_phys() (fixed in 0038), leaving no display.
+
+Upstream searched: linux-next drivers/iommu, reserved-memory
+iommu-addresses series (Thierry Reding), web search for MediaTek users.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...dd-the-reserved-regions-described-in.patch | 110 ++++++++++++++++++
+ ...ek-mt6785-xiaomi-begonia-map-the-boo.patch |  74 ++++++++++++
+ .../APKBUILD                                  |   6 +-
+ 3 files changed, 189 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0038-iommu-mediatek-add-the-reserved-regions-described-in.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
+new file mode 100644
+index 0000000000..c65b3fbec0
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
+@@ -0,0 +1,110 @@
++From a0601c6759a9999738cdc29ee97ad129d8a60088 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 04:48:09 +0800
++Subject: [PATCH 38/39] iommu/mediatek: add the reserved regions described in
++ the device tree
++
++mtk_iommu_get_resv_regions() only reports the driver's own IOVA
++holes, so reserved-memory regions with "iommu-addresses" (the generic
++binding handled by of_iommu_get_resv_regions()) are ignored on MediaTek.
++Call iommu_dma_get_resv_regions() as apple-dart, arm-smmu, arm-smmu-v3
++and virtio-iommu do, so that e.g. a framebuffer the bootloader keeps
++scanning out can be identity-mapped for the display until the display
++driver takes over.
++
++The core installs IOMMU_RESV_DIRECT regions before the first device is
++attached to the default domain, but this driver only allocates the
++domain's page table at attach time, so map/iova_to_phys dereferenced a
++NULL io_pgtable (oops in mtk_iommu_iova_to_phys() from
++iommu_create_device_direct_mappings() during mtk_iommu_probe()). Return
++an error from map (and nothing from unmap/iova_to_phys) until the page
++table exists; iommu_setup_default_domain() then installs the direct
++mappings again after attaching, as it does for other drivers that
++cannot map before attach.
++
++On the Redmi Note 8 Pro (MT6785) LK leaves OVL0/OVL0_2L reading the
++boot splash; once the IOMMU translates, about ten
++"fault type=0x5 ... larb=0 port=3" are logged at every boot.
++
++Upstream searched: linux-next drivers/iommu (no MediaTek change),
++"iommu: Support mappings/reservations in reserved-memory regions"
++(Thierry Reding, merged for Tegra), the "Drivers are supposed to allow
++mappings to be installed in a domain before device attachment" retry in
++iommu_setup_default_domain().
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/iommu/mtk_iommu.c | 22 +++++++++++++++++++++-
++ 1 file changed, 21 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
++index 348d9df550..8d7f48dac7 100644
++--- a/drivers/iommu/mtk_iommu.c
+++++ b/drivers/iommu/mtk_iommu.c
++@@ -35,6 +35,8 @@
++ 
++ #include <dt-bindings/memory/mtk-memory-port.h>
++ 
+++#include "dma-iommu.h"
+++
++ #define REG_MMU_PT_BASE_ADDR			0x000
++ 
++ #define REG_MMU_INVALIDATE			0x020
++@@ -815,6 +817,14 @@ static int mtk_iommu_map(struct iommu_domain *domain, unsigned long iova,
++ {
++ 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
++ 
+++	/*
+++	 * The page table is set up when the first device is attached. The
+++	 * core installs IOMMU_RESV_DIRECT regions before attaching and retries
+++	 * after attaching when that fails, so fail instead of crashing.
+++	 */
+++	if (!dom->iop)
+++		return -ENODEV;
+++
++ 	/* The "4GB mode" M4U physically can not use the lower remap of Dram. */
++ 	if (dom->bank->parent_data->enable_4GB)
++ 		paddr |= BIT_ULL(32);
++@@ -829,6 +839,9 @@ static size_t mtk_iommu_unmap(struct iommu_domain *domain,
++ {
++ 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
++ 
+++	if (!dom->iop)
+++		return 0;
+++
++ 	iommu_iotlb_gather_add_range(gather, iova, pgsize * pgcount);
++ 	return dom->iop->unmap_pages(dom->iop, iova, pgsize, pgcount, gather);
++ }
++@@ -865,6 +878,9 @@ static phys_addr_t mtk_iommu_iova_to_phys(struct iommu_domain *domain,
++ 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
++ 	phys_addr_t pa;
++ 
+++	if (!dom->iop)
+++		return 0;
+++
++ 	pa = dom->iop->iova_to_phys(dom->iop, iova);
++ 	if (IS_ENABLED(CONFIG_PHYS_ADDR_T_64BIT) &&
++ 	    dom->bank->parent_data->enable_4GB &&
++@@ -1035,7 +1051,7 @@ static void mtk_iommu_get_resv_regions(struct device *dev,
++ 	int prot = IOMMU_WRITE | IOMMU_READ;
++ 
++ 	if ((int)regionid < 0)
++-		return;
+++		goto dt_regions;
++ 	curdom = data->plat_data->iova_region + regionid;
++ 	for (i = 0; i < data->plat_data->iova_region_nr; i++) {
++ 		resv = data->plat_data->iova_region + i;
++@@ -1053,6 +1069,10 @@ static void mtk_iommu_get_resv_regions(struct device *dev,
++ 
++ 		list_add_tail(&region->list, head);
++ 	}
+++
+++dt_regions:
+++	/* Regions described in the device tree, e.g. a bootloader framebuffer */
+++	iommu_dma_get_resv_regions(dev, head);
++ }
++ 
++ static const struct iommu_ops mtk_iommu_ops = {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+new file mode 100644
+index 0000000000..f5c1359070
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+@@ -0,0 +1,74 @@
++From 7a0533e7ec32d496c436ab00ff3a7508e78b9b3f Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 04:48:26 +0800
++Subject: [PATCH 39/39] arm64: dts: mediatek: mt6785-xiaomi-begonia: map the
++ boot splash for the display
++
++LK keeps OVL0 and OVL0_2L scanning out its splash framebuffer (its own
++mblock reservation at 0x7d9b0000, 0x2250000 bytes) until mediatek-drm
++reprograms them. Between the IOMMU taking over and that point the
++display reads unmapped addresses, which logs about ten "mtk-iommu: fault
++type=0x5 ... larb=0 port=3 / larb=1 port=2" lines at every boot.
++
++Describe the region with the generic "iommu-addresses" property so it is
++identity-mapped for the two OVLs (referenced through memory-region).
++The node is not placed under /reserved-memory: LK parses that node and
++the phone did not boot with a second region over LK's own framebuffer
++reservation; the kernel would also report the overlap.
++of_iommu_get_resv_regions() only reads reg and iommu-addresses through
++the memory-region phandles, so the node can live outside it, and it is
++disabled because the memory is already reserved by LK.
++
++Needs "iommu/mediatek: add the reserved regions described in the device
++tree". Upstream searched: reserved-memory iommu-addresses binding and
++its users (Tegra, Qualcomm splash regions).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mt6785-xiaomi-begonia-common.dtsi         | 23 +++++++++++++++++++
++ 1 file changed, 23 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 42c813b685..e049c68586 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -102,6 +102,21 @@ wifi_mem: wifi-reserve-memory {
++ 		};
++ 	};
++ 
+++	/*
+++	 * Boot splash framebuffer. LK reserves this memory itself (its
+++	 * "framebuffer" mblock) and leaves OVL0/OVL0_2L scanning it out until
+++	 * the display driver takes over, so map it 1:1 for them. Kept out of
+++	 * /reserved-memory: LK parses that node and does not boot when it
+++	 * finds a second region over its own framebuffer. The IOMMU only reads
+++	 * reg and iommu-addresses through the memory-region phandles.
+++	 */
+++	lk_framebuffer: lk-splash@7d9b0000 {
+++		reg = <0 0x7d9b0000 0 0x2250000>;
+++		iommu-addresses = <&ovl0 0x0 0x7d9b0000 0x0 0x2250000>,
+++				  <&ovl_2l0 0x0 0x7d9b0000 0x0 0x2250000>;
+++		status = "disabled";
+++	};
+++
++ 	/* needed by Little Kernel */
++ 	scp {
++ 		compatible = "mediatek,scp";
++@@ -170,6 +185,14 @@ &dither0_out {
++ 	remote-endpoint = <&dsi0_in>;
++ };
++ 
+++&ovl0 {
+++	memory-region = <&lk_framebuffer>;
+++};
+++
+++&ovl_2l0 {
+++	memory-region = <&lk_framebuffer>;
+++};
+++
++ &dsi0 {
++ 	status = "okay";
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 61387db9dd..43169b290e 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=30
++pkgrel=34
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -79,6 +79,8 @@ source="
+ 	0035-begonia-connectivity-quiet-the-optional-consys-pin-m.patch
+ 	0036-begonia-connectivity-accept-an-explicit-WMT-power-on.patch
+ 	0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch
++	0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
++	0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -152,4 +154,6 @@ af25364f7a3db9fedc12a068d22910e9f456abbf4741a0c233ed1990bc3c3a2fff193ac94bb7568b
+ dbf470c12bfa58a7f70cfde7c0945b536acdd2b7b99831987b254634fc744e2ca04b136c9ddb563da3bfab231afc32707d337fc51ddff813533ca43887c6db90  0035-begonia-connectivity-quiet-the-optional-consys-pin-m.patch
+ d883bd9bc6a4c6195199e4da9fccdb055be73977b32ab19b18382284540345d6430e880ff513cd4523a31c71bbb2febe97e6f2c94b8a777cafa99b4efd894bea  0036-begonia-connectivity-accept-an-explicit-WMT-power-on.patch
+ a13d3ac4109ce608046ef1c7bbec80a8650f847d6737e80957a8e4c670f3811365cc75ca0c2551a918bd6352f8d5b3e58a66292b8e8ebe940bfa19ac3fc3b69d  0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch
++1087c76fff025c387ab6a0837e8429ab4cb3616e9d3c1166f14dc7d3de34e419a770a08085ef3ef453957e7e7deedc90f58e8cdcab40e41c87e4615520321598  0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
++67fbbaf5340a9443a1046e95a8289cb61b86ae986ecf93e3f3dfa6d2d6185f26b7469fb5ed2619bb545428a5717f32c7b210039564aafcc57fd55c183d588d25  0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+ "
+-- 
+2.43.0
+
