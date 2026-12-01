@@ -1,0 +1,129 @@
+From 3f7212a8dbe7e8122402aaa25a0a05de723252c3 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 12:10:35 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: apply monitored-battery
+ charge limits (7.1-r9)
+
+The mt6360 charger read psy->battery_info, which the power supply core only
+fills for battery-type supplies, so ICHG stayed at the 500 mA left by LK.
+Fetch it with power_supply_get_battery_info() like bq256xx does.
+Upstream searched: mainline power_supply_core.c, bq256xx_charger.c.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...360_charger-set-input-and-charge-cur.patch | 26 +++++++++++--------
+ .../APKBUILD                                  |  4 +--
+ 2 files changed, 17 insertions(+), 13 deletions(-)
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+index 0bb95a6469..b35b380b60 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+@@ -1,7 +1,7 @@
+-From 3415d0d14303374cfb1cfd9c7eff0ee6cd163d26 Mon Sep 17 00:00:00 2001
++From ab14f08ae3e9b2c5c105df432cc9aa48435aace8 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 08:24:30 +0800
+-Subject: [PATCH 11/12] power: supply: mt6360_charger: set input and charge
++Subject: [PATCH 11/17] power: supply: mt6360_charger: set input and charge
+  current limits
+ 
+ The driver never adjusts the input current limit (AICR) or the charge
+@@ -25,8 +25,8 @@ begonia: charge with 1.8 A at most and terminate at 200 mA (vendor
+ settings).
+ ---
+  .../mt6785-xiaomi-begonia-common.dtsi         |   8 +-
+- drivers/power/supply/mt6360_charger.c         | 158 +++++++++++++++++-
+- 2 files changed, 162 insertions(+), 4 deletions(-)
++ drivers/power/supply/mt6360_charger.c         | 162 +++++++++++++++++-
++ 2 files changed, 166 insertions(+), 4 deletions(-)
+ 
+ diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+ index fdba35931d..97b8f54180 100644
+@@ -63,7 +63,7 @@ index fdba35931d..97b8f54180 100644
+  			otg_vbus_regulator: usb-otg-vbus-regulator {
+  				regulator-name = "usb-otg-vbus";
+ diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
+-index 77747eb516..a51ed5fb45 100644
++index 77747eb516..1fe05bb8c8 100644
+ --- a/drivers/power/supply/mt6360_charger.c
+ +++ b/drivers/power/supply/mt6360_charger.c
+ @@ -134,6 +134,9 @@ struct mt6360_chg_info {
+@@ -185,18 +185,22 @@ index 77747eb516..a51ed5fb45 100644
+  	}
+  	ret = regmap_update_bits(mci->regmap,
+  				 MT6360_PMU_DEVICE_TYPE,
+-@@ -776,6 +862,40 @@ static int mt6360_chg_init_setting(struct mt6360_chg_info *mci)
++@@ -776,6 +862,44 @@ static int mt6360_chg_init_setting(struct mt6360_chg_info *mci)
+  	return 0;
+  }
+  
+ +/* Charge current and voltage from the monitored-battery, if described */
+ +static int mt6360_chg_apply_battery_info(struct mt6360_chg_info *mci)
+ +{
+-+	struct power_supply_battery_info *info = mci->psy->battery_info;
+++	struct power_supply_battery_info *info;
+ +	union power_supply_propval val;
+ +	int ret;
+ +
+-+	if (!info)
+++	/* The core only fills psy->battery_info for battery-type supplies */
+++	ret = power_supply_get_battery_info(mci->psy, &info);
+++	if (ret == -ENOMEM)
+++		return ret;
+++	if (ret)
+ +		return 0;
+ +
+ +	if (info->constant_charge_current_max_ua > 0) {
+@@ -226,7 +230,7 @@ index 77747eb516..a51ed5fb45 100644
+  static int mt6360_charger_probe(struct platform_device *pdev)
+  {
+  	struct mt6360_chg_info *mci;
+-@@ -794,6 +914,10 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++@@ -794,6 +918,10 @@ static int mt6360_charger_probe(struct platform_device *pdev)
+  	ret = devm_work_autocancel(&pdev->dev, &mci->chrdet_work, mt6360_chrdet_work);
+  	if (ret)
+  		return dev_err_probe(&pdev->dev, ret, "Failed to set delayed work\n");
+@@ -237,7 +241,7 @@ index 77747eb516..a51ed5fb45 100644
+  
+  	ret = device_property_read_u32(&pdev->dev, "richtek,vinovp-microvolt", &mci->vinovp);
+  	if (ret)
+-@@ -817,6 +941,35 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++@@ -817,6 +945,35 @@ static int mt6360_charger_probe(struct platform_device *pdev)
+  		return dev_err_probe(&pdev->dev, PTR_ERR(mci->psy),
+  				     "Failed to register power supply dev\n");
+  
+@@ -273,7 +277,7 @@ index 77747eb516..a51ed5fb45 100644
+  
+  	ret = mt6360_chg_irq_register(pdev);
+  	if (ret)
+-@@ -830,6 +983,7 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++@@ -830,6 +987,7 @@ static int mt6360_charger_probe(struct platform_device *pdev)
+  		return PTR_ERR(mci->otg_rdev);
+  
+  	schedule_work(&mci->chrdet_work);
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index a4321479d1..71b0356b71 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=8
++pkgrel=9
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -105,7 +105,7 @@ efe947a634c116487f625492044137d138212b39588e62591152e1c5130c2305f64f5a024d1f932c
+ cbf7bd1dbfed4da4c47fcf7136976c948c95ab9b5cfdc3c1b248cc8b7988ec554866faaf33a01e538173110596e76a9dd585373b1c6b3a0cfdf1a8fc57028e77  0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
+ f2a0fd9cc3a9142e5a8e8869580fecad5da0564da1996a320f6614b2dafa9e1b9294eec46bfa3970b655cd326fe8c1d3f7ca2039bd2c0fb3a0c3b3197fd4163a  0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
+ 1621385211a6eadae7ebbc6b991c18f351670f9d4ff575cc4c044204086a6e5845e9c2211c0406df355ae8d337f868179b45eaa29c0c85ba741436c8916e3ce7  0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+-44f8de526b011589276684f07e5f832c5dd80cc41f7702a3cc445d6615142f789bd0302eba3f3afe3c9b877e331132b24f28d3c7479b241ab326692280872c33  0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
++119540f7e3f03feba6376fefa0955f22d86f921b4f108addbb037798a4fa242881c2382fd27a9ffccb8197d1dfaaf972541ae35654141871545b376bb26410a2  0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+ efbda5c4106fdb10ba34c1d795f396a44d9cfe440dab40259567b492de01d0bc00eb354611dc511a63e2cba83279e4b08c8f7ef07148d3e598cc42db791e756b  0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+ 222aab38924f206edf6606a85777ed96716f529e8eaa3c6daa91fd9876621226cecee3ea5e861568639538d17fc1f2e2d77d2447ee922c8a4db885466e72c768  0013-begonia-bt-Bluetooth-HCI-driver-over-the-vendor-WMT-.patch
+ 58d49427f2ff21f933183a6b04a6adec00bf58a0300d2ecad408fecb2802e063227766f7a5e48719bf5903eb6cc41096a5751b8fc15bb96f8f2891ae6103c9ed  0014-begonia-wifi-fix-WMT-teardown-and-init-failure-unwin.patch
+-- 
+2.43.0
+
