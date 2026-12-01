@@ -1,0 +1,408 @@
+From ccbbf0d92286422616bcbabccee45f4b53c7afbf Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 08:31:51 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: charge current follows
+ the charger
+
+Set the MT6360 input current limit from BC1.2 and the USB Type-C/PD
+contract, apply the battery charge current, voltage and termination
+current, and report a full battery when the charger ends the charge.
+---
+ ...ek-mt6785-xiaomi-begonia-add-battery.patch |   4 +-
+ ...360_charger-set-input-and-charge-cur.patch | 286 ++++++++++++++++++
+ ...-battery-helper-use-the-charger-s-en.patch |  43 +++
+ .../APKBUILD                                  |   8 +-
+ 4 files changed, 337 insertions(+), 4 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+index beec405936..5c7f83ee83 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
+@@ -1,8 +1,8 @@
+ From fe7ef5fcda022a018bad79e80964582dd953d140 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Tue, 1 Dec 2026 07:37:49 +0800
+-Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: add battery and
+- fuel gauge
++Subject: [PATCH 10/12] arm64: dts: mediatek: mt6785-xiaomi-begonia: add
++ battery and fuel gauge
+ 
+ Describe the 4500 mAh battery and estimate its capacity with the
+ adc-battery driver from the MT6359 PTIM battery voltage and current.
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+new file mode 100644
+index 0000000000..0bb95a6469
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
+@@ -0,0 +1,286 @@
++From 3415d0d14303374cfb1cfd9c7eff0ee6cd163d26 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 08:24:30 +0800
++Subject: [PATCH 11/12] power: supply: mt6360_charger: set input and charge
++ current limits
++
++The driver never adjusts the input current limit (AICR) or the charge
++current, so the bootloader setting (500 mA on begonia) is kept regardless
++of the charger, and a 2 A USB PD contract still charges at 500 mA.
++
++Set the input current limit from the BC1.2 result (1.5 A for DCP/CDP,
++500 mA otherwise) or, if higher, from the CURRENT_MAX of the Type-C port
++manager of the sibling MT6360 TCPC (Rp current or PD contract), and go
++back to 500 mA on unplug. The TCPC power supply is followed with a power
++supply notifier instead of a "power-supplies" link: the TCPC uses the OTG
++VBUS regulator of this driver, so a supplier link would make the charger
++defer until the TCPC probed, and the TCPC would then probe without its
++(optional) VBUS supply.
++
++Also apply constant-charge-current-max-microamp,
++constant-charge-voltage-max-microvolt and charge-term-current-microamp of
++the monitored-battery.
++
++begonia: charge with 1.8 A at most and terminate at 200 mA (vendor
++settings).
++---
++ .../mt6785-xiaomi-begonia-common.dtsi         |   8 +-
++ drivers/power/supply/mt6360_charger.c         | 158 +++++++++++++++++-
++ 2 files changed, 162 insertions(+), 4 deletions(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index fdba35931d..97b8f54180 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -20,8 +20,9 @@ / {
++ 	 * 4500 mAh Li-ion battery (BM4J). The OCV table is the 25 degC
++ 	 * profile of the vendor fuel gauge data (battery id 0; the other two
++ 	 * cell vendors differ by less than 10 mV), with 0% at 3.40 V, the
++-	 * vendor shutdown voltage. The charge voltage matches the MT6360
++-	 * charger setting. The internal resistance is the one seen by the
+++	 * vendor shutdown voltage. The charge current is the vendor setting
+++	 * for 5 V chargers; the charge voltage is the MediaTek default (the
+++	 * vendor kernel uses 4.39 V). The internal resistance is the one seen by the
++ 	 * PMIC (cell, PCB and connector), measured as 218 mOhm from a
++ 	 * 1.4 A load step at 25 degC.
++ 	 */
++@@ -30,7 +31,9 @@ battery: battery {
++ 		device-chemistry = "lithium-ion-polymer";
++ 		charge-full-design-microamp-hours = <4500000>;
++ 		voltage-min-design-microvolt = <3400000>;
+++		constant-charge-current-max-microamp = <1800000>;
++ 		constant-charge-voltage-max-microvolt = <4350000>;
+++		charge-term-current-microamp = <200000>;
++ 		factory-internal-resistance-micro-ohms = <220000>;
++ 		ocv-capacity-celsius = <25>;
++ 		ocv-capacity-table-0 = <4372000 100 4312570 95 4254948 90 4198303 85
++@@ -326,6 +329,7 @@ adc {
++ 		mt6360_charger: charger {
++ 			compatible = "mediatek,mt6360-chg";
++ 			richtek,vinovp-microvolt = <14500000>;
+++			monitored-battery = <&battery>;
++ 
++ 			otg_vbus_regulator: usb-otg-vbus-regulator {
++ 				regulator-name = "usb-otg-vbus";
++diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
++index 77747eb516..a51ed5fb45 100644
++--- a/drivers/power/supply/mt6360_charger.c
+++++ b/drivers/power/supply/mt6360_charger.c
++@@ -134,6 +134,9 @@ struct mt6360_chg_info {
++ 	bool bc12_en;
++ 	int psy_usb_type;
++ 	struct work_struct chrdet_work;
+++	struct delayed_work aicr_work;
+++	struct device_node *tcpc_np;
+++	struct notifier_block psy_nb;
++ };
++ 
++ enum mt6360_iinlmtsel {
++@@ -560,6 +563,87 @@ static enum power_supply_property mt6360_charger_properties[] = {
++ 	POWER_SUPPLY_PROP_USB_TYPE,
++ };
++ 
+++struct mt6360_tcpc_current {
+++	struct device_node *np;
+++	int current_max;
+++};
+++
+++static int mt6360_chg_tcpc_current(struct power_supply *psy, void *data)
+++{
+++	struct mt6360_tcpc_current *tc = data;
+++	union power_supply_propval val;
+++
+++	if (psy->dev.of_node != tc->np)
+++		return 0;
+++
+++	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_CURRENT_MAX, &val))
+++		tc->current_max = val.intval;
+++
+++	return 1;
+++}
+++
+++/*
+++ * Input current limit for the attached charger: the BC1.2 limit, or what
+++ * the USB Type-C port manager of the MT6360 TCPC advertises (Rp current or
+++ * negotiated PD contract) if that is higher.
+++ */
+++static void mt6360_chg_aicr_work(struct work_struct *work)
+++{
+++	struct mt6360_chg_info *mci = container_of(work, struct mt6360_chg_info,
+++						   aicr_work.work);
+++	struct mt6360_tcpc_current tc = { .np = mci->tcpc_np };
+++	union power_supply_propval val;
+++	int aicr;
+++
+++	switch (mci->psy_usb_type) {
+++	case POWER_SUPPLY_USB_TYPE_DCP:
+++	case POWER_SUPPLY_USB_TYPE_CDP:
+++		aicr = 1500000;
+++		break;
+++	default:
+++		aicr = 500000;
+++		break;
+++	}
+++
+++	if (tc.np) {
+++		power_supply_for_each_psy(&tc, mt6360_chg_tcpc_current);
+++		aicr = max(aicr, tc.current_max);
+++	}
+++
+++	val.intval = min(aicr, MT6360_AICR_MAX);
+++	if (mt6360_charger_set_aicr(mci, &val))
+++		return;
+++
+++	dev_dbg(mci->dev, "input current limit set to %d uA\n", val.intval);
+++	power_supply_changed(mci->psy);
+++}
+++
+++static int mt6360_chg_psy_notifier(struct notifier_block *nb,
+++				   unsigned long event, void *data)
+++{
+++	struct mt6360_chg_info *mci = container_of(nb, struct mt6360_chg_info, psy_nb);
+++	struct power_supply *psy = data;
+++
+++	if (event == PSY_EVENT_PROP_CHANGED && mci->tcpc_np &&
+++	    psy->dev.of_node == mci->tcpc_np)
+++		mod_delayed_work(system_percpu_wq, &mci->aicr_work,
+++				 msecs_to_jiffies(300));
+++
+++	return NOTIFY_OK;
+++}
+++
+++static void mt6360_chg_unreg_notifier(void *data)
+++{
+++	struct mt6360_chg_info *mci = data;
+++
+++	power_supply_unreg_notifier(&mci->psy_nb);
+++}
+++
+++static void mt6360_chg_put_tcpc_np(void *data)
+++{
+++	of_node_put(data);
+++}
+++
++ static const struct power_supply_desc mt6360_charger_desc = {
++ 	.type			= POWER_SUPPLY_TYPE_USB,
++ 	.properties		= mt6360_charger_properties,
++@@ -645,8 +729,10 @@ static irqreturn_t mt6360_pmu_attach_i_handler(int irq, void *data)
++ 	}
++ 
++ 	dev_dbg(mci->dev, "Received attach interrupt, chg_type = %d\n", mci->psy_usb_type);
++-	if (last_usb_type != mci->psy_usb_type)
+++	if (last_usb_type != mci->psy_usb_type) {
++ 		power_supply_changed(mci->psy);
+++		mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
+++	}
++ out:
++ 	mutex_unlock(&mci->chgdet_lock);
++ 	return IRQ_HANDLED;
++@@ -670,7 +756,7 @@ static void mt6360_handle_chrdet_ext_evt(struct mt6360_chg_info *mci)
++ 	if (!pwr_rdy) {
++ 		mci->psy_usb_type = POWER_SUPPLY_USB_TYPE_UNKNOWN;
++ 		power_supply_changed(mci->psy);
++-
+++		mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
++ 	}
++ 	ret = regmap_update_bits(mci->regmap,
++ 				 MT6360_PMU_DEVICE_TYPE,
++@@ -776,6 +862,40 @@ static int mt6360_chg_init_setting(struct mt6360_chg_info *mci)
++ 	return 0;
++ }
++ 
+++/* Charge current and voltage from the monitored-battery, if described */
+++static int mt6360_chg_apply_battery_info(struct mt6360_chg_info *mci)
+++{
+++	struct power_supply_battery_info *info = mci->psy->battery_info;
+++	union power_supply_propval val;
+++	int ret;
+++
+++	if (!info)
+++		return 0;
+++
+++	if (info->constant_charge_current_max_ua > 0) {
+++		val.intval = info->constant_charge_current_max_ua;
+++		ret = mt6360_charger_set_ichg(mci, &val);
+++		if (ret)
+++			return ret;
+++	}
+++
+++	if (info->constant_charge_voltage_max_uv > 0) {
+++		val.intval = info->constant_charge_voltage_max_uv;
+++		ret = mt6360_charger_set_cv(mci, &val);
+++		if (ret)
+++			return ret;
+++	}
+++
+++	if (info->charge_term_current_ua > 0) {
+++		val.intval = info->charge_term_current_ua;
+++		ret = mt6360_charger_set_ieoc(mci, &val);
+++		if (ret)
+++			return ret;
+++	}
+++
+++	return 0;
+++}
+++
++ static int mt6360_charger_probe(struct platform_device *pdev)
++ {
++ 	struct mt6360_chg_info *mci;
++@@ -794,6 +914,10 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++ 	ret = devm_work_autocancel(&pdev->dev, &mci->chrdet_work, mt6360_chrdet_work);
++ 	if (ret)
++ 		return dev_err_probe(&pdev->dev, ret, "Failed to set delayed work\n");
+++	ret = devm_delayed_work_autocancel(&pdev->dev, &mci->aicr_work,
+++					   mt6360_chg_aicr_work);
+++	if (ret)
+++		return dev_err_probe(&pdev->dev, ret, "Failed to set delayed work\n");
++ 
++ 	ret = device_property_read_u32(&pdev->dev, "richtek,vinovp-microvolt", &mci->vinovp);
++ 	if (ret)
++@@ -817,6 +941,35 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++ 		return dev_err_probe(&pdev->dev, PTR_ERR(mci->psy),
++ 				     "Failed to register power supply dev\n");
++ 
+++	ret = mt6360_chg_apply_battery_info(mci);
+++	if (ret)
+++		return dev_err_probe(&pdev->dev, ret,
+++				     "Failed to apply battery info\n");
+++
+++	/*
+++	 * Follow the Type-C port manager of the sibling TCPC for the input
+++	 * current limit. This is a notifier rather than a "power-supplies"
+++	 * link because the TCPC in turn uses our OTG VBUS regulator.
+++	 */
+++	if (pdev->dev.parent)
+++		mci->tcpc_np = of_get_compatible_child(pdev->dev.parent->of_node,
+++						       "mediatek,mt6360-tcpc");
+++	if (mci->tcpc_np) {
+++		ret = devm_add_action_or_reset(&pdev->dev, mt6360_chg_put_tcpc_np,
+++					       mci->tcpc_np);
+++		if (ret)
+++			return ret;
+++
+++		mci->psy_nb.notifier_call = mt6360_chg_psy_notifier;
+++		ret = power_supply_reg_notifier(&mci->psy_nb);
+++		if (ret)
+++			return dev_err_probe(&pdev->dev, ret,
+++					     "Failed to register psy notifier\n");
+++		ret = devm_add_action_or_reset(&pdev->dev, mt6360_chg_unreg_notifier,
+++					       mci);
+++		if (ret)
+++			return ret;
+++	}
++ 
++ 	ret = mt6360_chg_irq_register(pdev);
++ 	if (ret)
++@@ -830,6 +983,7 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++ 		return PTR_ERR(mci->otg_rdev);
++ 
++ 	schedule_work(&mci->chrdet_work);
+++	mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
++ 
++ 	return 0;
++ }
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+new file mode 100644
+index 0000000000..7afd084b83
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+@@ -0,0 +1,43 @@
++From b75db4e9746a80300ad7755c01d8d4447bffae29 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 1 Dec 2026 08:27:00 +0800
++Subject: [PATCH 12/12] power: supply: adc-battery-helper: use the charger's
++ end-of-charge status
++
++Without a charged GPIO, a full battery is only detected when the averaged
++open-circuit voltage is within 38 mV of the charge voltage. Chargers that
++terminate at a few hundred mA (200-250 mA on the MT6360) leave the battery
++resting below that: on begonia the charger reports "Full" while the OCV
++settles at about 4.28 V for a 4.35 V charge voltage, so the battery is
++shown as 92% and "Not charging" indefinitely.
++
++Before falling back to the OCV check, ask the supplier: if the charger
++reports POWER_SUPPLY_STATUS_FULL, report the battery as full.
++---
++ drivers/power/supply/adc-battery-helper.c | 6 ++++++
++ 1 file changed, 6 insertions(+)
++
++diff --git a/drivers/power/supply/adc-battery-helper.c b/drivers/power/supply/adc-battery-helper.c
++index 6e0f5b6d73..9a0941dba0 100644
++--- a/drivers/power/supply/adc-battery-helper.c
+++++ b/drivers/power/supply/adc-battery-helper.c
++@@ -84,10 +84,16 @@ static int adc_battery_helper_get_status(struct adc_battery_helper *help)
++ 		return POWER_SUPPLY_STATUS_DISCHARGING;
++ 
++ 	if (help->supplied) {
+++		union power_supply_propval val;
++ 		bool full;
++ 
++ 		if (help->charge_finished)
++ 			full = gpiod_get_value_cansleep(help->charge_finished);
+++		else if (!power_supply_get_property_from_supplier(help->psy,
+++								  POWER_SUPPLY_PROP_STATUS,
+++								  &val) &&
+++			 val.intval == POWER_SUPPLY_STATUS_FULL)
+++			full = true;
++ 		else
++ 			full = help->ocv_avg_uv > full_uv;
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index c68294b1a0..2a315ed6ba 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=5
++pkgrel=6
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -52,6 +52,8 @@ source="
+ 	0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
+ 	0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
+ 	0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
++	0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
++	0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -97,5 +99,7 @@ sha512sums="
+ efe947a634c116487f625492044137d138212b39588e62591152e1c5130c2305f64f5a024d1f932cd209576d0d89a0561c47ca6a71513fd33fc78ffed21f42f8  0007-begonia-wifi-build-gen4m-with-a-single-station-inter.patch
+ cbf7bd1dbfed4da4c47fcf7136976c948c95ab9b5cfdc3c1b248cc8b7988ec554866faaf33a01e538173110596e76a9dd585373b1c6b3a0cfdf1a8fc57028e77  0008-iio-adc-mt6359-auxadc-fix-scale-and-battery-impedanc.patch
+ f2a0fd9cc3a9142e5a8e8869580fecad5da0564da1996a320f6614b2dafa9e1b9294eec46bfa3970b655cd326fe8c1d3f7ca2039bd2c0fb3a0c3b3197fd4163a  0009-power-supply-generic-adc-battery-estimate-capacity-w.patch
+-2276f8a0f01fb14dc85beba2f21bee4a0ecd259e00913c32afb4cf04b1a7666e902403ff4386ec0efb89c324a8c1afb8fefc9ebbf2d4de68f6b78cb3cb2afec7  0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
++1621385211a6eadae7ebbc6b991c18f351670f9d4ff575cc4c044204086a6e5845e9c2211c0406df355ae8d337f868179b45eaa29c0c85ba741436c8916e3ce7  0010-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-battery.patch
++44f8de526b011589276684f07e5f832c5dd80cc41f7702a3cc445d6615142f789bd0302eba3f3afe3c9b877e331132b24f28d3c7479b241ab326692280872c33  0011-power-supply-mt6360_charger-set-input-and-charge-cur.patch
++efbda5c4106fdb10ba34c1d795f396a44d9cfe440dab40259567b492de01d0bc00eb354611dc511a63e2cba83279e4b08c8f7ef07148d3e598cc42db791e756b  0012-power-supply-adc-battery-helper-use-the-charger-s-en.patch
+ "
+-- 
+2.43.0
+
