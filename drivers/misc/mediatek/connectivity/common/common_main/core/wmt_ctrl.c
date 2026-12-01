@@ -624,7 +624,7 @@ INT32 wmt_ctrl_get_patch_info(P_WMT_CTRL_DATA pWmtCtrlData)
 		WMT_DBG_FUNC("get 4 address bytes is 0x%2x,0x%2x,0x%2x,0x%2x", pAbuf[0], pAbuf[1],
 			     pAbuf[2], pAbuf[3]);
 	} else
-		WMT_ERR_FUNC("NULL patchinfo pointer\n");
+		WMT_DBG_FUNC("no patch info for this type\n");
 
 	return 0;
 }
@@ -730,7 +730,7 @@ INT32 wmt_ctrl_get_rom_patch_info(P_WMT_CTRL_DATA pWmtCtrlData)
 			WMT_DBG_FUNC("get 4 address bytes is 0x%2x,0x%2x,0x%2x,0x%2x",
 					pAbuf[0], pAbuf[1], pAbuf[2], pAbuf[3]);
 		} else {
-			WMT_ERR_FUNC("NULL patchinfo pointer\n");
+			WMT_DBG_FUNC("no patch info for this type\n");
 			ret = 1;
 		}
 	} else {

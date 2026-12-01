@@ -1006,7 +1006,7 @@ static INT32 polling_consys_chipid(VOID)
 			consys_dl_rom_patch(consys_ver_id, consys_fw_ver);
 			break;
 		}
-		WMT_PLAT_PR_ERR("Read CONSYS version id(0x%08x)", consys_ver_id);
+		WMT_PLAT_PR_DBG("CONSYS version id not ready (0x%08x)\n", consys_ver_id);
 		msleep(20);
 	}
 	consys_ver_id = CONSYS_REG_READ(conn_reg.mcu_top_misc_off_base + CONSYS_CONF_ID_OFFSET);

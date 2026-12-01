@@ -1123,11 +1123,11 @@ static INT32 opfunc_hif_conf(P_WMT_OP pWmtOp)
 	}
 
 	if (gMtkWmtCtx.wmtInfoBit & WMT_OP_HIF_BIT) {
-		WMT_ERR_FUNC("WMT-CORE: WMT HIF already exist. Just return\n");
+		WMT_INFO_FUNC("WMT-CORE: WMT HIF already exist. Just return\n");
 		return 0;
 	} else {
 		gMtkWmtCtx.wmtInfoBit |= WMT_OP_HIF_BIT;
-		WMT_ERR_FUNC("WMT-CORE: WMT HIF info added\n");
+		WMT_INFO_FUNC("WMT-CORE: WMT HIF info added\n");
 	}
 
 	osal_memcpy(&gMtkWmtCtx.wmtHifConf,
@@ -3434,7 +3434,7 @@ static INT32 opfunc_wlan_probe(P_WMT_OP pWmtOp)
 			goto done;
 		}
 	} else {
-		WMT_ERR_FUNC("not implemented yet hifType: 0x%x, unspecified wifi_hif\n",
+		WMT_DBG_FUNC("no WMT HIF step for hifType 0x%x (SoC Wi-Fi)\n",
 				gMtkWmtCtx.wmtHifConf.hifType);
 		/* TODO:  Wi-Fi/WMT uses other interfaces. NOT IMPLEMENTED YET! */
 	}
