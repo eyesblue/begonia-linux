@@ -1,0 +1,181 @@
+From 4626207cd3ae97d7aec591e79a0da7309887fa4f Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 06:26:01 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: keep the APU supply on
+ (7.1-r35)
+
+0040: MT6360 BUCK1 (vapu, "VMDLA" in the stock DT) gets
+regulator-always-on, as in the stock begonia DT. Without it the
+regulator core switched it off 30 s after boot and in about half of the
+boots the SoC reset right after "vapu: disabling" (4 of 9 r30 boots;
+these were the "reboots after a while" and, most likely, the reboot
+loops seen while testing r31/r32). r35: five reboots in a row, each up
+over 60 s, vapu no longer disabled.
+
+0039: commit message and DT comment corrected: the splash node sits
+outside /reserved-memory because it would overlap LK's reservation, not
+because of a confirmed LK failure.
+
+Upstream searched: MiCode begonia-r-oss mt6360.dtsi (hardware
+reference only).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...dd-the-reserved-regions-described-in.patch |  2 +-
+ ...ek-mt6785-xiaomi-begonia-map-the-boo.patch | 23 +++++-----
+ ...ek-mt6785-xiaomi-begonia-keep-the-AP.patch | 44 +++++++++++++++++++
+ .../APKBUILD                                  |  8 ++--
+ 4 files changed, 61 insertions(+), 16 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0038-iommu-mediatek-add-the-reserved-regions-described-in.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
+index c65b3fbec0..4bd96e0e56 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
+@@ -1,7 +1,7 @@
+ From a0601c6759a9999738cdc29ee97ad129d8a60088 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Wed, 2 Dec 2026 04:48:09 +0800
+-Subject: [PATCH 38/39] iommu/mediatek: add the reserved regions described in
++Subject: [PATCH 38/40] iommu/mediatek: add the reserved regions described in
+  the device tree
+ 
+ mtk_iommu_get_resv_regions() only reports the driver's own IOVA
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+index f5c1359070..3116c6a357 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+@@ -1,7 +1,7 @@
+-From 7a0533e7ec32d496c436ab00ff3a7508e78b9b3f Mon Sep 17 00:00:00 2001
++From fd9cc434106a621a40ba0c9333b3f0425185f111 Mon Sep 17 00:00:00 2001
+ From: begonia-dev <dev@redmi-nura>
+ Date: Wed, 2 Dec 2026 04:48:26 +0800
+-Subject: [PATCH 39/39] arm64: dts: mediatek: mt6785-xiaomi-begonia: map the
++Subject: [PATCH 39/40] arm64: dts: mediatek: mt6785-xiaomi-begonia: map the
+  boot splash for the display
+ 
+ LK keeps OVL0 and OVL0_2L scanning out its splash framebuffer (its own
+@@ -12,12 +12,11 @@ type=0x5 ... larb=0 port=3 / larb=1 port=2" lines at every boot.
+ 
+ Describe the region with the generic "iommu-addresses" property so it is
+ identity-mapped for the two OVLs (referenced through memory-region).
+-The node is not placed under /reserved-memory: LK parses that node and
+-the phone did not boot with a second region over LK's own framebuffer
+-reservation; the kernel would also report the overlap.
+-of_iommu_get_resv_regions() only reads reg and iommu-addresses through
+-the memory-region phandles, so the node can live outside it, and it is
+-disabled because the memory is already reserved by LK.
++The node is not placed under /reserved-memory, where it would overlap
++LK's own reservation of the same memory (reported by the kernel as an
++overlapping reservation). of_iommu_get_resv_regions() only reads reg
++and iommu-addresses through the memory-region phandles, so the node can
++live outside it; it is disabled because the memory is already reserved.
+ 
+ Needs "iommu/mediatek: add the reserved regions described in the device
+ tree". Upstream searched: reserved-memory iommu-addresses binding and
+@@ -29,7 +28,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  1 file changed, 23 insertions(+)
+ 
+ diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+-index 42c813b685..e049c68586 100644
++index 42c813b685..96a8c36f63 100644
+ --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+ +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+ @@ -102,6 +102,21 @@ wifi_mem: wifi-reserve-memory {
+@@ -40,9 +39,9 @@ index 42c813b685..e049c68586 100644
+ +	 * Boot splash framebuffer. LK reserves this memory itself (its
+ +	 * "framebuffer" mblock) and leaves OVL0/OVL0_2L scanning it out until
+ +	 * the display driver takes over, so map it 1:1 for them. Kept out of
+-+	 * /reserved-memory: LK parses that node and does not boot when it
+-+	 * finds a second region over its own framebuffer. The IOMMU only reads
+-+	 * reg and iommu-addresses through the memory-region phandles.
+++	 * /reserved-memory, where it would overlap LK's own reservation of
+++	 * the same memory. The IOMMU only reads reg and iommu-addresses
+++	 * through the memory-region phandles.
+ +	 */
+ +	lk_framebuffer: lk-splash@7d9b0000 {
+ +		reg = <0 0x7d9b0000 0 0x2250000>;
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch
+new file mode 100644
+index 0000000000..5334be75ad
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch
+@@ -0,0 +1,44 @@
++From 4c8983cf4d7cd23b4bffe143ddfd42d9586f7e30 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 06:15:09 +0800
++Subject: [PATCH 40/40] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep the
++ APU supply on
++
++MT6360 BUCK1 ("vapu" here, "VMDLA" in the stock begonia DT) supplies
++the APU, which LK leaves powered. Nothing in Linux uses the APU, so the
++regulator core switches the buck off as unused 30 s after boot, and in
++about half of the boots the SoC resets right after "vapu: disabling"
++(journal ends there, no oops or panic in pstore). The stock DT marks it
++regulator-always-on, as it does for the other MT6360 bucks; do the
++same, like vmodem on the MT6359.
++
++Upstream searched: MiCode begonia-r-oss mt6360.dtsi (hardware
++reference), mainline MT6360 users (no APU consumer to hand it to).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi   | 8 ++++++++
++ 1 file changed, 8 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 96a8c36f63..0ac35a08f4 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -413,6 +413,14 @@ buck1 {
++ 				regulator-allowed-modes = <MT6360_OPMODE_NORMAL
++ 							   MT6360_OPMODE_LP
++ 							   MT6360_OPMODE_ULP>;
+++				/*
+++				 * Supplies the APU (VMDLA in the stock DT, which
+++				 * keeps it always on). LK leaves the APU powered and
+++				 * nothing in Linux manages it, so switching this
+++				 * off as unused (regulator late cleanup, 30 s after
+++				 * boot) sometimes resets the SoC.
+++				 */
+++				regulator-always-on;
++ 			};
++ 
++ 			mt6360_vdram1_reg: buck2 {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 43169b290e..986ec2e64c 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=34
++pkgrel=35
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -81,6 +81,7 @@ source="
+ 	0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch
+ 	0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
+ 	0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
++	0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -154,6 +155,7 @@ af25364f7a3db9fedc12a068d22910e9f456abbf4741a0c233ed1990bc3c3a2fff193ac94bb7568b
+ dbf470c12bfa58a7f70cfde7c0945b536acdd2b7b99831987b254634fc744e2ca04b136c9ddb563da3bfab231afc32707d337fc51ddff813533ca43887c6db90  0035-begonia-connectivity-quiet-the-optional-consys-pin-m.patch
+ d883bd9bc6a4c6195199e4da9fccdb055be73977b32ab19b18382284540345d6430e880ff513cd4523a31c71bbb2febe97e6f2c94b8a777cafa99b4efd894bea  0036-begonia-connectivity-accept-an-explicit-WMT-power-on.patch
+ a13d3ac4109ce608046ef1c7bbec80a8650f847d6737e80957a8e4c670f3811365cc75ca0c2551a918bd6352f8d5b3e58a66292b8e8ebe940bfa19ac3fc3b69d  0037-begonia-connectivity-do-not-log-normal-WMT-steps-as-.patch
+-1087c76fff025c387ab6a0837e8429ab4cb3616e9d3c1166f14dc7d3de34e419a770a08085ef3ef453957e7e7deedc90f58e8cdcab40e41c87e4615520321598  0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
+-67fbbaf5340a9443a1046e95a8289cb61b86ae986ecf93e3f3dfa6d2d6185f26b7469fb5ed2619bb545428a5717f32c7b210039564aafcc57fd55c183d588d25  0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
++8b45e0ca223e356988da003ba13b912f6848905f9bcea2555d74eff1b467c374083e2716ce0feb280fdc10eedc85d312da3bea3d650e1e38d7338bbbd846b46c  0038-iommu-mediatek-add-the-reserved-regions-described-in.patch
++9ec5280394edebb44a05501cfb2f8c6df20c3439e1a8045c382b6186719857acfb4cd016c5cf38866594db9a9e722516ab2af3b8845adcfdc21bd921f739c279  0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
++c38d945c7732318d3621e880e1e9d312789dff9f7e31b0b51b839204799126fedca9b9f740840de7123fbf8067c1952f4bfa7528acb6ec8497431f250acbeeae  0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch
+ "
+-- 
+2.43.0
+
