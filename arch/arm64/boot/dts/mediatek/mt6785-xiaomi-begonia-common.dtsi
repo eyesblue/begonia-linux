@@ -413,6 +413,14 @@
 				regulator-allowed-modes = <MT6360_OPMODE_NORMAL
 							   MT6360_OPMODE_LP
 							   MT6360_OPMODE_ULP>;
+				/*
+				 * Supplies the APU (VMDLA in the stock DT, which
+				 * keeps it always on). LK leaves the APU powered and
+				 * nothing in Linux manages it, so switching this
+				 * off as unused (regulator late cleanup, 30 s after
+				 * boot) sometimes resets the SoC.
+				 */
+				regulator-always-on;
 			};
 
 			mt6360_vdram1_reg: buck2 {
