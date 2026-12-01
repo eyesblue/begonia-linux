@@ -350,6 +350,16 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
 		}
 	}
 
+	/*
+	 * begonia: stock held CONN on through the scpsys "conn" clock; on
+	 * mainline CONN is a genpd domain kept on only because this device
+	 * never enables runtime PM. In system sleep genpd would still power
+	 * it off in the noirq phase, before the WMT syscore suspend (and after
+	 * that resume) touch CONNSYS registers. Mark the device syscore so the
+	 * domain stays on across sleep, as with the stock clock.
+	 */
+	dev_pm_syscore_device(&pdev->dev, true);
+
 	if (wmt_consys_ic_ops->consys_ic_read_reg_from_dts)
 		iRet = wmt_consys_ic_ops->consys_ic_read_reg_from_dts(pdev);
 	else
