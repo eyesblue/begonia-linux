@@ -43,12 +43,12 @@
 #define WMT_LOUD_FUNC(fmt, arg...) \
 do { \
 	if (gWmtDbgLvl >= WMT_LOG_LOUD) \
-		osal_warn_print(DFT_TAG "[L]%s:"  fmt, __func__, ##arg); \
+		osal_dbg_print(DFT_TAG "[L]%s:"  fmt, __func__, ##arg); \
 } while (0)
 #define WMT_INFO_FUNC(fmt, arg...)  \
 do { \
 	if (gWmtDbgLvl >= WMT_LOG_INFO) \
-		osal_warn_print(DFT_TAG "[I]%s:"  fmt, __func__, ##arg); \
+		osal_info_print(DFT_TAG "[I]%s:"  fmt, __func__, ##arg); \
 } while (0)
 #define WMT_WARN_FUNC(fmt, arg...) \
 do { \

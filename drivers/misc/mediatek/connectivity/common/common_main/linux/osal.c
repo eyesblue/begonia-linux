@@ -234,6 +234,22 @@ INT32 osal_warn_print(const PINT8 str, ...)
 	return ret;
 }
 
+INT32 osal_info_print(const PINT8 str, ...)
+{
+	va_list args;
+	INT32 ret;
+	INT8 tempString[DBG_LOG_STR_SIZE];
+
+	va_start(args, str);
+	ret = vsnprintf(tempString, DBG_LOG_STR_SIZE, str, args);
+	va_end(args);
+
+	if (ret > 0)
+		pr_info("%s", tempString);
+
+	return ret;
+}
+
 INT32 osal_dbg_assert(INT32 expr, const PINT8 file, INT32 line)
 {
 	if (!expr) {

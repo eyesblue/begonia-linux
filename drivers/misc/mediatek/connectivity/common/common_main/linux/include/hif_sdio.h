@@ -249,7 +249,7 @@ extern INT32 gHifSdioDbgLvl;
 
 #define HIF_SDIO_LOUD_FUNC(fmt, arg...)	\
 do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_LOUD)	\
-	osal_warn_print(DFT_TAG"[L]%s:"  fmt, __func__, ##arg);	\
+	osal_dbg_print(DFT_TAG"[L]%s:"  fmt, __func__, ##arg);	\
 } while (0)
 #define HIF_SDIO_DBG_FUNC(fmt, arg...)	\
 do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_DBG)	\
@@ -257,7 +257,7 @@ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_DBG)	\
 } while (0)
 #define HIF_SDIO_INFO_FUNC(fmt, arg...)	\
 do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_INFO)	\
-	osal_warn_print(DFT_TAG"[I]%s:"  fmt, __func__, ##arg);	\
+	osal_info_print(DFT_TAG"[I]%s:"  fmt, __func__, ##arg);	\
 } while (0)
 #define HIF_SDIO_WARN_FUNC(fmt, arg...)	\
 do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_WARN)	\

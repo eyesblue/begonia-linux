@@ -308,6 +308,7 @@ INT32 osal_snprintf(PINT8 buf, UINT32 len, const PINT8 fmt, ...);
 INT32 osal_err_print(const PINT8 str, ...);
 INT32 osal_dbg_print(const PINT8 str, ...);
 INT32 osal_warn_print(const PINT8 str, ...);
+INT32 osal_info_print(const PINT8 str, ...);
 
 INT32 osal_dbg_assert(INT32 expr, const PINT8 file, INT32 line);
 INT32 osal_dbg_assert_aee(const PINT8 module, const PINT8 detail_description, ...);
