@@ -568,7 +568,7 @@ static INT32 wmt_conf_parse(P_DEV_WMT pWmtDev, const PINT8 pInBuf, UINT32 size)
 			WMT_DBG_FUNC("#%d(%s)=>%s\n", i, field->name, pa);
 			osal_free(pa);
 		} else
-			WMT_ERR_FUNC("failed to parse '%s'.\n", field->name);
+			WMT_DBG_FUNC("#%d(%s) not set\n", i, field->name);
 	}
 	osal_free(pBuf);
 	return 0;
