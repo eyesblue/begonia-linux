@@ -1144,6 +1144,17 @@ static INT32 opfunc_pwr_on(P_WMT_OP pWmtOp)
 	ULONG ctrlPa2;
 	INT32 retry = WMT_PWRON_RTY_DFT;
 
+	/*
+	 * The explicit power-on that mtk_wcn_wmt_func_ctrl() queues before a
+	 * Wi-Fi function-on can run after another function (Bluetooth) has
+	 * already brought WMT up; that is not an error. The internal callers
+	 * only power on when WMT is not FUNC_ON.
+	 */
+	if (gMtkWmtCtx.eDrvStatus[WMTDRV_TYPE_WMT] == DRV_STS_FUNC_ON) {
+		WMT_DBG_FUNC("WMT-CORE: already on\n");
+		return 0;
+	}
+
 	if (gMtkWmtCtx.eDrvStatus[WMTDRV_TYPE_WMT] != DRV_STS_POWER_OFF) {
 		WMT_ERR_FUNC("WMT-CORE: already powered on, WMT DRV_STS_[0x%x]\n",
 			     gMtkWmtCtx.eDrvStatus[WMTDRV_TYPE_WMT]);
