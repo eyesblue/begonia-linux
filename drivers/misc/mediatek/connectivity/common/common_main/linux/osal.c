@@ -1539,7 +1539,7 @@ INT32 osal_ftrace_print(const PINT8 str, ...)
 		va_end(args);
 
 		if (ret > 0)
-			trace_printk("%s\n", tempString);
+			pr_debug("%s\n", tempString);
 	}
 #endif
 	return ret;
