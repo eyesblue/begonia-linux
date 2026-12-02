@@ -329,7 +329,7 @@ static struct snd_soc_dai_link mt6785_mt6359_dai_links[] = {
 		SND_SOC_DAILINK_REG(i2s0),
 	},
 	{
-		/* speaker amplifier (not wired up yet) */
+		/* speaker amplifier, codec from the "speaker-codecs" node */
 		.name = "I2S3",
 		.no_pcm = 1,
 		.playback_only = 1,
@@ -350,13 +350,33 @@ static int mt6785_mt6359_soc_card_probe(struct mtk_soc_card_data *soc_card_data,
 					bool legacy)
 {
 	struct snd_soc_card *card = soc_card_data->card_data->card;
-	int ret;
+	struct snd_soc_dai_link *dai_link;
+	struct device_node *speaker_codec;
+	int i, ret;
 
 	ret = mt8192_afe_gpio_init(card->dev);
 	if (ret)
 		return dev_err_probe(card->dev, ret, "%s init gpio error\n", __func__);
 
-	return 0;
+	/* Optional speaker amplifier on I2S3, as in mt8192-mt6359-rt1015-rt5682 */
+	speaker_codec = of_get_child_by_name(card->dev->of_node, "speaker-codecs");
+	if (!speaker_codec)
+		return 0;
+
+	for_each_card_prelinks(card, i, dai_link) {
+		if (strcmp(dai_link->name, "I2S3"))
+			continue;
+
+		ret = snd_soc_of_get_dai_link_codecs(card->dev, speaker_codec, dai_link);
+		if (ret < 0) {
+			dev_err_probe(card->dev, ret, "speaker codec link failed\n");
+			break;
+		}
+		ret = 0;
+	}
+	of_node_put(speaker_codec);
+
+	return ret;
 }
 
 static const unsigned int mt6785_pcm_playback_channels[] = { 1, 2 };
