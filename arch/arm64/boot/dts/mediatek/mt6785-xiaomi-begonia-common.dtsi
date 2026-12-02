@@ -630,6 +630,15 @@
 };
 
 /*
+ * Same for vbif28: with vrf18 kept on, one boot in ten still reset right
+ * after "vbif28: disabling". Keep both, so the late cleanup switches no
+ * PMIC LDO off at all, as on the vendor kernel.
+ */
+&mt6359_vbif28_ldo_reg {
+	regulator-always-on;
+};
+
+/*
  * Wi-Fi/BT A-die 3.3 V rails. The vendor WMT power sequence sets vcn33_1 to
  * 3.3 V and vcn33_2 to 2.8 V; keep the 2.8-3.5 V window the old
  * ldo_vcn33_[12]_wifi nodes had before upstream commit c991e458a4 merged them
