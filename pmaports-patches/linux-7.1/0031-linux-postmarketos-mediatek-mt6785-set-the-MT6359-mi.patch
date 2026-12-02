@@ -1,0 +1,113 @@
+From 2312ad87da1513336e463b1db8eb1f4ad99eb09a Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 14:57:51 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: set the MT6359 mic types
+ to DCC (7.1-r43)
+
+0056: without mediatek,mic-type-* every MT6359 ADC input defaults to
+IDLE (programmed like ACC) and the mic bias saturates the PGA, so the
+built-in mics recorded a constant full-scale code and the headset mic
+recorded zeros. Set all three to DCC; the vendor accdet uses mic mode
+2 (DCC). Verified on the main mic (AIN0): speaker tones recorded at
+-26 to -40 dBFS.
+
+Upstream sources searched: mainline mt6359.c and the mt6359.yaml
+binding, mainline mt8390/mt8395 genio DTs (headset mic DCC),
+mt6785-mainline, postmarketOS.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-mt6785-xiaomi-begonia-set-the-MT6.patch | 53 +++++++++++++++++++
+ .../APKBUILD                                  |  4 +-
+ 2 files changed, 56 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0056-arm64-dts-mediatek-mt6785-xiaomi-begonia-set-the-MT6.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0056-arm64-dts-mediatek-mt6785-xiaomi-begonia-set-the-MT6.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0056-arm64-dts-mediatek-mt6785-xiaomi-begonia-set-the-MT6.patch
+new file mode 100644
+index 0000000000..ee3cd59595
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0056-arm64-dts-mediatek-mt6785-xiaomi-begonia-set-the-MT6.patch
+@@ -0,0 +1,53 @@
++From 9a926710002f972c36acc469ba3ad56fe71b7d24 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 14:45:46 +0800
++Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: set the MT6359
++ mic types to DCC
++
++Without mediatek,mic-type-* the MT6359 codec defaults every ADC input
++to IDLE, which programs the PGA like ACC (AC coupled). On begonia the
++mic bias then goes straight into the preamplifier: with the PGA on AIN0
++or AIN2 the ADC returns a constant full-scale code, and with AIN1 (the
++headset mic) both channels return exactly zero. With the PGA input set
++to None the ADCs return normal noise, so the ADC, the clocks, MTKAIF
++and the AFE path are fine.
++
++The vendor xiaomi-mt6785-common.dtsi sets accdet-mic-mode = <2>, which
++is DCC for the headset mic; the vendor HAL sets the codec mic type at
++run time, so the vendor DT has no codec property to copy.
++
++Upstream sources searched: mainline sound/soc/codecs/mt6359.c and
++Documentation/devicetree/bindings/sound/mt6359.yaml (mic-type values),
++mainline mt8390/mt8395-genio-common.dtsi (headset mic as DCC = 3),
++mt6785-mainline and postmarketOS (no begonia mic config).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../dts/mediatek/mt6785-xiaomi-begonia-common.dtsi    | 11 +++++++++++
++ 1 file changed, 11 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index ac58d63dde..4fca639299 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -615,6 +615,17 @@ &mmc1 {
++  * so the late regulator cleanup does not cut the codec power (as
++  * mt8395-genio-common.dtsi does).
++  */
+++&mt6359codec {
+++	/*
+++	 * The analog mics are DC coupled: in ACC (and the IDLE default)
+++	 * the bias goes straight into the PGA and saturates it. The
+++	 * vendor accdet uses mic mode 2 (DCC) for the headset mic.
+++	 */
+++	mediatek,mic-type-0 = <3>; /* DCC, main mic (AIN0) */
+++	mediatek,mic-type-1 = <3>; /* DCC, headset mic (AIN1) */
+++	mediatek,mic-type-2 = <3>; /* DCC, second mic (AIN2/AIN3) */
+++};
+++
++ &mt6359_vaud18_ldo_reg {
++ 	regulator-always-on;
++ };
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 036132df61..ddebd6ca25 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=42
++pkgrel=43
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -97,6 +97,7 @@ source="
+ 	0053-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-TFA.patch
+ 	0054-ASoC-mediatek-mt6359-accdet-Add-compatible-property.patch
+ 	0055-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vbif28.patch
++	0056-arm64-dts-mediatek-mt6785-xiaomi-begonia-set-the-MT6.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -188,4 +189,5 @@ d538c02f8cc039d01ccaeb5eeecdf14b7db02bed752ca69cdbd206166f9bd9b33cd97a3b889b4c4e
+ 306ff521680fd1ce39a33786fb022ee1af5a64be0490216dd04d3ccf950676324456783cc2c6aadc29b37143a496f6a9e6411e42eec83f633acd53458e83b482  0053-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-TFA.patch
+ 31ed5e3a14d3149d5328b867841ae22709b6a50f153077f386ee0ed9aee74455cff16cb758fb60f7e83ff9fe8704c1061ba80be1062325ff378795490cd2d316  0054-ASoC-mediatek-mt6359-accdet-Add-compatible-property.patch
+ 1e5fe75573cebdef749ca538378b4810e71d8714a5d21b0843db58ca66a27190fe3e8aa2ec86ba25ddbd268c833c009d7ce8f2973ef10c18f9919cd223ad543b  0055-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vbif28.patch
++5defb2a3df3fcf1136bbe4e7e1e091f5d78d298765cd5f26e50aaef79f9d7c288c518b63b1e7bec18d471bfc65ce87853bf88b99b12c52bedd1c6591831110bd  0056-arm64-dts-mediatek-mt6785-xiaomi-begonia-set-the-MT6.patch
+ "
+-- 
+2.43.0
+
