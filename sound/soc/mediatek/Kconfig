@@ -325,6 +325,7 @@ config SND_SOC_MT8192
 config SND_SOC_MT6785_MT6359
 	tristate "ASoC Audio driver for MT6785 with MT6359 codec"
 	depends on SND_SOC_MT8192 && MTK_PMIC_WRAP
+	depends on SND_SOC_MT6359_ACCDET || !SND_SOC_MT6359_ACCDET
 	select SND_SOC_MT6359
 	help
 	  This adds the ASoC machine driver for MediaTek MT6785 boards that
