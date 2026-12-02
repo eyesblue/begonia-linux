@@ -17,16 +17,23 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/pm_runtime.h>
+#include <sound/jack.h>
 #include <sound/pcm_params.h>
 #include <sound/soc.h>
 
 #include "../../codecs/mt6359.h"
+#include "../../codecs/mt6359-accdet.h"
 #include "../common/mtk-afe-platform-driver.h"
 #include "../common/mtk-soc-card.h"
 #include "../common/mtk-soundcard-driver.h"
 #include "mt8192-afe-common.h"
 #include "mt8192-afe-clk.h"
 #include "mt8192-afe-gpio.h"
+
+enum mt6785_jacks {
+	MT6785_JACK_HEADSET,
+	MT6785_JACK_MAX,
+};
 
 #define DRIVER_NAME "mt6785_mt6359"
 #define MT6785_MT6359_CARD_NAME "mt6785_mt6359"
@@ -157,6 +164,29 @@ static int mt6785_mt6359_mtkaif_calibration(struct snd_soc_pcm_runtime *rtd)
 	return 0;
 }
 
+static int mt6785_mt6359_accdet_init(struct snd_soc_pcm_runtime *rtd)
+{
+	struct mtk_soc_card_data *soc_card_data = snd_soc_card_get_drvdata(rtd->card);
+	struct snd_soc_jack *jack = &soc_card_data->card_data->jacks[MT6785_JACK_HEADSET];
+	int ret;
+
+	if (!soc_card_data->accdet)
+		return 0;
+
+	ret = snd_soc_card_jack_new(rtd->card, "Headset Jack",
+				    SND_JACK_HEADSET | SND_JACK_BTN_0 |
+				    SND_JACK_BTN_1 | SND_JACK_BTN_2 |
+				    SND_JACK_BTN_3, jack);
+	if (ret)
+		return dev_err_probe(rtd->dev, ret, "Headset Jack create failed\n");
+
+	ret = mt6359_accdet_enable_jack_detect(soc_card_data->accdet, jack);
+	if (ret)
+		return dev_err_probe(rtd->dev, ret, "Headset Jack enable failed\n");
+
+	return 0;
+}
+
 static int mt6785_mt6359_init(struct snd_soc_pcm_runtime *rtd)
 {
 	struct snd_soc_component *cmpnt_afe =
@@ -165,12 +195,17 @@ static int mt6785_mt6359_init(struct snd_soc_pcm_runtime *rtd)
 		snd_soc_rtd_to_codec(rtd, 0)->component;
 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt_afe);
 	struct mt8192_afe_private *afe_priv = afe->platform_priv;
+	int ret;
 
 	/* set mtkaif protocol */
 	mt6359_set_mtkaif_protocol(cmpnt_codec, MT6359_MTKAIF_PROTOCOL_2_CLK_P2);
 	afe_priv->mtkaif_protocol = MTKAIF_PROTOCOL_2_CLK_P2;
 
-	return mt6785_mt6359_mtkaif_calibration(rtd);
+	ret = mt6785_mt6359_mtkaif_calibration(rtd);
+	if (ret)
+		return ret;
+
+	return mt6785_mt6359_accdet_init(rtd);
 }
 
 static int mt6785_i2s_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
@@ -359,7 +394,7 @@ static const struct mtk_soundcard_pdata mt6785_mt6359_pdata = {
 	.card_name = MT6785_MT6359_CARD_NAME,
 	.card_data = &(struct mtk_platform_card_data) {
 		.card = &mt6785_mt6359_card,
-		.num_jacks = 0,
+		.num_jacks = MT6785_JACK_MAX,
 		.pcm_constraints = mt6785_pcm_constraints,
 		.num_pcm_constraints = ARRAY_SIZE(mt6785_pcm_constraints),
 	},
