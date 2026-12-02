@@ -579,6 +579,16 @@
 };
 
 /*
+ * The MT6359 audio codec uses vaud18 only as a DAPM supply looked up by
+ * name, which its binding does not wire to the regulator node; keep it on
+ * so the late regulator cleanup does not cut the codec power (as
+ * mt8395-genio-common.dtsi does).
+ */
+&mt6359_vaud18_ldo_reg {
+	regulator-always-on;
+};
+
+/*
  * Wi-Fi/BT A-die 3.3 V rails. The vendor WMT power sequence sets vcn33_1 to
  * 3.3 V and vcn33_2 to 2.8 V; keep the 2.8-3.5 V window the old
  * ldo_vcn33_[12]_wifi nodes had before upstream commit c991e458a4 merged them
