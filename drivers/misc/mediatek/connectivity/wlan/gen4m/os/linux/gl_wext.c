@@ -1116,22 +1116,22 @@ wext_get_name(IN struct net_device *prNetDev,
 
 		switch (eNetWorkType) {
 		case PARAM_NETWORK_TYPE_DS:
-			strncpy(pcName, "IEEE 802.11b", pcNameSize);
+			memcpy_and_pad(pcName, pcNameSize, "IEEE 802.11b", strnlen("IEEE 802.11b", pcNameSize), 0);
 			break;
 		case PARAM_NETWORK_TYPE_OFDM24:
-			strncpy(pcName, "IEEE 802.11bgn", pcNameSize);
+			memcpy_and_pad(pcName, pcNameSize, "IEEE 802.11bgn", strnlen("IEEE 802.11bgn", pcNameSize), 0);
 			break;
 		case PARAM_NETWORK_TYPE_AUTOMODE:
 		case PARAM_NETWORK_TYPE_OFDM5:
-			strncpy(pcName, "IEEE 802.11abgn", pcNameSize);
+			memcpy_and_pad(pcName, pcNameSize, "IEEE 802.11abgn", strnlen("IEEE 802.11abgn", pcNameSize), 0);
 			break;
 		case PARAM_NETWORK_TYPE_FH:
 		default:
-			strncpy(pcName, "IEEE 802.11", pcNameSize);
+			memcpy_and_pad(pcName, pcNameSize, "IEEE 802.11", strnlen("IEEE 802.11", pcNameSize), 0);
 			break;
 		}
 	} else {
-		strncpy(pcName, "Disconnected", pcNameSize);
+		memcpy_and_pad(pcName, pcNameSize, "Disconnected", strnlen("Disconnected", pcNameSize), 0);
 	}
 
 	pcName[pcNameSize - 1] = '\0';

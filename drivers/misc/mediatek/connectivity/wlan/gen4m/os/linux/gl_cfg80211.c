@@ -2416,7 +2416,10 @@ int mtk_cfg80211_remain_on_channel(struct wiphy *wiphy,
 		if (!IS_BSS_INDEX_VALID(ucBssIndex))
 			return -EINVAL;
 
+		/* since 7.3 cfg80211 assigns the cookie before calling us */
+#if KERNEL_VERSION(7, 3, 0) > CFG80211_VERSION_CODE
 		*cookie = prGlueInfo->u8Cookie++;
+#endif
 
 		prMsgChnlReq = cnmMemAlloc(prGlueInfo->prAdapter,
 			   RAM_TYPE_MSG, sizeof(struct MSG_REMAIN_ON_CHANNEL));
@@ -2539,7 +2542,10 @@ int _mtk_cfg80211_mgmt_tx(struct wiphy *wiphy,
 		prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
 		ASSERT(prGlueInfo);
 
+		/* since 7.3 cfg80211 assigns the cookie before calling us */
+#if KERNEL_VERSION(7, 3, 0) > CFG80211_VERSION_CODE
 		*cookie = prGlueInfo->u8Cookie++;
+#endif
 
 		prMsgTxReq = cnmMemAlloc(prGlueInfo->prAdapter,
 				RAM_TYPE_MSG,
@@ -7232,12 +7238,23 @@ int mtk_cfg_assoc(struct wiphy *wiphy,
 	return mtk_cfg80211_assoc(wiphy, ndev, req);
 }
 
+#if KERNEL_VERSION(7, 3, 0) <= CFG80211_VERSION_CODE
+int mtk_cfg_remain_on_channel(struct wiphy *wiphy,
+			      struct wireless_dev *wdev,
+			      struct ieee80211_channel *chan,
+			      unsigned int duration, u64 cookie_val,
+			      const u8 *rx_addr)
+#else
 int mtk_cfg_remain_on_channel(struct wiphy *wiphy,
 			      struct wireless_dev *wdev,
 			      struct ieee80211_channel *chan,
 			      unsigned int duration, u64 *cookie)
+#endif
 {
 	struct GLUE_INFO *prGlueInfo = NULL;
+#if KERNEL_VERSION(7, 3, 0) <= CFG80211_VERSION_CODE
+	u64 *cookie = &cookie_val;
+#endif
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
 
@@ -7278,9 +7295,15 @@ int mtk_cfg_cancel_remain_on_channel(struct wiphy *wiphy,
 }
 
 #if KERNEL_VERSION(3, 14, 0) <= CFG80211_VERSION_CODE
+#if KERNEL_VERSION(7, 3, 0) <= CFG80211_VERSION_CODE
+int mtk_cfg_mgmt_tx(struct wiphy *wiphy,
+		    struct wireless_dev *wdev,
+		    struct cfg80211_mgmt_tx_params *params, u64 cookie_val)
+#else
 int mtk_cfg_mgmt_tx(struct wiphy *wiphy,
 		    struct wireless_dev *wdev,
 		    struct cfg80211_mgmt_tx_params *params, u64 *cookie)
+#endif
 #else
 int mtk_cfg_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
 		struct ieee80211_channel *channel, bool offchan,
@@ -7289,6 +7312,9 @@ int mtk_cfg_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
 #endif
 {
 	struct GLUE_INFO *prGlueInfo = NULL;
+#if KERNEL_VERSION(7, 3, 0) <= CFG80211_VERSION_CODE
+	u64 *cookie = &cookie_val;
+#endif
 
 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
 
