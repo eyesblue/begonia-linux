@@ -858,7 +858,13 @@ static inline void kalCfg80211ScanDone(struct cfg80211_scan_request *request,
 
 /* string operation */
 #define kalStrCpy(dest, src)               strcpy(dest, src)
-#define kalStrnCpy(dest, src, n)           strncpy(dest, src, n)
+/* strncpy() was removed in 7.3; keep its exact semantics (zero pad, no forced NUL) */
+static inline char *kalStrnCpyCompat(char *dest, const char *src, size_t n)
+{
+	memcpy_and_pad(dest, n, src, strnlen(src, n), 0);
+	return dest;
+}
+#define kalStrnCpy(dest, src, n)           kalStrnCpyCompat(dest, src, n)
 #define kalStrCmp(ct, cs)                  strcmp(ct, cs)
 #define kalStrnCmp(ct, cs, n)              strncmp(ct, cs, n)
 #define kalStrChr(s, c)                    strchr(s, c)
