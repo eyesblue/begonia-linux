@@ -590,6 +590,16 @@
 };
 
 /*
+ * vrf18 has no Linux consumer, so the late regulator cleanup switched it off
+ * 30 s after boot. With the audio drivers bound before that point the phone
+ * reset right after "vrf18: disabling" in 2 of 5 boots (no pstore record,
+ * like vsram_md). The vendor regulator driver never disables an unused LDO.
+ */
+&mt6359_vrf18_ldo_reg {
+	regulator-always-on;
+};
+
+/*
  * Wi-Fi/BT A-die 3.3 V rails. The vendor WMT power sequence sets vcn33_1 to
  * 3.3 V and vcn33_2 to 2.8 V; keep the 2.8-3.5 V window the old
  * ldo_vcn33_[12]_wifi nodes had before upstream commit c991e458a4 merged them
