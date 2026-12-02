@@ -2321,6 +2321,15 @@ config SND_SOC_TDA7419
 	depends on I2C
 	select REGMAP_I2C
 
+config SND_SOC_TFA9874
+	tristate "NXP/Goodix TFA9874 amplifier"
+	depends on I2C
+	select REGMAP_I2C
+	help
+	  Enable support for the NXP/Goodix TFA9874 (TFA2 family) Class-D
+	  speaker amplifier, used with its DSP bypassed and without speaker
+	  protection.
+
 config SND_SOC_TFA9879
 	tristate "NXP Semiconductors TFA9879 amplifier"
 	depends on I2C
