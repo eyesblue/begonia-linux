@@ -615,6 +615,17 @@
  * so the late regulator cleanup does not cut the codec power (as
  * mt8395-genio-common.dtsi does).
  */
+&mt6359codec {
+	/*
+	 * The analog mics are DC coupled: in ACC (and the IDLE default)
+	 * the bias goes straight into the PGA and saturates it. The
+	 * vendor accdet uses mic mode 2 (DCC) for the headset mic.
+	 */
+	mediatek,mic-type-0 = <3>; /* DCC, main mic (AIN0) */
+	mediatek,mic-type-1 = <3>; /* DCC, headset mic (AIN1) */
+	mediatek,mic-type-2 = <3>; /* DCC, second mic (AIN2/AIN3) */
+};
+
 &mt6359_vaud18_ldo_reg {
 	regulator-always-on;
 };
