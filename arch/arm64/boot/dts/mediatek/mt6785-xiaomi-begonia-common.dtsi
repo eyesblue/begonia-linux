@@ -20,6 +20,7 @@
 		compatible = "mediatek,mt6785-mt6359-sound";
 		model = "mt6785-mt6359";
 		mediatek,platform = <&afe>;
+		mediatek,accdet = <&accdet>;
 
 		pinctrl-names = "aud_clk_mosi_off",
 				"aud_clk_mosi_on",
@@ -937,6 +938,21 @@
 
 &pmic {
 	interrupts-extended = <&pio 193 IRQ_TYPE_LEVEL_HIGH>;
+
+	/* parameters from the vendor xiaomi-mt6785-common.dtsi */
+	accdet: accdet {
+		compatible = "mediatek,mt6359-accdet";
+		mediatek,mic-vol = <8>;
+		mediatek,plugout-debounce = <1>;
+		mediatek,mic-mode = <2>;
+		mediatek,pwm-deb-setting = <0x500 0x500 1 0x1f0
+					    0x800 0x1000 0x20 0x44
+					    0x4 0x1
+					    0x5 0x3 0x3 0x7 0xe>;
+		mediatek,eint-use-ext-res = <4>;
+		mediatek,key-mode = <0>;
+		mediatek,three-key-thr = <0 80 220 400>;
+	};
 
 	keys {
 		compatible = "mediatek,mt6359-keys";
