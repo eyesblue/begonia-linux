@@ -1,0 +1,93 @@
+From f0aec8cb7ad4c6e9be5f4e69999d0dcea5421dd4 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 09:01:00 +0800
+Subject: [PATCH 27/27] linux-postmarketos-mediatek-mt6785: keep the MT6359
+ audio supply on (7.1-r39)
+
+0047: vaud18 regulator-always-on. The MT6359 codec only requests it as a
+DAPM supply by name (no binding property), so the late regulator cleanup
+switched it off 30 s after boot. Same as mt8395-genio-common.dtsi.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-mt6785-xiaomi-begonia-keep-the-MT.patch | 40 +++++++++++++++++++
+ .../APKBUILD                                  |  4 +-
+ 2 files changed, 43 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0047-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-MT.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0047-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-MT.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0047-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-MT.patch
+new file mode 100644
+index 0000000000..a1eee7175e
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0047-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-MT.patch
+@@ -0,0 +1,40 @@
++From 3cf733078ef5642eb080285be58cc3dcc36df6f6 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 08:58:06 +0800
++Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep the MT6359
++ audio supply on
++
++The MT6359 codec requests vaud18 as a DAPM regulator supply by name, but
++its binding has no vaud18-supply property, so it gets a dummy regulator
++and the regulator late cleanup switches the real vaud18 off 30 s after
++boot. Keep it on, like mt8395-genio-common.dtsi.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../dts/mediatek/mt6785-xiaomi-begonia-common.dtsi     | 10 ++++++++++
++ 1 file changed, 10 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 56f0c9e2fb..de4f880870 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -578,6 +578,16 @@ &mmc1 {
++ 	status = "okay";
++ };
++ 
+++/*
+++ * The MT6359 audio codec uses vaud18 only as a DAPM supply looked up by
+++ * name, which its binding does not wire to the regulator node; keep it on
+++ * so the late regulator cleanup does not cut the codec power (as
+++ * mt8395-genio-common.dtsi does).
+++ */
+++&mt6359_vaud18_ldo_reg {
+++	regulator-always-on;
+++};
+++
++ &mt6359_vcore_buck_reg {
++ 	regulator-always-on;
++ };
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 8252143fb3..eddfd680d0 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=38
++pkgrel=39
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -88,6 +88,7 @@ source="
+ 	0044-ASoC-mediatek-mt8192-support-the-MT6785-AFE.patch
+ 	0045-ASoC-mediatek-add-MT6785-MT6359-machine-driver.patch
+ 	0046-arm64-dts-mediatek-mt6785-add-the-audio-front-end-an.patch
++	0047-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-MT.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -170,4 +171,5 @@ acb1edf739e2a5defeeac32fe0562e02fe57a87858dd665f5686cf961bbba951bb5c6e43215115e2
+ badd26547c6ecaab21a0b44bbd32d6e4f41a4d0a566d4fd19a98f8b67caae4047ed679b6b99b5f3af33fdbbaf5293d62872bbd864108e7fe2b51b405f01e8d04  0044-ASoC-mediatek-mt8192-support-the-MT6785-AFE.patch
+ 3a366b9429bce47c88a4ed30183a1b16d7509d5b8eb8effb413a45d69ab90ffe2d02ce4922e7120a7813d75275077448af2513f884bf85eee43be460f956c20c  0045-ASoC-mediatek-add-MT6785-MT6359-machine-driver.patch
+ 54577ece6a8bee040dbda92d8811d827fe5ee31806075f3fd28132ad74844ca5ef036f81a1793daa4ea3137d8862d537ba05d5c4ce18b0e98b88a8de7ada8e8e  0046-arm64-dts-mediatek-mt6785-add-the-audio-front-end-an.patch
++c52b4ae293e20426fa98ee1de268e3c2d0c327b0b8a5abe9857707be5b85267d17521413c539b5afb22786ab96f6d415e872ad8571c827c560ec1e9607186c02  0047-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-MT.patch
+ "
+-- 
+2.43.0
+

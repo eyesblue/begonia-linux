@@ -1,0 +1,944 @@
+From c028156cf7be280216d2f86383e3756128a76c14 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 08:56:23 +0800
+Subject: [PATCH 26/27] linux-postmarketos-mediatek-mt6785: MT6785 audio front
+ end (7.1-r38)
+
+0044: let the MT8192 AFE driver handle MT6785 ("mediatek,mt6785-audio";
+optional infracfg, whose only use is an audio DCM bit MT6785 lacks).
+0045: MT6785 + MT6359 machine driver (mt8192-mt6359 without the Realtek
+codecs; same MTKAIF calibration as the MediaTek MT6785 kernel).
+0046: AFE node under audsys and the begonia sound card with MTKAIF pins.
+Enable CONFIG_SND_SOC_MT6785_MT6359=m.
+
+Upstream searched: torvalds master and linux-next sound/soc/mediatek (no
+MT6785/MT6779 AFE), mt6785-mainline 7.1, alsa-ucm-conf mt8390-evk;
+MiCode begonia-r-oss sound/soc/mediatek/mt6785 (reference only).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...diatek-mt8192-support-the-MT6785-AFE.patch |  74 +++
+ ...tek-add-MT6785-MT6359-machine-driver.patch | 460 ++++++++++++++++++
+ ...ek-mt6785-add-the-audio-front-end-an.patch | 308 ++++++++++++
+ .../APKBUILD                                  |  10 +-
+ ...onfig-postmarketos-mediatek-mt6785.aarch64 |   1 +
+ 5 files changed, 851 insertions(+), 2 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0044-ASoC-mediatek-mt8192-support-the-MT6785-AFE.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0045-ASoC-mediatek-add-MT6785-MT6359-machine-driver.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0046-arm64-dts-mediatek-mt6785-add-the-audio-front-end-an.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0044-ASoC-mediatek-mt8192-support-the-MT6785-AFE.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0044-ASoC-mediatek-mt8192-support-the-MT6785-AFE.patch
+new file mode 100644
+index 0000000000..72e6882bb1
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0044-ASoC-mediatek-mt8192-support-the-MT6785-AFE.patch
+@@ -0,0 +1,74 @@
++From fcb3ee01e697f2aad1e11f4686158dd3a579fa50 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 08:44:06 +0800
++Subject: [PATCH 44/46] ASoC: mediatek: mt8192: support the MT6785 AFE
++
++The MT6785 audio front end is register compatible with MT8192: of the
++598 register offsets in MediaTek's mt6785-reg.h, 587 match mt8192-reg.h
++(the rest are ASRC/MRGIF/SRAM registers this driver does not use), the
++memif, IRQ and MCK tables are the MT8192 ones minus DL9 and I2S6-9, and
++MediaTek's own MT6785 driver is built on the same mtk-afe framework.
++
++Add a "mediatek,mt6785-audio" compatible and make the infracfg phandle
++optional: it is only used to set the audio bus DCM bit at
++PERI_BUS_DCM_CTRL, which the MT6785 kernel never touches. Clocks that do
++not exist on MT6785 (I2S6-9 m_sel and dividers) are already optional.
++
++Upstream searched: torvalds master and linux-next sound/soc/mediatek (no
++MT6785/MT6779 AFE), mt6785-mainline 7.1; MiCode begonia-r-oss
++sound/soc/mediatek/mt6785 (reference only).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ sound/soc/mediatek/mt8192/mt8192-afe-clk.c | 10 ++++++++++
++ sound/soc/mediatek/mt8192/mt8192-afe-pcm.c |  6 ++++--
++ 2 files changed, 14 insertions(+), 2 deletions(-)
++
++diff --git a/sound/soc/mediatek/mt8192/mt8192-afe-clk.c b/sound/soc/mediatek/mt8192/mt8192-afe-clk.c
++index 416aff7262..6d8ce18845 100644
++--- a/sound/soc/mediatek/mt8192/mt8192-afe-clk.c
+++++ b/sound/soc/mediatek/mt8192/mt8192-afe-clk.c
++@@ -653,6 +653,16 @@ int mt8192_init_clock(struct mtk_base_afe *afe)
++ 		return PTR_ERR(afe_priv->topckgen);
++ 	}
++ 
+++	/*
+++	 * infracfg is only used to enable the audio bus DCM; MT6785 (which
+++	 * shares this AFE) has no such bit at PERI_BUS_DCM_CTRL, so the
+++	 * phandle is optional.
+++	 */
+++	if (!of_property_present(of_node, "mediatek,infracfg")) {
+++		afe_priv->infracfg = NULL;
+++		return 0;
+++	}
+++
++ 	afe_priv->infracfg = syscon_regmap_lookup_by_phandle(of_node,
++ 							     "mediatek,infracfg");
++ 	if (IS_ERR(afe_priv->infracfg)) {
++diff --git a/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c b/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c
++index 3d32fe4611..e97c47e595 100644
++--- a/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c
+++++ b/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c
++@@ -2107,8 +2107,9 @@ static int mt8192_afe_runtime_resume(struct device *dev)
++ 	regcache_sync(afe->regmap);
++ 
++ 	/* enable audio sys DCM for power saving */
++-	regmap_update_bits(afe_priv->infracfg,
++-			   PERI_BUS_DCM_CTRL, 0x1 << 29, 0x1 << 29);
+++	if (afe_priv->infracfg)
+++		regmap_update_bits(afe_priv->infracfg,
+++				   PERI_BUS_DCM_CTRL, 0x1 << 29, 0x1 << 29);
++ 	regmap_update_bits(afe->regmap, AUDIO_TOP_CON0, 0x1 << 29, 0x1 << 29);
++ 
++ 	/* force cpu use 8_24 format when writing 32bit data */
++@@ -2314,6 +2315,7 @@ static void mt8192_afe_pcm_dev_remove(struct platform_device *pdev)
++ }
++ 
++ static const struct of_device_id mt8192_afe_pcm_dt_match[] = {
+++	{ .compatible = "mediatek,mt6785-audio", },
++ 	{ .compatible = "mediatek,mt8192-audio", },
++ 	{},
++ };
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0045-ASoC-mediatek-add-MT6785-MT6359-machine-driver.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0045-ASoC-mediatek-add-MT6785-MT6359-machine-driver.patch
+new file mode 100644
+index 0000000000..d53d97cd49
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0045-ASoC-mediatek-add-MT6785-MT6359-machine-driver.patch
+@@ -0,0 +1,460 @@
++From 8586fffcf768c239c86deaf4866e38563db84b06 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 08:44:06 +0800
++Subject: [PATCH 45/46] ASoC: mediatek: add MT6785 + MT6359 machine driver
++
++A machine driver for MT6785 phones whose only analog codec is the MT6359
++PMIC (Xiaomi Redmi Note 8 Pro). It is mt8192-mt6359-rt1015-rt5682.c
++without the Realtek codecs, I2S6-9, DL9 and TDM/HDMI; the MTKAIF
++calibration is unchanged (MediaTek's MT6785 kernel runs the identical
++sequence with protocol 2 CLK_P2). I2S0/I2S3 links are kept for the
++speaker amplifier, which is not wired up yet.
++
++The mt8192 machine driver cannot be reused as is: its links hard-wire
++RT5682 jack handling, and "mediatek,dai-link" link selection only works
++with an audio DSP.
++
++Upstream searched: sound/soc/mediatek/mt8192, mt8188-mt6359.c,
++common/mtk-soundcard-driver.c; MiCode begonia-r-oss mt6785-mt6359.c
++(reference only).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ sound/soc/mediatek/Kconfig                |  11 +
++ sound/soc/mediatek/mt8192/Makefile        |   1 +
++ sound/soc/mediatek/mt8192/mt6785-mt6359.c | 392 ++++++++++++++++++++++
++ 3 files changed, 404 insertions(+)
++ create mode 100644 sound/soc/mediatek/mt8192/mt6785-mt6359.c
++
++diff --git a/sound/soc/mediatek/Kconfig b/sound/soc/mediatek/Kconfig
++index 3a1e1fa3fe..6643552c90 100644
++--- a/sound/soc/mediatek/Kconfig
+++++ b/sound/soc/mediatek/Kconfig
++@@ -287,6 +287,17 @@ config SND_SOC_MT8192
++ 	  Select Y if you have such device.
++ 	  If unsure select "N".
++ 
+++config SND_SOC_MT6785_MT6359
+++	tristate "ASoC Audio driver for MT6785 with MT6359 codec"
+++	depends on SND_SOC_MT8192 && MTK_PMIC_WRAP
+++	select SND_SOC_MT6359
+++	help
+++	  This adds the ASoC machine driver for MediaTek MT6785 boards that
+++	  use the MT6359 PMIC codec. The MT6785 audio front end is handled
+++	  by the MT8192 AFE platform driver.
+++	  Select Y if you have such device.
+++	  If unsure select "N".
+++
++ config SND_SOC_MT8192_MT6359_RT1015_RT5682
++ 	tristate "ASoC Audio driver for MT8192 with MT6359 RT1015 RT5682 codec"
++ 	depends on I2C && GPIOLIB
++diff --git a/sound/soc/mediatek/mt8192/Makefile b/sound/soc/mediatek/mt8192/Makefile
++index d60c36bcdc..eeb900056f 100644
++--- a/sound/soc/mediatek/mt8192/Makefile
+++++ b/sound/soc/mediatek/mt8192/Makefile
++@@ -14,3 +14,4 @@ snd-soc-mt8192-afe-y := \
++ obj-$(CONFIG_SND_SOC_MT8192) += snd-soc-mt8192-afe.o
++ obj-$(CONFIG_SND_SOC_MT8192_MT6359_RT1015_RT5682) += \
++ 	mt8192-mt6359-rt1015-rt5682.o
+++obj-$(CONFIG_SND_SOC_MT6785_MT6359) += mt6785-mt6359.o
++diff --git a/sound/soc/mediatek/mt8192/mt6785-mt6359.c b/sound/soc/mediatek/mt8192/mt6785-mt6359.c
++new file mode 100644
++index 0000000000..0e30103cd4
++--- /dev/null
+++++ b/sound/soc/mediatek/mt8192/mt6785-mt6359.c
++@@ -0,0 +1,392 @@
+++// SPDX-License-Identifier: GPL-2.0
+++//
+++// mt6785-mt6359.c -- MT6785 + MT6359 ALSA SoC machine driver
+++//
+++// The MT6785 AFE is register compatible with MT8192 (it is driven by the
+++// mt8192 AFE platform driver); this card only differs from
+++// mt8192-mt6359-rt1015-rt5682.c in having no Realtek codecs, no I2S6-9 /
+++// DL9 / TDM, and the MT6359 as the only analog codec. The MTKAIF
+++// calibration below is the one from that driver (MediaTek's MT6785 kernel
+++// uses the identical sequence).
+++//
+++// Based on mt8192-mt6359-rt1015-rt5682.c:
+++// Copyright (c) 2020 MediaTek Inc.
+++// Author: Jiaxin Yu <jiaxin.yu@mediatek.com>
+++//
+++
+++#include <linux/module.h>
+++#include <linux/of.h>
+++#include <linux/pm_runtime.h>
+++#include <sound/pcm_params.h>
+++#include <sound/soc.h>
+++
+++#include "../../codecs/mt6359.h"
+++#include "../common/mtk-afe-platform-driver.h"
+++#include "../common/mtk-soc-card.h"
+++#include "../common/mtk-soundcard-driver.h"
+++#include "mt8192-afe-common.h"
+++#include "mt8192-afe-clk.h"
+++#include "mt8192-afe-gpio.h"
+++
+++#define DRIVER_NAME "mt6785_mt6359"
+++#define MT6785_MT6359_CARD_NAME "mt6785_mt6359"
+++
+++static int mt6785_mt6359_mtkaif_calibration(struct snd_soc_pcm_runtime *rtd)
+++{
+++	struct snd_soc_component *cmpnt_afe =
+++		snd_soc_rtdcom_lookup(rtd, AFE_PCM_NAME);
+++	struct snd_soc_component *cmpnt_codec =
+++		snd_soc_rtd_to_codec(rtd, 0)->component;
+++	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt_afe);
+++	struct mt8192_afe_private *afe_priv = afe->platform_priv;
+++	int phase;
+++	unsigned int monitor;
+++	int test_done_1, test_done_2, test_done_3;
+++	int cycle_1, cycle_2, cycle_3;
+++	int prev_cycle_1 = -1, prev_cycle_2 = -1, prev_cycle_3 = -1;
+++	int counter;
+++	bool mtkaif_calib_ok;
+++
+++	pm_runtime_get_sync(afe->dev);
+++	mt8192_afe_gpio_request(afe->dev, true, MT8192_DAI_ADDA, 1);
+++	mt8192_afe_gpio_request(afe->dev, true, MT8192_DAI_ADDA, 0);
+++	mt8192_afe_gpio_request(afe->dev, true, MT8192_DAI_ADDA_CH34, 1);
+++	mt8192_afe_gpio_request(afe->dev, true, MT8192_DAI_ADDA_CH34, 0);
+++
+++	mt6359_mtkaif_calibration_enable(cmpnt_codec);
+++
+++	/* set clock protocol 2 */
+++	regmap_update_bits(afe->regmap, AFE_AUD_PAD_TOP, 0xff, 0x38);
+++	regmap_update_bits(afe->regmap, AFE_AUD_PAD_TOP, 0xff, 0x39);
+++
+++	/* set test type to synchronizer pulse */
+++	regmap_update_bits(afe_priv->topckgen, CKSYS_AUD_TOP_CFG, 0xffff, 0x4);
+++
+++	mtkaif_calib_ok = true;
+++	afe_priv->mtkaif_calibration_num_phase = 42;	/* mt6359: 0 ~ 42 */
+++	afe_priv->mtkaif_chosen_phase[0] = -1;
+++	afe_priv->mtkaif_chosen_phase[1] = -1;
+++	afe_priv->mtkaif_chosen_phase[2] = -1;
+++
+++	for (phase = 0;
+++	     phase <= afe_priv->mtkaif_calibration_num_phase && mtkaif_calib_ok;
+++	     phase++) {
+++		mt6359_set_mtkaif_calibration_phase(cmpnt_codec,
+++						    phase, phase, phase);
+++
+++		regmap_update_bits(afe_priv->topckgen, CKSYS_AUD_TOP_CFG, 0x1, 0x1);
+++
+++		test_done_1 = 0;
+++		test_done_2 = 0;
+++		test_done_3 = 0;
+++		cycle_1 = -1;
+++		cycle_2 = -1;
+++		cycle_3 = -1;
+++		counter = 0;
+++		while (!test_done_1 || !test_done_2 || !test_done_3) {
+++			regmap_read(afe_priv->topckgen, CKSYS_AUD_TOP_MON, &monitor);
+++
+++			test_done_1 = (monitor >> 28) & 0x1;
+++			test_done_2 = (monitor >> 29) & 0x1;
+++			test_done_3 = (monitor >> 30) & 0x1;
+++			if (test_done_1)
+++				cycle_1 = monitor & 0xf;
+++			if (test_done_2)
+++				cycle_2 = (monitor >> 4) & 0xf;
+++			if (test_done_3)
+++				cycle_3 = (monitor >> 8) & 0xf;
+++
+++			/* handle if never test done */
+++			if (++counter > 10000) {
+++				dev_err(afe->dev, "%s(), test fail, cycle_1 %d, cycle_2 %d, cycle_3 %d, monitor 0x%x\n",
+++					__func__, cycle_1, cycle_2, cycle_3, monitor);
+++				mtkaif_calib_ok = false;
+++				break;
+++			}
+++		}
+++
+++		if (phase == 0) {
+++			prev_cycle_1 = cycle_1;
+++			prev_cycle_2 = cycle_2;
+++			prev_cycle_3 = cycle_3;
+++		}
+++
+++		if (cycle_1 != prev_cycle_1 && afe_priv->mtkaif_chosen_phase[0] < 0) {
+++			afe_priv->mtkaif_chosen_phase[0] = phase - 1;
+++			afe_priv->mtkaif_phase_cycle[0] = prev_cycle_1;
+++		}
+++		if (cycle_2 != prev_cycle_2 && afe_priv->mtkaif_chosen_phase[1] < 0) {
+++			afe_priv->mtkaif_chosen_phase[1] = phase - 1;
+++			afe_priv->mtkaif_phase_cycle[1] = prev_cycle_2;
+++		}
+++		if (cycle_3 != prev_cycle_3 && afe_priv->mtkaif_chosen_phase[2] < 0) {
+++			afe_priv->mtkaif_chosen_phase[2] = phase - 1;
+++			afe_priv->mtkaif_phase_cycle[2] = prev_cycle_3;
+++		}
+++
+++		regmap_update_bits(afe_priv->topckgen, CKSYS_AUD_TOP_CFG, 0x1, 0x0);
+++
+++		if (afe_priv->mtkaif_chosen_phase[0] >= 0 &&
+++		    afe_priv->mtkaif_chosen_phase[1] >= 0 &&
+++		    afe_priv->mtkaif_chosen_phase[2] >= 0)
+++			break;
+++	}
+++
+++	mt6359_set_mtkaif_calibration_phase(cmpnt_codec,
+++		max(afe_priv->mtkaif_chosen_phase[0], 0),
+++		max(afe_priv->mtkaif_chosen_phase[1], 0),
+++		max(afe_priv->mtkaif_chosen_phase[2], 0));
+++
+++	/* disable rx fifo */
+++	regmap_update_bits(afe->regmap, AFE_AUD_PAD_TOP, 0xff, 0x38);
+++
+++	mt6359_mtkaif_calibration_disable(cmpnt_codec);
+++
+++	mt8192_afe_gpio_request(afe->dev, false, MT8192_DAI_ADDA, 1);
+++	mt8192_afe_gpio_request(afe->dev, false, MT8192_DAI_ADDA, 0);
+++	mt8192_afe_gpio_request(afe->dev, false, MT8192_DAI_ADDA_CH34, 1);
+++	mt8192_afe_gpio_request(afe->dev, false, MT8192_DAI_ADDA_CH34, 0);
+++	pm_runtime_put(afe->dev);
+++
+++	dev_info(afe->dev, "%s(), mtkaif_chosen_phase[0/1/2]:%d/%d/%d\n",
+++		 __func__,
+++		 afe_priv->mtkaif_chosen_phase[0],
+++		 afe_priv->mtkaif_chosen_phase[1],
+++		 afe_priv->mtkaif_chosen_phase[2]);
+++
+++	return 0;
+++}
+++
+++static int mt6785_mt6359_init(struct snd_soc_pcm_runtime *rtd)
+++{
+++	struct snd_soc_component *cmpnt_afe =
+++		snd_soc_rtdcom_lookup(rtd, AFE_PCM_NAME);
+++	struct snd_soc_component *cmpnt_codec =
+++		snd_soc_rtd_to_codec(rtd, 0)->component;
+++	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt_afe);
+++	struct mt8192_afe_private *afe_priv = afe->platform_priv;
+++
+++	/* set mtkaif protocol */
+++	mt6359_set_mtkaif_protocol(cmpnt_codec, MT6359_MTKAIF_PROTOCOL_2_CLK_P2);
+++	afe_priv->mtkaif_protocol = MTKAIF_PROTOCOL_2_CLK_P2;
+++
+++	return mt6785_mt6359_mtkaif_calibration(rtd);
+++}
+++
+++static int mt6785_i2s_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+++				      struct snd_pcm_hw_params *params)
+++{
+++	/* fix BE i2s format to S24_LE, clean param mask first */
+++	snd_mask_reset_range(hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT),
+++			     0, (__force unsigned int)SNDRV_PCM_FORMAT_LAST);
+++
+++	params_set_format(params, SNDRV_PCM_FORMAT_S24_LE);
+++
+++	return 0;
+++}
+++
+++/* FE */
+++SND_SOC_DAILINK_DEFS(playback1,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("DL1")),
+++		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++SND_SOC_DAILINK_DEFS(playback12,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("DL12")),
+++		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++SND_SOC_DAILINK_DEFS(playback2,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("DL2")),
+++		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++SND_SOC_DAILINK_DEFS(playback3,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("DL3")),
+++		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++SND_SOC_DAILINK_DEFS(capture1,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("UL1")),
+++		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++SND_SOC_DAILINK_DEFS(capture2,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("UL2")),
+++		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++SND_SOC_DAILINK_DEFS(capture_mono1,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("UL_MONO_1")),
+++		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++/* BE */
+++SND_SOC_DAILINK_DEFS(primary_codec,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("ADDA")),
+++		     DAILINK_COMP_ARRAY(COMP_CODEC("mt6359-sound",
+++						   "mt6359-snd-codec-aif1")),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++SND_SOC_DAILINK_DEFS(primary_codec_ch34,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("ADDA_CH34")),
+++		     DAILINK_COMP_ARRAY(COMP_CODEC("mt6359-sound",
+++						   "mt6359-snd-codec-aif2")),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++SND_SOC_DAILINK_DEFS(i2s0,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("I2S0")),
+++		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++SND_SOC_DAILINK_DEFS(i2s3,
+++		     DAILINK_COMP_ARRAY(COMP_CPU("I2S3")),
+++		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+++		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+++
+++#define MT6785_FE_LINK(_name, _reg, _dir, _ops)			\
+++	{							\
+++		.name = _name,					\
+++		.stream_name = _name,				\
+++		.trigger = {SND_SOC_DPCM_TRIGGER_PRE,		\
+++			    SND_SOC_DPCM_TRIGGER_PRE},		\
+++		.dynamic = 1,					\
+++		._dir = 1,					\
+++		.ops = _ops,					\
+++		SND_SOC_DAILINK_REG(_reg),			\
+++	}
+++
+++static struct snd_soc_dai_link mt6785_mt6359_dai_links[] = {
+++	/* Front End DAI links */
+++	MT6785_FE_LINK("Playback_1", playback1, playback_only,
+++		       &mtk_soundcard_common_playback_ops),
+++	MT6785_FE_LINK("Playback_12", playback12, playback_only, NULL),
+++	MT6785_FE_LINK("Playback_2", playback2, playback_only, NULL),
+++	MT6785_FE_LINK("Playback_3", playback3, playback_only,
+++		       &mtk_soundcard_common_playback_ops),
+++	MT6785_FE_LINK("Capture_1", capture1, capture_only,
+++		       &mtk_soundcard_common_capture_ops),
+++	MT6785_FE_LINK("Capture_2", capture2, capture_only,
+++		       &mtk_soundcard_common_capture_ops),
+++	MT6785_FE_LINK("Capture_Mono_1", capture_mono1, capture_only,
+++		       &mtk_soundcard_common_capture_ops),
+++	/* Back End DAI links */
+++	{
+++		.name = "Primary Codec",
+++		.no_pcm = 1,
+++		.ignore_suspend = 1,
+++		.init = mt6785_mt6359_init,
+++		SND_SOC_DAILINK_REG(primary_codec),
+++	},
+++	{
+++		.name = "Primary Codec CH34",
+++		.no_pcm = 1,
+++		.ignore_suspend = 1,
+++		SND_SOC_DAILINK_REG(primary_codec_ch34),
+++	},
+++	{
+++		/* speaker amplifier echo reference (not wired up yet) */
+++		.name = "I2S0",
+++		.no_pcm = 1,
+++		.capture_only = 1,
+++		.ignore_suspend = 1,
+++		.be_hw_params_fixup = mt6785_i2s_hw_params_fixup,
+++		SND_SOC_DAILINK_REG(i2s0),
+++	},
+++	{
+++		/* speaker amplifier (not wired up yet) */
+++		.name = "I2S3",
+++		.no_pcm = 1,
+++		.playback_only = 1,
+++		.ignore_suspend = 1,
+++		.be_hw_params_fixup = mt6785_i2s_hw_params_fixup,
+++		SND_SOC_DAILINK_REG(i2s3),
+++	},
+++};
+++
+++static struct snd_soc_card mt6785_mt6359_card = {
+++	.name = MT6785_MT6359_CARD_NAME,
+++	.owner = THIS_MODULE,
+++	.dai_link = mt6785_mt6359_dai_links,
+++	.num_links = ARRAY_SIZE(mt6785_mt6359_dai_links),
+++};
+++
+++static int mt6785_mt6359_soc_card_probe(struct mtk_soc_card_data *soc_card_data,
+++					bool legacy)
+++{
+++	struct snd_soc_card *card = soc_card_data->card_data->card;
+++	int ret;
+++
+++	ret = mt8192_afe_gpio_init(card->dev);
+++	if (ret)
+++		return dev_err_probe(card->dev, ret, "%s init gpio error\n", __func__);
+++
+++	return 0;
+++}
+++
+++static const unsigned int mt6785_pcm_playback_channels[] = { 1, 2 };
+++static const unsigned int mt6785_pcm_playback_rates[] = { 48000 };
+++
+++static const unsigned int mt6785_pcm_capture_channels[] = { 1, 2, 4 };
+++static const unsigned int mt6785_pcm_capture_rates[] = {
+++	8000, 16000, 32000, 48000, 96000, 192000
+++};
+++
+++static const struct mtk_pcm_constraints_data mt6785_pcm_constraints[MTK_CONSTRAINT_CAPTURE + 1] = {
+++	[MTK_CONSTRAINT_PLAYBACK] = {
+++		.channels = &(const struct snd_pcm_hw_constraint_list) {
+++			.list = mt6785_pcm_playback_channels,
+++			.count = ARRAY_SIZE(mt6785_pcm_playback_channels)
+++		},
+++		.rates = &(const struct snd_pcm_hw_constraint_list) {
+++			.list = mt6785_pcm_playback_rates,
+++			.count = ARRAY_SIZE(mt6785_pcm_playback_rates)
+++		}
+++	},
+++	[MTK_CONSTRAINT_CAPTURE] = {
+++		.channels = &(const struct snd_pcm_hw_constraint_list) {
+++			.list = mt6785_pcm_capture_channels,
+++			.count = ARRAY_SIZE(mt6785_pcm_capture_channels)
+++		},
+++		.rates = &(const struct snd_pcm_hw_constraint_list) {
+++			.list = mt6785_pcm_capture_rates,
+++			.count = ARRAY_SIZE(mt6785_pcm_capture_rates)
+++		}
+++	}
+++};
+++
+++static const struct mtk_soundcard_pdata mt6785_mt6359_pdata = {
+++	.card_name = MT6785_MT6359_CARD_NAME,
+++	.card_data = &(struct mtk_platform_card_data) {
+++		.card = &mt6785_mt6359_card,
+++		.num_jacks = 0,
+++		.pcm_constraints = mt6785_pcm_constraints,
+++		.num_pcm_constraints = ARRAY_SIZE(mt6785_pcm_constraints),
+++	},
+++	.soc_probe = mt6785_mt6359_soc_card_probe,
+++};
+++
+++static const struct of_device_id mt6785_mt6359_dt_match[] = {
+++	{ .compatible = "mediatek,mt6785-mt6359-sound", .data = &mt6785_mt6359_pdata },
+++	{}
+++};
+++MODULE_DEVICE_TABLE(of, mt6785_mt6359_dt_match);
+++
+++static const struct dev_pm_ops mt6785_mt6359_pm_ops = {
+++	.poweroff = snd_soc_poweroff,
+++	.restore = snd_soc_resume,
+++};
+++
+++static struct platform_driver mt6785_mt6359_driver = {
+++	.driver = {
+++		.name = DRIVER_NAME,
+++		.of_match_table = mt6785_mt6359_dt_match,
+++		.pm = &mt6785_mt6359_pm_ops,
+++	},
+++	.probe = mtk_soundcard_common_probe,
+++};
+++
+++module_platform_driver(mt6785_mt6359_driver);
+++
+++MODULE_DESCRIPTION("MT6785-MT6359 ALSA SoC machine driver");
+++MODULE_LICENSE("GPL");
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0046-arm64-dts-mediatek-mt6785-add-the-audio-front-end-an.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0046-arm64-dts-mediatek-mt6785-add-the-audio-front-end-an.patch
+new file mode 100644
+index 0000000000..2da13e5fa7
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0046-arm64-dts-mediatek-mt6785-add-the-audio-front-end-an.patch
+@@ -0,0 +1,308 @@
++From c62f18cccffda17c92dae1bb9a4a0dfc12c99095 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 08:44:06 +0800
++Subject: [PATCH 46/46] arm64: dts: mediatek: mt6785: add the audio front end
++ and begonia sound card
++
++Add the AFE as a child of audsys (driven by the MT8192 AFE driver) with
++the MT6785 clocks, the AUDIO power domain and the TOPRGU audio reset. As
++in the MediaTek MT6785 kernel, the audio intbus parent is mainpll_d2_d4
++and the engine clocks run from apll1/2_d8; the clock names follow the
++MT8192 binding.
++
++On begonia add the MT6785 + MT6359 sound card with the MTKAIF pin states
++(GPIO189-194, 143, 146) taken from the MediaTek DT.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mt6785-xiaomi-begonia-common.dtsi         | 143 ++++++++++++++++++
++ arch/arm64/boot/dts/mediatek/mt6785.dtsi      | 112 ++++++++++++++
++ 2 files changed, 255 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 231e98180e..56f0c9e2fb 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -16,6 +16,33 @@
++ / {
++ 	chassis-type = "handset";
++ 
+++	sound: sound {
+++		compatible = "mediatek,mt6785-mt6359-sound";
+++		model = "mt6785-mt6359";
+++		mediatek,platform = <&afe>;
+++
+++		pinctrl-names = "aud_clk_mosi_off",
+++				"aud_clk_mosi_on",
+++				"aud_dat_mosi_off",
+++				"aud_dat_mosi_on",
+++				"aud_dat_miso_off",
+++				"aud_dat_miso_on",
+++				"aud_dat_mosi_ch34_off",
+++				"aud_dat_mosi_ch34_on",
+++				"aud_dat_miso_ch34_off",
+++				"aud_dat_miso_ch34_on";
+++		pinctrl-0 = <&aud_clk_mosi_off_pins>;
+++		pinctrl-1 = <&aud_clk_mosi_on_pins>;
+++		pinctrl-2 = <&aud_dat_mosi_off_pins>;
+++		pinctrl-3 = <&aud_dat_mosi_on_pins>;
+++		pinctrl-4 = <&aud_dat_miso_off_pins>;
+++		pinctrl-5 = <&aud_dat_miso_on_pins>;
+++		pinctrl-6 = <&aud_dat_mosi_ch34_off_pins>;
+++		pinctrl-7 = <&aud_dat_mosi_ch34_on_pins>;
+++		pinctrl-8 = <&aud_dat_miso_ch34_off_pins>;
+++		pinctrl-9 = <&aud_dat_miso_ch34_on_pins>;
+++	};
+++
++ 	irled {
++ 		compatible = "pwm-ir-tx";
++ 		pwms = <&pwm0 0 26316>;
++@@ -589,6 +616,122 @@ &mt6359_vsram_others_ldo_reg {
++ };
++ 
++ &pio {
+++	aud_clk_mosi_off_pins: aud-clk-mosi-off-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO189__FUNC_GPIO189>;
+++			input-enable;
+++			bias-pull-down;
+++		};
+++
+++		pins-1 {
+++			pinmux = <PINMUX_GPIO190__FUNC_GPIO190>;
+++			input-enable;
+++			bias-pull-down;
+++		};
+++	};
+++
+++	aud_clk_mosi_on_pins: aud-clk-mosi-on-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO189__FUNC_AUD_CLK_MOSI>;
+++			input-schmitt-enable;
+++			bias-disable;
+++		};
+++
+++		pins-1 {
+++			pinmux = <PINMUX_GPIO190__FUNC_AUD_SYNC_MOSI>;
+++			input-schmitt-enable;
+++			bias-disable;
+++		};
+++	};
+++
+++	aud_dat_mosi_off_pins: aud-dat-mosi-off-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO191__FUNC_GPIO191>;
+++			input-enable;
+++			bias-pull-down;
+++		};
+++
+++		pins-1 {
+++			pinmux = <PINMUX_GPIO192__FUNC_GPIO192>;
+++			input-enable;
+++			bias-pull-down;
+++		};
+++	};
+++
+++	aud_dat_mosi_on_pins: aud-dat-mosi-on-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO191__FUNC_AUD_DAT_MOSI0>;
+++			input-schmitt-enable;
+++			bias-disable;
+++		};
+++
+++		pins-1 {
+++			pinmux = <PINMUX_GPIO192__FUNC_AUD_DAT_MOSI1>;
+++			input-schmitt-enable;
+++			bias-disable;
+++		};
+++	};
+++
+++	aud_dat_miso_off_pins: aud-dat-miso-off-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO193__FUNC_GPIO193>;
+++			input-enable;
+++			bias-pull-down;
+++		};
+++
+++		pins-1 {
+++			pinmux = <PINMUX_GPIO194__FUNC_GPIO194>;
+++			input-enable;
+++			bias-pull-down;
+++		};
+++	};
+++
+++	aud_dat_miso_on_pins: aud-dat-miso-on-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO193__FUNC_AUD_DAT_MISO0>;
+++			input-schmitt-enable;
+++			bias-disable;
+++		};
+++
+++		pins-1 {
+++			pinmux = <PINMUX_GPIO194__FUNC_AUD_DAT_MISO1>;
+++			input-schmitt-enable;
+++			bias-disable;
+++		};
+++	};
+++
+++	aud_dat_mosi_ch34_off_pins: aud-dat-mosi-ch34-off-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO143__FUNC_GPIO143>;
+++			input-enable;
+++			bias-pull-down;
+++		};
+++	};
+++
+++	aud_dat_mosi_ch34_on_pins: aud-dat-mosi-ch34-on-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO143__FUNC_AUD_DAT_MOSI2>;
+++			input-schmitt-enable;
+++			bias-disable;
+++		};
+++	};
+++
+++	aud_dat_miso_ch34_off_pins: aud-dat-miso-ch34-off-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO146__FUNC_GPIO146>;
+++			input-enable;
+++			bias-pull-down;
+++		};
+++	};
+++
+++	aud_dat_miso_ch34_on_pins: aud-dat-miso-ch34-on-pins {
+++		pins-0 {
+++			pinmux = <PINMUX_GPIO146__FUNC_AUD_DAT_MISO2>;
+++			input-schmitt-enable;
+++			bias-disable;
+++		};
+++	};
+++
++ 	backlight_pins: backlight-pins {
++ 		pins-enable {
++ 			pinmux = <PINMUX_GPIO22__FUNC_GPIO22>;
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++index 51e38e4ab4..8a6ae514f8 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++@@ -1426,6 +1426,118 @@ audsys: clock-controller@11210000 {
++ 			compatible = "mediatek,mt6785-audsys", "syscon";
++ 			reg = <0 0x11210000 0 0x2000>;
++ 			#clock-cells = <1>;
+++
+++			afe: audio-controller {
+++				compatible = "mediatek,mt6785-audio";
+++				interrupts = <GIC_SPI 184 IRQ_TYPE_LEVEL_LOW>;
+++				resets = <&watchdog MT6785_TOPRGU_AUDIO_RST>;
+++				reset-names = "audiosys";
+++				mediatek,apmixedsys = <&apmixedsys>;
+++				mediatek,topckgen = <&topckgen>;
+++				power-domains = <&spm MT6785_POWER_DOMAIN_AUDIO>;
+++				clocks = <&audsys CLK_AUD_AFE>,
+++					 <&audsys CLK_AUD_DAC>,
+++					 <&audsys CLK_AUD_DAC_PREDIS>,
+++					 <&audsys CLK_AUD_ADC>,
+++					 <&audsys CLK_AUD_ADDA6_ADC>,
+++					 <&audsys CLK_AUD_22M>,
+++					 <&audsys CLK_AUD_24M>,
+++					 <&audsys CLK_AUD_APLL_TUNER>,
+++					 <&audsys CLK_AUD_APLL2_TUNER>,
+++					 <&audsys CLK_AUD_TDM>,
+++					 <&audsys CLK_AUD_TML>,
+++					 <&audsys CLK_AUD_NLE>,
+++					 <&audsys CLK_AUD_DAC_HIRES>,
+++					 <&audsys CLK_AUD_ADC_HIRES>,
+++					 <&audsys CLK_AUD_ADC_HIRES_TML>,
+++					 <&audsys CLK_AUD_ADDA6_ADC_HIRES>,
+++					 <&audsys CLK_AUD_3RD_DAC>,
+++					 <&audsys CLK_AUD_3RD_DAC_PREDIS>,
+++					 <&audsys CLK_AUD_3RD_DAC_TML>,
+++					 <&audsys CLK_AUD_3RD_DAC_HIRES>,
+++					 <&infracfg CLK_INFRA_AUDIO>,
+++					 <&infracfg CLK_INFRA_AUDIO_26M>,
+++					 <&topckgen CLK_TOP_AUDIO>,
+++					 <&topckgen CLK_TOP_AUDIO_INTBUS>,
+++					 <&topckgen CLK_TOP_MAINPLL_D2_D4>,
+++					 <&topckgen CLK_TOP_AUDIO1>,
+++					 <&apmixedsys CLK_APMIXED_APLL1>,
+++					 <&topckgen CLK_TOP_AUDIO2>,
+++					 <&apmixedsys CLK_APMIXED_APLL2>,
+++					 <&topckgen CLK_TOP_AUDIO_ENG1>,
+++					 <&topckgen CLK_TOP_APLL1_D8>,
+++					 <&topckgen CLK_TOP_AUDIO_ENG2>,
+++					 <&topckgen CLK_TOP_APLL2_D8>,
+++					 <&topckgen CLK_TOP_APLL_I2S0>,
+++					 <&topckgen CLK_TOP_APLL_I2S1>,
+++					 <&topckgen CLK_TOP_APLL_I2S2>,
+++					 <&topckgen CLK_TOP_APLL_I2S3>,
+++					 <&topckgen CLK_TOP_APLL_I2S4>,
+++					 <&topckgen CLK_TOP_APLL_I2S5>,
+++					 <&topckgen CLK_TOP_APLL12_DIV0>,
+++					 <&topckgen CLK_TOP_APLL12_DIV1>,
+++					 <&topckgen CLK_TOP_APLL12_DIV2>,
+++					 <&topckgen CLK_TOP_APLL12_DIV3>,
+++					 <&topckgen CLK_TOP_APLL12_DIV4>,
+++					 <&topckgen CLK_TOP_APLL12_DIVB>,
+++					 <&topckgen CLK_TOP_APLL12_DIV5>,
+++					 <&topckgen CLK_TOP_AUDIO_HIRES>,
+++					 <&clk26m>;
+++				/*
+++				 * Names follow the MT8192 AFE driver. As in the
+++				 * MediaTek MT6785 kernel, the intbus parent is
+++				 * mainpll_d2_d4 and the engine clocks use
+++				 * apll1/2_d8.
+++				 */
+++				clock-names = "aud_afe_clk",
+++					      "aud_dac_clk",
+++					      "aud_dac_predis_clk",
+++					      "aud_adc_clk",
+++					      "aud_adda6_adc_clk",
+++					      "aud_apll22m_clk",
+++					      "aud_apll24m_clk",
+++					      "aud_apll1_tuner_clk",
+++					      "aud_apll2_tuner_clk",
+++					      "aud_tdm_clk",
+++					      "aud_tml_clk",
+++					      "aud_nle",
+++					      "aud_dac_hires_clk",
+++					      "aud_adc_hires_clk",
+++					      "aud_adc_hires_tml",
+++					      "aud_adda6_adc_hires_clk",
+++					      "aud_3rd_dac_clk",
+++					      "aud_3rd_dac_predis_clk",
+++					      "aud_3rd_dac_tml",
+++					      "aud_3rd_dac_hires_clk",
+++					      "aud_infra_clk",
+++					      "aud_infra_26m_clk",
+++					      "top_mux_audio",
+++					      "top_mux_audio_int",
+++					      "top_mainpll_d4_d4",
+++					      "top_mux_aud_1",
+++					      "top_apll1_ck",
+++					      "top_mux_aud_2",
+++					      "top_apll2_ck",
+++					      "top_mux_aud_eng1",
+++					      "top_apll1_d4",
+++					      "top_mux_aud_eng2",
+++					      "top_apll2_d4",
+++					      "top_i2s0_m_sel",
+++					      "top_i2s1_m_sel",
+++					      "top_i2s2_m_sel",
+++					      "top_i2s3_m_sel",
+++					      "top_i2s4_m_sel",
+++					      "top_i2s5_m_sel",
+++					      "top_apll12_div0",
+++					      "top_apll12_div1",
+++					      "top_apll12_div2",
+++					      "top_apll12_div3",
+++					      "top_apll12_div4",
+++					      "top_apll12_divb",
+++					      "top_apll12_div5",
+++					      "top_mux_audio_h",
+++					      "top_clk26m_clk";
+++			};
++ 		};
++ 
++ 		mmc0: mmc@11230000 {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index fe4c7f30bd..8252143fb3 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=37
++pkgrel=38
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -85,6 +85,9 @@ source="
+ 	0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch
+ 	0042-arm64-dts-mediatek-mt6785-xiaomi-begonia-pull-the-SD.patch
+ 	0043-arm64-dts-mediatek-mt6785-xiaomi-begonia-wire-touch-.patch
++	0044-ASoC-mediatek-mt8192-support-the-MT6785-AFE.patch
++	0045-ASoC-mediatek-add-MT6785-MT6359-machine-driver.patch
++	0046-arm64-dts-mediatek-mt6785-add-the-audio-front-end-an.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -120,7 +123,7 @@ package() {
+ sha512sums="
+ 942074da4bcef0c9f9a1b155b16242a27ce66c7f48e187b45dbb2ad39a2dbedd6ceadcfa0f9029ba78876f5be0cb2b43578c906f1a7e33f8bc77e246e54564df  linux-7.1-r0.tar.gz
+ 4b777c3faa8a201413ee501906b4bddec007ff24f491a68d3fd915b51ea2dceb9b07fb7b6e26e577129822547f49d9c7f48c580004080404a495f08e568afbde  mt6785-conn-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
+-210d3525c11f58f554f0abdfec5edefef4166096e0d4d8555a9deca8ec911a93e079190c3975e31614f8f33332ae9c3806b79ca6eaa5cecce06ed4d00e38273d  config-postmarketos-mediatek-mt6785.aarch64
++ec0e9faf65f614a5f16c343642daff34341a3316e7dd61afcfe807228256096c72f29ec84f4a653d143ef9009784f1543a7385b15019acc17e3b6a05e9df6761  config-postmarketos-mediatek-mt6785.aarch64
+ 4622dc49191d75fd2de10e8957152ce9a64e79553d69bd192e742cc83766791f32b700103c50fbaff7428d8a69ff425cedb4f482aaed713ab340b706a2938938  0001-meow.patch
+ 222be9417faa8e41467a1c9c4d79d02df3b7893d00a040f82f35caff54a5b9b013d1a381021424787129849333e75f570dc7cebb7696f730081009ab45200728  0002-rtc-mt6397-support-reboot-mode-for-begonia-fastboot.patch
+ 2342aeca0955c7f9b488bb266f1855d7685776866371fe83a32aacb7ec4e4ce663cb54ccb7b8c3aa09e78b011949b3209adb191422d9d2f3be4383f8a62e07a5  0003-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vmodem.patch
+@@ -164,4 +167,7 @@ c38d945c7732318d3621e880e1e9d312789dff9f7e31b0b51b839204799126fedca9b9f740840de7
+ dd9e971c561fec699a17fb170d9e5472ab4b95b527ea8634814ec91519e16d3614d9bd105638593b15aa3505d9dcbb47c59381ddc75503e7769e4f588003ec9e  0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch
+ ea52bf357afcc554e913253d30778aa0c9276a00c0321203ca8b943dab9d93bc1a2f6b5e83f046be833bd937fc46be648ce147788ed4d17b0be0a620f31491ed  0042-arm64-dts-mediatek-mt6785-xiaomi-begonia-pull-the-SD.patch
+ acb1edf739e2a5defeeac32fe0562e02fe57a87858dd665f5686cf961bbba951bb5c6e43215115e280da5cbe3530e0d30ac31f8c08ade99441203886d8797550  0043-arm64-dts-mediatek-mt6785-xiaomi-begonia-wire-touch-.patch
++badd26547c6ecaab21a0b44bbd32d6e4f41a4d0a566d4fd19a98f8b67caae4047ed679b6b99b5f3af33fdbbaf5293d62872bbd864108e7fe2b51b405f01e8d04  0044-ASoC-mediatek-mt8192-support-the-MT6785-AFE.patch
++3a366b9429bce47c88a4ed30183a1b16d7509d5b8eb8effb413a45d69ab90ffe2d02ce4922e7120a7813d75275077448af2513f884bf85eee43be460f956c20c  0045-ASoC-mediatek-add-MT6785-MT6359-machine-driver.patch
++54577ece6a8bee040dbda92d8811d827fe5ee31806075f3fd28132ad74844ca5ef036f81a1793daa4ea3137d8862d537ba05d5c4ce18b0e98b88a8de7ada8e8e  0046-arm64-dts-mediatek-mt6785-add-the-audio-front-end-an.patch
+ "
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64 b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+index c932284ef6..21b03ef1f2 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+@@ -6013,6 +6013,7 @@ CONFIG_SND_SOC_MT8188=m
+ CONFIG_SND_SOC_MT8188_MT6359=m
+ # CONFIG_SND_SOC_MT8189 is not set
+ CONFIG_SND_SOC_MT8192=m
++CONFIG_SND_SOC_MT6785_MT6359=m
+ CONFIG_SND_SOC_MT8192_MT6359_RT1015_RT5682=m
+ CONFIG_SND_SOC_MT8195=m
+ CONFIG_SND_SOC_MT8195_MT6359=m
+-- 
+2.43.0
+

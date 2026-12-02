@@ -1,0 +1,95 @@
+From 3b42ab8996965961ce9103449001513d0b5d8190 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 11:31:19 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: keep vbif28 on (7.1-r42)
+
+0055: with vrf18 on, 1 of 10 boots still reset right after the late
+regulator cleanup switched vbif28 off. Keep it on too, so no MT6359 LDO
+is switched off by the cleanup, as on the vendor kernel.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-mt6785-xiaomi-begonia-keep-vbif28.patch | 43 +++++++++++++++++++
+ .../APKBUILD                                  |  4 +-
+ 2 files changed, 46 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0055-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vbif28.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0055-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vbif28.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0055-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vbif28.patch
+new file mode 100644
+index 0000000000..31d005d5b0
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0055-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vbif28.patch
+@@ -0,0 +1,43 @@
++From 85976149fbf14c3ff02f89fbeefbf194432737c6 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 11:31:05 +0800
++Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep vbif28 on
++
++With vrf18 kept on, the audio drivers bound at boot and ten reboots, one
++boot still reset right after the late regulator cleanup printed
++"vbif28: disabling" (no pstore record). So it is not specific to vrf18:
++switching off an unused MT6359 LDO at that point can reset the phone
++while the audio drivers are bound; why is not known yet.
++
++vbif28 was the last LDO the cleanup switched off. Keeping it on means
++nothing is switched off at that point, which matches the vendor kernel
++(its mt6359 regulator driver never disables an LDO with use_count 0).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi  | 9 +++++++++
++ 1 file changed, 9 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 7bbd3736b0..ac58d63dde 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -629,6 +629,15 @@ &mt6359_vrf18_ldo_reg {
++ 	regulator-always-on;
++ };
++ 
+++/*
+++ * Same for vbif28: with vrf18 kept on, one boot in ten still reset right
+++ * after "vbif28: disabling". Keep both, so the late cleanup switches no
+++ * PMIC LDO off at all, as on the vendor kernel.
+++ */
+++&mt6359_vbif28_ldo_reg {
+++	regulator-always-on;
+++};
+++
++ &mt6359_vcore_buck_reg {
++ 	regulator-always-on;
++ };
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 453274c8fe..036132df61 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=41
++pkgrel=42
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -96,6 +96,7 @@ source="
+ 	0052-ASoC-mediatek-mt6785-mt6359-take-the-I2S3-speaker-co.patch
+ 	0053-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-TFA.patch
+ 	0054-ASoC-mediatek-mt6359-accdet-Add-compatible-property.patch
++	0055-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vbif28.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -186,4 +187,5 @@ d538c02f8cc039d01ccaeb5eeecdf14b7db02bed752ca69cdbd206166f9bd9b33cd97a3b889b4c4e
+ 4ac608fcb5b20f0330cc0613924ea7b9ae867a0f13dabfae0f62a6a81f028fdb21d09b777f953f5bc009bad6ea9d64a96d91a2583afeb48e85b1a021588dc378  0052-ASoC-mediatek-mt6785-mt6359-take-the-I2S3-speaker-co.patch
+ 306ff521680fd1ce39a33786fb022ee1af5a64be0490216dd04d3ccf950676324456783cc2c6aadc29b37143a496f6a9e6411e42eec83f633acd53458e83b482  0053-arm64-dts-mediatek-mt6785-xiaomi-begonia-add-the-TFA.patch
+ 31ed5e3a14d3149d5328b867841ae22709b6a50f153077f386ee0ed9aee74455cff16cb758fb60f7e83ff9fe8704c1061ba80be1062325ff378795490cd2d316  0054-ASoC-mediatek-mt6359-accdet-Add-compatible-property.patch
++1e5fe75573cebdef749ca538378b4810e71d8714a5d21b0843db58ca66a27190fe3e8aa2ec86ba25ddbd268c833c009d7ce8f2973ef10c18f9919cd223ad543b  0055-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vbif28.patch
+ "
+-- 
+2.43.0
+
