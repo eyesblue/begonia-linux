@@ -52,6 +52,12 @@
 #define ACCDET_DIGITAL_FASTDISCHARGE	BIT(13)
 #define ACCDET_AD_FASTDISCHRAGE		BIT(14)
 
+static const struct of_device_id accdet_of_match[] = {
+	{ .compatible = "mediatek,mt6359-accdet" },
+	{ /* sentinel */ }
+};
+MODULE_DEVICE_TABLE(of, accdet_of_match);
+
 static struct platform_driver mt6359_accdet_driver;
 static const struct snd_soc_component_driver mt6359_accdet_soc_driver;
 
@@ -1048,6 +1054,7 @@ static int mt6359_accdet_probe(struct platform_device *pdev)
 static struct platform_driver mt6359_accdet_driver = {
 	.driver = {
 		.name = "pmic-codec-accdet",
+		.of_match_table = accdet_of_match,
 	},
 	.probe = mt6359_accdet_probe,
 };
