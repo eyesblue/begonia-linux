@@ -689,6 +689,16 @@ int mt8192_init_clock(struct mtk_base_afe *afe)
 		return dev_err_probe(afe->dev, PTR_ERR(afe_priv->topckgen),
 				     "Cannot find topckgen controller\n");
 
+	/*
+	 * infracfg is only used to enable the audio bus DCM; MT6785 (which
+	 * shares this AFE) has no such bit at PERI_BUS_DCM_CTRL, so the
+	 * phandle is optional.
+	 */
+	if (!of_property_present(of_node, "mediatek,infracfg")) {
+		afe_priv->infracfg = NULL;
+		return 0;
+	}
+
 	afe_priv->infracfg = syscon_regmap_lookup_by_phandle(of_node,
 							     "mediatek,infracfg");
 	if (IS_ERR(afe_priv->infracfg))
