@@ -1,0 +1,3 @@
+# <file system> <mount point> <type> <options> <dump> <pass>
+UUID=b41c32b5-6bde-494f-8f06-9085e43c5e13 / ext4 defaults 0 0
+UUID=0d03fea2-4e77-4990-a581-89dd67b42611 /boot ext2 nodev,nosuid,noexec 0 2

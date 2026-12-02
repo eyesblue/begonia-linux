@@ -1,0 +1,176 @@
+From a45e03d828f258da6de6cec08f0e8a497a4e1b8e Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 07:56:31 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: SD card detect and supply
+ wiring (7.1-r37)
+
+0042: pull the SD card detect pin (GPIO8) down instead of up. With the
+pull-up the line read high with the slot empty, so the MMC core ran a
+CMD8/CMD55 init that timed out on every boot and resume. The MediaTek
+kernel uses the same pin as active high (cd_level = MSDC_CD_HIGH).
+
+0043: wire the touchscreen vcc/iovcc (LCD positive bias, vio18), the
+AK09918 vid supply (vio18), and fix the cross-wired panel vddpos/vddneg.
+
+Upstream searched: mainline mt6785 begonia DT, novatek-nvt-ts and ak8975
+bindings, sdm845-xiaomi-beryllium-tianma.dts; MiCode begonia-r-oss
+cust_mt6785_msdc.dtsi and ComboA/sd.c (reference only).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-mt6785-xiaomi-begonia-pull-the-SD.patch | 40 ++++++++++++
+ ...ek-mt6785-xiaomi-begonia-wire-touch-.patch | 65 +++++++++++++++++++
+ .../APKBUILD                                  |  6 +-
+ 3 files changed, 110 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0042-arm64-dts-mediatek-mt6785-xiaomi-begonia-pull-the-SD.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0043-arm64-dts-mediatek-mt6785-xiaomi-begonia-wire-touch-.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0042-arm64-dts-mediatek-mt6785-xiaomi-begonia-pull-the-SD.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0042-arm64-dts-mediatek-mt6785-xiaomi-begonia-pull-the-SD.patch
+new file mode 100644
+index 0000000000..e58145d82c
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0042-arm64-dts-mediatek-mt6785-xiaomi-begonia-pull-the-SD.patch
+@@ -0,0 +1,40 @@
++From 7610b6bf38bf0227a0ded5b5c074529d51ee0112 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 07:52:26 +0800
++Subject: [PATCH 42/43] arm64: dts: mediatek: mt6785-xiaomi-begonia: pull the
++ SD card detect pin down
++
++The card detect line (GPIO8) reads high with the slot empty, so the MMC
++core believes a card is present and runs a full CMD8/CMD55 init sequence
++that times out on every boot and resume.
++
++The MediaTek kernel uses the same pin with cd_level = MSDC_CD_HIGH (card
++present when high), which matches GPIO_ACTIVE_HIGH here, so the polarity
++is right but the internal pull-up overrides the idle-low level of the
++switch. Use a pull-down instead.
++
++Upstream searched: mainline mt6785 / mt6785-mainline begonia DT (pin
++already wired as cd-gpios); MiCode begonia-r-oss cust_mt6785_msdc.dtsi
++and drivers/mmc/host/mediatek/ComboA/sd.c (reference only).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index b1dbcbbad2..7faa5b04a2 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -663,7 +663,7 @@ pins-clk {
++ 	mmc1_pins_detect: mmc1-pins-detect {
++ 		pins-insert {
++ 			pinmux = <PINMUX_GPIO8__FUNC_GPIO8>;
++-			bias-pull-up;
+++			bias-pull-down;
++ 			input-enable;
++ 		};
++ 	};
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0043-arm64-dts-mediatek-mt6785-xiaomi-begonia-wire-touch-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0043-arm64-dts-mediatek-mt6785-xiaomi-begonia-wire-touch-.patch
+new file mode 100644
+index 0000000000..66f14333df
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0043-arm64-dts-mediatek-mt6785-xiaomi-begonia-wire-touch-.patch
+@@ -0,0 +1,65 @@
++From 15dd990f392b9987162934ec2b87b159ebd2f79a Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 2 Dec 2026 07:52:26 +0800
++Subject: [PATCH 43/43] arm64: dts: mediatek: mt6785-xiaomi-begonia: wire
++ touch, magnetometer and panel supplies
++
++- Touchscreen (NT36672A TDDI): connect iovcc to vio18 and vcc to the LCD
++  positive bias (LM36274 vpos), as sdm845-xiaomi-beryllium-tianma does
++  for the same controller. Silences the dummy regulator warnings and
++  keeps the analog supply referenced while touch is in use.
++- AK09918: connect the vid (I/O) supply to vio18, the same rail as vdd
++  and as the other 1.8 V sensors on this board.
++- Panel: vddpos / vddneg were cross-wired to the LM36274 vneg / vpos
++  outputs. The panel driver only enables them, so this was harmless, but
++  the names should match.
++
++The MediaTek kernel powers touch through the panel and sensors through
++the SCP, so it has no matching supply properties; the wiring above
++follows the mainline bindings and in-tree boards.
++
++Upstream searched: novatek-nvt-ts and ak8975 bindings/drivers,
++sdm845-xiaomi-beryllium-tianma.dts, panel-novatek-nt36672a.c,
++lm363x-regulator.c; MiCode begonia-r-oss DT (reference only).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi   | 8 ++++++--
++ 1 file changed, 6 insertions(+), 2 deletions(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 7faa5b04a2..231e98180e 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -203,8 +203,8 @@ panel: panel@0 {
++ 		reset-gpios = <&pio 44 GPIO_ACTIVE_LOW>;
++ 
++ 		vddio-supply = <&mt6359_vio18_ldo_reg>;
++-		vddneg-supply = <&backlight_vddpos>;
++-		vddpos-supply = <&backlight_vddneg>;
+++		vddneg-supply = <&backlight_vddneg>;
+++		vddpos-supply = <&backlight_vddpos>;
++ 
++ 		pinctrl-names = "default";
++ 		pinctrl-0 = <&panel_pins>;
++@@ -298,6 +298,7 @@ magnetometer@c {
++ 		reg = <0x0c>;
++ 
++ 		vdd-supply = <&mt6359_vio18_ldo_reg>;
+++		vid-supply = <&mt6359_vio18_ldo_reg>;
++ 	};
++ 
++ 	proximity@47 {
++@@ -751,6 +752,9 @@ touchscreen: touchscreen@0 {
++ 		spi-cs-setup-delay-ns = <20>;
++ 		spi-max-frequency = <5000000>;
++ 
+++		iovcc-supply = <&mt6359_vio18_ldo_reg>;
+++		vcc-supply = <&backlight_vddpos>;
+++
++ 		pinctrl-names = "default";
++ 		pinctrl-0 = <&touchscreen_pins>;
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 4c71ff99a9..fe4c7f30bd 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.1
+-pkgrel=36
++pkgrel=37
+ pkgdesc="Mainline kernel fork for MT6785"
+ arch="aarch64"
+ _carch="arm64"
+@@ -83,6 +83,8 @@ source="
+ 	0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+ 	0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch
+ 	0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch
++	0042-arm64-dts-mediatek-mt6785-xiaomi-begonia-pull-the-SD.patch
++	0043-arm64-dts-mediatek-mt6785-xiaomi-begonia-wire-touch-.patch
+ "
+ builddir="$srcdir/linux-$_tag"
+ 
+@@ -160,4 +162,6 @@ a13d3ac4109ce608046ef1c7bbec80a8650f847d6737e80957a8e4c670f3811365cc75ca0c2551a9
+ 9ec5280394edebb44a05501cfb2f8c6df20c3439e1a8045c382b6186719857acfb4cd016c5cf38866594db9a9e722516ab2af3b8845adcfdc21bd921f739c279  0039-arm64-dts-mediatek-mt6785-xiaomi-begonia-map-the-boo.patch
+ c38d945c7732318d3621e880e1e9d312789dff9f7e31b0b51b839204799126fedca9b9f740840de7123fbf8067c1952f4bfa7528acb6ec8497431f250acbeeae  0040-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-the-AP.patch
+ dd9e971c561fec699a17fb170d9e5472ab4b95b527ea8634814ec91519e16d3614d9bd105638593b15aa3505d9dcbb47c59381ddc75503e7769e4f588003ec9e  0041-arm64-dts-mediatek-mt6785-xiaomi-begonia-keep-vsram_.patch
++ea52bf357afcc554e913253d30778aa0c9276a00c0321203ca8b943dab9d93bc1a2f6b5e83f046be833bd937fc46be648ce147788ed4d17b0be0a620f31491ed  0042-arm64-dts-mediatek-mt6785-xiaomi-begonia-pull-the-SD.patch
++acb1edf739e2a5defeeac32fe0562e02fe57a87858dd665f5686cf961bbba951bb5c6e43215115e280da5cbe3530e0d30ac31f8c08ade99441203886d8797550  0043-arm64-dts-mediatek-mt6785-xiaomi-begonia-wire-touch-.patch
+ "
+-- 
+2.43.0
+
