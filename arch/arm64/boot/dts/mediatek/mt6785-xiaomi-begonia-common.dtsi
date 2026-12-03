@@ -890,6 +890,7 @@
 				 <PINMUX_GPIO29__FUNC_SDA5>;
 			bias-pull-up;
 		};
+	};
 
 	i2c6_pins: i2c6-pins {
 		pins-bus {
@@ -897,7 +898,6 @@
 				 <PINMUX_GPIO46__FUNC_SDA6>;
 			bias-pull-up;
 		};
-	};
 	};
 
 	imu_pins: imu-pins {
