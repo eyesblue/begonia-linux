@@ -1,0 +1,292 @@
+From 327f74e346a2519c6020c44dc8712fc7215fd438 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 3 Dec 2026 21:16:43 +0800
+Subject: [PATCH] device-xiaomi-begonia: add ALSA UCM for the mt6785-mt6359
+ card (r10)
+
+Without UCM PulseAudio only exposes a stereo-fallback sink on hw:0,0,
+with no speaker/headphone switching and no microphone selection.
+
+Devices (all on PCM 0 for playback and PCM 4 / UL1 for capture):
+- Speaker: TFA9874 on I2S3, fixed TDMSPKG step 4, software volume
+- Headphones: MT6359 HP via HP Mux, jack Headset Jack
+- Mic1 (bottom, AIN0), Mic2 (top, AIN2), Headset (AIN1)
+
+The AFE FE->BE routes stay connected (DPCM refuses to open an FE with
+no BE: "no backend DAIs enabled"); devices only switch codec muxes,
+like the upstream mt8192_mt6359 and mt8390-evk profiles.
+
+Upstream search: alsa-ucm-conf master (4c6515d, 2026-11-30) has no
+mt6785 profile; pmaports has no MediaTek phone UCM. The layout follows
+device-amazon-biscuit (ucm2/MediaTek/<device> plus a conf.d symlink).
+Kept in the device package because the speaker amplifier is board
+specific.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD |  18 ++-
+ .../device-xiaomi-begonia/ucm2/HiFi.conf      | 136 ++++++++++++++++++
+ .../device-xiaomi-begonia/ucm2/init.conf      |  35 +++++
+ .../ucm2/mt6785-begonia.conf                  |  11 ++
+ 4 files changed, 199 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/ucm2/HiFi.conf
+ create mode 100644 device/testing/device-xiaomi-begonia/ucm2/init.conf
+ create mode 100644 device/testing/device-xiaomi-begonia/ucm2/mt6785-begonia.conf
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 5f0e1bcc17..ec7b197a93 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,13 +3,14 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=9
++pkgrel=10
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+ options="!check !archcheck"
+ install="$pkgname-openrc.post-install $pkgname-openrc.post-upgrade"
+ depends="
++	alsa-ucm-conf
+ 	bootmac
+ 	firmware-xiaomi-begonia-connectivity
+ 	firmware-xiaomi-begonia-touchscreen
+@@ -33,6 +34,9 @@ source="
+ 	mediatek-wifi.sh
+ 	modules-initfs
+ 	modules-load.conf
++	ucm2/HiFi.conf
++	ucm2/init.conf
++	ucm2/mt6785-begonia.conf
+ "
+ 
+ build() {
+@@ -65,6 +69,15 @@ package() {
+ 		"$pkgdir/usr/lib/NetworkManager/conf.d/mediatek-wifi-unmanaged.conf"
+ 	install -Dm644 "$srcdir/80-device-xiaomi-begonia.preset" \
+ 		-t "$pkgdir/usr/lib/systemd/system-preset/"
++
++	# ALSA UCM for the mt6785-mt6359 card (speaker on TFA9874, rest on MT6359)
++	install -Dm644 -t "$pkgdir"/usr/share/alsa/ucm2/MediaTek/mt6785-begonia/ \
++		"$srcdir"/HiFi.conf \
++		"$srcdir"/init.conf \
++		"$srcdir"/mt6785-begonia.conf
++	mkdir -p "$pkgdir"/usr/share/alsa/ucm2/conf.d/mt6785-mt6359/
++	ln -s ../../MediaTek/mt6785-begonia/mt6785-begonia.conf \
++		"$pkgdir"/usr/share/alsa/ucm2/conf.d/mt6785-mt6359/mt6785-mt6359.conf
+ }
+ 
+ openrc() {
+@@ -98,4 +111,7 @@ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa
+ dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+ c18b628e44b202cdf0f19dd495567abd1cfd5946ddc555ffd663b89f2dc051f088930c1bdcd74b0cf0dda4fe7e5e6f59cb49ffbd8c0d94046f649d2801e80d36  modules-initfs
+ 778f8b535d99a2b9fa8a55cbfe50bcb2012ba52f64e9be4b0609bebaf26f6fc3f3ebdf878c32b3a342508e26b5cf2057d922e4150b242e9a0d04b1f0a8a1a360  modules-load.conf
++64b41e71a7010df4ffffb420326a413ef1aa70486274e29206a417635ba1057136eeb8fa209c7e98a26702520e6acf8575fde15e658556ee66c2987fcce05b74  HiFi.conf
++1724862cb25cf03e6420a42861ddd94846ed3130f8fefc931e0cbbeda90846eceb7e38a3798b10ca4799eb244440f98e7df443c790f39faa34d67d7e24ef5054  init.conf
++bea12bce1ef924288ad1413f5e74fd91d7e6ee82725d05dc8f705e8ab01143dd18cd2533f29466915d7ddb4d27a7cb1a2c331ea29884b64faba0e284437e28b6  mt6785-begonia.conf
+ "
+diff --git a/device/testing/device-xiaomi-begonia/ucm2/HiFi.conf b/device/testing/device-xiaomi-begonia/ucm2/HiFi.conf
+new file mode 100644
+index 0000000000..5d974c5ccb
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/ucm2/HiFi.conf
+@@ -0,0 +1,136 @@
++SectionVerb {
++	EnableSequence [
++		disdevall ""
++	]
++
++	Value {
++		TQ "HiFi"
++	}
++}
++
++SectionDevice."Speaker" {
++	Comment "Speaker"
++
++	ConflictingDevice [
++		"Headphones"
++	]
++
++	EnableSequence [
++		cset "name='I2S3_CH1 DL1_CH1' on"
++		cset "name='I2S3_CH2 DL1_CH2' on"
++	]
++
++	DisableSequence [
++		cset "name='I2S3_CH1 DL1_CH1' off"
++		cset "name='I2S3_CH2 DL1_CH2' off"
++	]
++
++	Value {
++		PlaybackPriority 100
++		PlaybackPCM "hw:${CardId},0"
++	}
++}
++
++SectionDevice."Headphones" {
++	Comment "Headphones"
++
++	ConflictingDevice [
++		"Speaker"
++	]
++
++	EnableSequence [
++		cset "name='HP Mux' Audio Playback"
++	]
++
++	DisableSequence [
++		cset "name='HP Mux' Open"
++	]
++
++	Value {
++		PlaybackPriority 200
++		PlaybackPCM "hw:${CardId},0"
++		PlaybackMixerElem "Headset"
++		JackControl "Headset Jack"
++	}
++}
++
++# Main microphone (bottom), MT6359 AIN0, copied to both channels
++SectionDevice."Mic1" {
++	Comment "Internal Microphone"
++
++	ConflictingDevice [
++		"Mic2"
++		"Headset"
++	]
++
++	EnableSequence [
++		cset "name='PGA_L_Mux' AIN0"
++	]
++
++	DisableSequence [
++		cset "name='PGA_L_Mux' None"
++	]
++
++	Value {
++		CapturePriority 100
++		CapturePCM "hw:${CardId},4"
++		CaptureMixerElem "PGA1"
++	}
++}
++
++# Second microphone (top, next to the earpiece), MT6359 AIN2
++SectionDevice."Mic2" {
++	Comment "Secondary Microphone"
++
++	ConflictingDevice [
++		"Mic1"
++		"Headset"
++	]
++
++	EnableSequence [
++		cset "name='PGA_R_Mux' AIN2"
++		cset "name='UL1_CH1 ADDA_UL_CH2' on"
++		cset "name='UL1_CH2 ADDA_UL_CH2' on"
++		cset "name='UL1_CH1 ADDA_UL_CH1' off"
++		cset "name='UL1_CH2 ADDA_UL_CH1' off"
++	]
++
++	DisableSequence [
++		cset "name='UL1_CH1 ADDA_UL_CH1' on"
++		cset "name='UL1_CH2 ADDA_UL_CH1' on"
++		cset "name='UL1_CH1 ADDA_UL_CH2' off"
++		cset "name='UL1_CH2 ADDA_UL_CH2' off"
++		cset "name='PGA_R_Mux' None"
++	]
++
++	Value {
++		CapturePriority 50
++		CapturePCM "hw:${CardId},4"
++		CaptureMixerElem "PGA2"
++	}
++}
++
++# Headset microphone, MT6359 AIN1
++SectionDevice."Headset" {
++	Comment "Headset Microphone"
++
++	ConflictingDevice [
++		"Mic1"
++		"Mic2"
++	]
++
++	EnableSequence [
++		cset "name='PGA_L_Mux' AIN1"
++	]
++
++	DisableSequence [
++		cset "name='PGA_L_Mux' None"
++	]
++
++	Value {
++		CapturePriority 200
++		CapturePCM "hw:${CardId},4"
++		CaptureMixerElem "PGA1"
++		JackControl "Headset Jack"
++	}
++}
+diff --git a/device/testing/device-xiaomi-begonia/ucm2/init.conf b/device/testing/device-xiaomi-begonia/ucm2/init.conf
+new file mode 100644
+index 0000000000..ffe5820e9f
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/ucm2/init.conf
+@@ -0,0 +1,35 @@
++BootSequence [
++	# Codec paths shared by all devices
++	cset "name='DAC In Mux' Normal Path"
++	cset "name='AIF Out Mux' Normal Path"
++	cset "name='UL_SRC_MUX' AMIC"
++	cset "name='ADDA_UL_Mux' MTKAIF"
++	cset "name='ADC_L_Mux' Left Preamplifier"
++	cset "name='ADC_R_Mux' Right Preamplifier"
++
++	# Speaker (TFA9874 on I2S3), off until selected
++	cset "name='I2S3_CH1 DL1_CH1' off"
++	cset "name='I2S3_CH2 DL1_CH2' off"
++	# TDMSPKG gain step; the amplifier runs without speaker protection,
++	# so keep the hardware gain fixed and let the sound server scale.
++	cset "name='Speaker Playback Volume' 4"
++
++	# DL1 -> ADDA stays connected so the playback FE always has a BE
++	# (DPCM refuses to open an FE without one); the headphone output
++	# itself is switched with 'HP Mux'.
++	cset "name='ADDA_DL_CH1 DL1_CH1' on"
++	cset "name='ADDA_DL_CH2 DL1_CH2' on"
++	cset "name='HP Mux' Open"
++	cset "name='Headset Volume' 8,8"
++
++	# Microphones: UL1 <- ADDA UL channel 1 by default (Mic1/Headset),
++	# swapped to channel 2 by Mic2; the input is chosen with the PGA muxes.
++	cset "name='UL1_CH1 ADDA_UL_CH1' on"
++	cset "name='UL1_CH2 ADDA_UL_CH1' on"
++	cset "name='UL1_CH1 ADDA_UL_CH2' off"
++	cset "name='UL1_CH2 ADDA_UL_CH2' off"
++	cset "name='PGA_L_Mux' None"
++	cset "name='PGA_R_Mux' None"
++	cset "name='PGA1 Volume' 2"
++	cset "name='PGA2 Volume' 2"
++]
+diff --git a/device/testing/device-xiaomi-begonia/ucm2/mt6785-begonia.conf b/device/testing/device-xiaomi-begonia/ucm2/mt6785-begonia.conf
+new file mode 100644
+index 0000000000..18e7ed1188
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/ucm2/mt6785-begonia.conf
+@@ -0,0 +1,11 @@
++Comment "MT6785 MT6359 sound card for Xiaomi Redmi Note 8 Pro (begonia)"
++Syntax 4
++
++SectionUseCase."HiFi" {
++	File "/MediaTek/mt6785-begonia/HiFi.conf"
++	Comment "Default"
++}
++
++Include.card-init.File "/lib/card-init.conf"
++Include.ctl-remap.File "/lib/ctl-remap.conf"
++Include.init.File "/MediaTek/mt6785-begonia/init.conf"
+-- 
+2.43.0
+
