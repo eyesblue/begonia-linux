@@ -179,12 +179,24 @@ rootfs 沿用（只新增 `/lib/modules/7.3.7-00175-g479ca141ad03`，7.1 的模�
 - 實機：`apk add` 升級 r0→r1（自動刷 boot，取代手改的 dtb）；同條件 10 輪閒置 **0/10 重置**，沒有失敗服務，沒有 `wdt_bark`。
 - pmaports 提交 `7a1e8a8983`，匯出為 `pmaports-patches/linux-7.3/0002-…`。
 
+### 清除手機除錯設定（2026-12-03）
+
+- 先備份：r1 的 boot 分割區 `local/backups/boot-7.3.7-r1-20261203.img`
+  （sha256 `808bc7c6…97454`，開頭為 `ANDROID!`）；除錯檔案與 `/var/lib/debug-cycle` 紀錄封存在
+  `local/debug-archive/phone-debug-20261203.tar.gz`。
+- 停用並刪除：服務 `debug-kmsg-heartbeat`、`debug-logstream-journal`、`debug-logstream-kmsg`、
+  `debug-systracker`、`debug-busy`、`debug-noconn-cycle`；sysctl `90-debug-printk`、`91-debug-lockup`、
+  `99-debug-writeback`；`/etc/kernel-cmdline.d/90-debug-pseudo-nmi.conf`；`/usr/local/bin/debug-*`；
+  `/var/lib/debug-cycle`、`/var/lib/debug-csot-orig.dtb`。之後 `mkinitfs` 重建並刷 boot。
+- 保留：`/etc/systemd/system.conf.d/50-watchdog.conf`（docs/14 的正式設定，不是除錯用）、
+  `console-power-key`、`console-unblank-watch`。
+- Mac 上的 UDP 接收器已停止。
+- 重開後：cmdline 沒有 `pseudo_nmi`，沒有 `debug*` unit，沒有失敗服務；printk 回到 `4 4 1 7`，
+  writeback 回到 3000／500；Wi-Fi 已連線；開機 200 秒以上沒有自行重置。
+
 ## 十、待辦
 
 - 自行重置已在 7.3.7-r1 修正。7.1 分支若還要維護，也要回補（與 i2c5 修正一起）。
 - docs/17 的「自行重置與 connsys 有關」結論要更正（實際是看門狗；不載入 Wi-Fi 不重置推測與 NTP 有關，未驗證）。
 - 驗證沒有餵狗時看門狗約 30 秒後仍會重置。
-- 清除除錯設定：`debug-logstream-*` 服務、`99-debug-writeback.conf`、`/var/lib/debug-csot-orig.dtb`，以及 docs/17 列的舊除錯設定。
 - 7.1 分支回補 i2c5 括號修正（影響 7.1 的充電器與 SD 卡）。
-- 決定 pseudo-NMI 除錯參數去留（手機的 `/etc/kernel-cmdline.d/90-debug-pseudo-nmi.conf`；7.3-r0 沒開 `ARM64_PSEUDO_NMI`，參數無作用）。
-- 清掉手機上的除錯設定（debug-kmsg-heartbeat、debug-systracker、除錯 sysctl）。
