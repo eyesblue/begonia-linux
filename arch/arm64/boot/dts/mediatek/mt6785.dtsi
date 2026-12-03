@@ -987,8 +987,20 @@
 
 				power-domain@MT6785_POWER_DOMAIN_MM {
 					reg = <MT6785_POWER_DOMAIN_MM>;
-					clocks = <&topckgen CLK_TOP_MM>;
-					clock-names = "mm";
+					clocks = <&topckgen CLK_TOP_MM>,
+						 <&mmsys CLK_MM_SMI_COMMON>,
+						 <&mmsys CLK_MM_SMI_LARB0>,
+						 <&mmsys CLK_MM_SMI_LARB1>,
+						 <&mmsys CLK_MM_GALS_COMM0>,
+						 <&mmsys CLK_MM_GALS_COMM1>,
+						 <&mmsys CLK_MM_GALS_CCU2MM>,
+						 <&mmsys CLK_MM_GALS_IPU12MM>,
+						 <&mmsys CLK_MM_GALS_IMG2MM>,
+						 <&mmsys CLK_MM_GALS_CAM2MM>,
+						 <&mmsys CLK_MM_GALS_IPU2MM>;
+					clock-names = "mm", "mm-0", "mm-1", "mm-2", "mm-3",
+						      "mm-4", "mm-5", "mm-6", "mm-7",
+						      "mm-8", "mm-9";
 					mediatek,infracfg-nao = <&infracfg_nao>;
 					mediatek,infracfg = <&infracfg>;
 					mediatek,smi = <&smi_common>;
