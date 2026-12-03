@@ -1104,6 +1104,14 @@
 };
 
 &ufshci {
+	/*
+	 * The link comes up with one connected lane per direction
+	 * (PA_CONNECTEDTXDATALANES = 1, HS-G3, measured on 7.1). Since
+	 * e72323f3b0 ("scsi: ufs: core: Configure only active lanes during
+	 * link") a mismatch with the default of two fails link startup.
+	 */
+	lanes-per-direction = <1>;
+
 	mediatek,ufs-disable-mcq;
 	mediatek,ufs-support-va09;
 
