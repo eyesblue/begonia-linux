@@ -166,7 +166,12 @@ rootfs 沿用（只新增 `/lib/modules/7.3.7-00175-g479ca141ad03`，7.1 的模�
   放到 `/boot/dtbs/mediatek/mt6785-xiaomi-begonia-csot.dtb` 後 `mkinitfs` 重新部署（原檔備份在手機 `/var/lib/debug-csot-orig.dtb`；
   刷寫前 boot 分割區備份在 `local/backups/boot-7.3.7-r0-20261203.img`）。
 - 同條件 10 輪：**0/10 重置**（同條件改前 8/10、7/10）。`/proc/interrupts` 已沒有 `wdt_bark`。
-- 尚未驗證：沒有餵狗時看門狗是否仍在約 30 秒後重置（kalpak 量到約 30 秒）。
+- 移除中斷後看門狗仍有效（7.3.7-r1，2026-12-03 驗證）：
+  - 方法：`busctl set-property … RuntimeWatchdogUSec t 0` 讓 systemd 正常放開 `/dev/watchdog0`；測試程式開啟裝置、
+    `WDIOC_SETTIMEOUT` 30（讀回 30）、餵一次後不再餵，每秒送 UDP 給 Mac；Mac 同時以 0.2 秒間隔 ping。
+  - 結果 3 輪：最後一次餵狗後 UDP 最後一筆在 +30.0、+29.0、+30.0 秒，ping 最後回應在 +29.8、+30.0、+29.9 秒，
+    即約 30 秒重置，與設定的逾時一致（kalpak 也量到約 30 秒）。
+  - 執行期改的 systemd 設定開機後恢復（`RuntimeWatchdogUSec=30s`），沒有失敗服務。
 
 **正式修正：7.3.7-r1**
 - kernel 樹 `begonia-7.3` 提交 `ea56d35654`「arm64: dts: mediatek: mt6785: drop the watchdog bark interrupt」：
@@ -198,4 +203,3 @@ rootfs 沿用（只新增 `/lib/modules/7.3.7-00175-g479ca141ad03`，7.1 的模�
 
 - 7.1 分支不再維護（2026-12-03 決定），看門狗與 i2c5 修正都不回補。
 - 「不載入 Wi-Fi 就不重置」與 NTP 校時有關的推測尚未驗證（docs/17 已加更正說明）。
-- 驗證沒有餵狗時看門狗約 30 秒後仍會重置。
