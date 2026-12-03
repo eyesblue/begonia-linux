@@ -158,7 +158,7 @@ rootfs 沿用（只新增 `/lib/modules/7.3.7-00175-g479ca141ad03`，7.1 的模�
 - 7.3 的 `drivers/watchdog/mtk_wdt.c` 確認相同：有 irq 就設 `pretimeout = WDT_MAX_TIMEOUT / 2`，`set_timeout` 寫入
   `timeout - pretimeout`，中斷處理只呼叫 `watchdog_notify_pretimeout`。我們的 `mt6785.dtsi` 有 `interrupts = <GIC_SPI 72 IRQ_TYPE_LEVEL_LOW>`。
 - 能解釋先前所有觀察：重置前沒有 log、集中在開機後一兩分鐘（之後可以連續跑 35 分鐘以上）、時間點固定。
-  7.1 時「不載入 Wi-Fi 就 20/20 不重置」，推測是沒有網路就沒有 NTP 校時，計時不會偏移（kalpak 也提到 NTP slew）。這點尚未驗證。
+  7.1 時「不載入 Wi-Fi 就 20/20 不重置」，推測是沒有網路就沒有 NTP 校時，計時不會偏移（kalpak 也提到 NTP slew）。已驗證，見下方「觸發條件：NTP 校時」。
 - docs/17 對 gen4m／FW own／STP PSM 的推測都不是原因。
 
 **驗證**
@@ -172,6 +172,23 @@ rootfs 沿用（只新增 `/lib/modules/7.3.7-00175-g479ca141ad03`，7.1 的模�
   - 結果 3 輪：最後一次餵狗後 UDP 最後一筆在 +30.0、+29.0、+30.0 秒，ping 最後回應在 +29.8、+30.0、+29.9 秒，
     即約 30 秒重置，與設定的逾時一致（kalpak 也量到約 30 秒）。
   - 執行期改的 systemd 設定開機後恢復（`RuntimeWatchdogUSec=30s`），沒有失敗服務。
+
+**觸發條件：NTP 校時（2026-12-03 驗證）**
+- 方法：手機暫時換回 r0 帶 bark 中斷的 csot dtb（`/proc/interrupts` 確認有 `wdt_bark`），`mkinitfs` 刷 boot；
+  Wi-Fi 照常連線，只切換 `systemd-timesyncd`。同樣每輪重開、ssh 登入一次後只 ping 監看 150 秒。
+- 結果：
+
+| 條件（bark 中斷在，Wi-Fi 連線） | 重置 |
+|---|---|
+| 關校時（`timedatectl set-ntp false`、停用 timesyncd） | **0/10** |
+| 開校時（對照） | **6/10**（5 次在監看 64～72 秒；1 次在監看結束時 ssh 讀不到，視為重置） |
+
+- 開校時的首次校時在開機約 26～43 秒，timesyncd 最短輪詢 32 秒，第二次校正約在 58～75 秒，與重置集中在
+  62～67 秒相符。推測是校時調整時鐘頻率，使 systemd 每 15 秒的餵狗略晚於 15 秒的硬體逾時；確切機制未深究
+  （根本原因已由移除 bark 中斷解決）。
+- docs/17「不載入 Wi-Fi 就不重置」由此得到解釋：沒有網路就沒有校時。
+- 測試後還原：裝回 r1 的 csot dtb（sha256 `91d2152b…`）、重新啟用 timesyncd、`mkinitfs` 刷 boot；重開後沒有
+  `wdt_bark`，時鐘已同步，沒有失敗服務。
 
 **正式修正：7.3.7-r1**
 - kernel 樹 `begonia-7.3` 提交 `ea56d35654`「arm64: dts: mediatek: mt6785: drop the watchdog bark interrupt」：
@@ -202,4 +219,3 @@ rootfs 沿用（只新增 `/lib/modules/7.3.7-00175-g479ca141ad03`，7.1 的模�
 ## 十、待辦
 
 - 7.1 分支不再維護（2026-12-03 決定），看門狗與 i2c5 修正都不回補。
-- 「不載入 Wi-Fi 就不重置」與 NTP 校時有關的推測尚未驗證（docs/17 已加更正說明）。
