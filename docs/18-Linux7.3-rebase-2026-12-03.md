@@ -111,10 +111,27 @@ rootfs 沿用（只新增 `/lib/modules/7.3.7-00175-g479ca141ad03`，7.1 的模�
   7.3 開機較快（約 20 秒可 ssh），所以落點比 7.1 的 60～110 秒早。原因仍未確認。
 - console-ramoops 在這台不可靠（LK expdb 還原，見第六節），本次沒有取得重置當下的 kernel log。
 
-## 九、待辦
+## 九、pmaports 套件 `linux-postmarketos-mediatek-mt6785` 7.3.7-r0
 
-- 自行重置：在 7.3 上延續 docs/17 的 connsys 調查；評估 watchdog bark 中斷（kalpak 365ad2b4ed）。
+- VM pmaports 新分支 `begonia-7.3`（從 `begonia-7.1` 的 r43 提交 `2312ad87da` 開出），提交 `f3dd0c1df2`；
+  匯出到本 repo `pmaports-patches/linux-7.3/0001-…`（`git format-patch -M begonia-7.1..begonia-7.3`）。
+- r44～r48 的除錯修改（9996～9998 補丁、pkgrel 48、除錯 config）沒有放進去：已 `git stash`（`begonia-7.1` 上），
+  另備份在 VM `~/nura/eval/pmaports-r48-debug-backup/`。
+- 原始碼：`cdn.kernel.org` 的 `linux-7.3.7.tar.xz`（sha256 與 kernel.org `sha256sums.asc` 相符，內容與 git `v7.3.7` 完全相同）。
+- 補丁：`git format-patch v7.3.7..begonia-7.3`，共 175 個（0001～0115 mt6785-mainline、0116 meow、0117～0175 begonia）。
+  「VENDOR IMPORT (not exported)」不匯出，`drivers/misc/mediatek` 仍由 minorum/linux `3a1ea769` 原始碼包在 `prepare()` 複製；
+  已比對該原始碼包與 vendor import 提交的內容完全相同，且 0001～0115 沒有碰 `drivers/misc/mediatek`。
+- config：用已提交的 7.1-r43 config 在 7.3.7 上 `olddefconfig`。與實測用的 `config-7.3.7-begonia` 只差除錯選項
+  （`ARM64_PSEUDO_NMI`、soft／hard lockup、hung task）。
+- 建置約 47 分鐘。產物與 out73 比對：模組 1207 個相同、begonia dtb 反組譯後相同；kernel.release 為 `7.3.7`。
+- 實機：`apk add` 後自動刷 boot，正式 cmdline（含 `quiet splash`）開機約 18 秒可 ssh；沒有失敗服務、沒有延遲 probe、
+  沒有 UFS／面板／模組錯誤；Wi-Fi、藍牙、NFC、電量計／充電、TCPM、感測器、音效卡、背光正常；第一次開機連續 180 秒未重置。
+  手動安裝的 `/usr/lib/modules/7.3.7-00175-g479ca141ad03` 已刪除（不屬於任何套件）；7.1 模組隨套件升級移除。
+- 回到 7.1：`local/backups/boot-r48-20261203.img`，或重裝 7.1 套件。
+
+## 十、待辦
+
+- 自行重置：在 7.3 上延續 docs/17 的 connsys 調查；評估 watchdog bark 中斷（kalpak 365ad2b4ed）。套件版也要跑 10 輪閒置測試。
 - 7.1 分支回補 i2c5 括號修正（影響 7.1 的充電器與 SD 卡）。
-- 做 pmaports 7.3 套件：從 `v7.3.7..begonia-7.3` 匯出補丁、APKBUILD 用 v7.3.7 原始碼、config 用 `config-7.3.7-begonia`。
-- 決定正式 cmdline（`quiet splash`、pseudo-NMI 除錯參數；手機的 `/etc/kernel-cmdline.d/90-debug-pseudo-nmi.conf`）。
+- 決定 pseudo-NMI 除錯參數去留（手機的 `/etc/kernel-cmdline.d/90-debug-pseudo-nmi.conf`；7.3-r0 沒開 `ARM64_PSEUDO_NMI`，參數無作用）。
 - 清掉手機上的除錯設定（debug-kmsg-heartbeat、debug-systracker、除錯 sysctl）。
