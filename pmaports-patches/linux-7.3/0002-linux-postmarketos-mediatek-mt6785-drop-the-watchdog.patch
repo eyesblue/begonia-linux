@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 3 Dec 2026 15:58:36 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: drop the watchdog bark
+ interrupt (7.3.7-r1)
+
+0176: the MT6785 watchdog bark interrupt is handled by the secure
+firmware, which resets the SoC when it fires. With it in the DT,
+mtk_wdt's dual mode leaves only 15 s for systemd's 15 s pings, which
+was the idle self-reset shortly after boot. 150 s idle test: 8/10 and
+7/10 resets before, 0/10 with the hand-edited dtb and 0/10 with r1.
+
+Upstream searched: Linux v7.3 MediaTek dtsi (9 of 15 SoCs describe the
+watchdog without an interrupt), mediatek,mtk-wdt.yaml (interrupts
+optional), mt6785-mainline (no fix), kalpakprod/mt6785-linux
+365ad2b4ed (same finding; LLM-assisted, so rewritten minimally).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-mt6785-drop-the-watchdog-bark-int.patch | 45 +++++++++++++++++++
+ .../APKBUILD                                  |  4 +-
+ 2 files changed, 48 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0176-arm64-dts-mediatek-mt6785-drop-the-watchdog-bark-int.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0176-arm64-dts-mediatek-mt6785-drop-the-watchdog-bark-int.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0176-arm64-dts-mediatek-mt6785-drop-the-watchdog-bark-int.patch
+new file mode 100644
+index 0000000000..41b453cb5a
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0176-arm64-dts-mediatek-mt6785-drop-the-watchdog-bark-int.patch
+@@ -0,0 +1,45 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 3 Dec 2026 15:21:35 +0800
++Subject: [PATCH] arm64: dts: mediatek: mt6785: drop the watchdog bark
++ interrupt
++
++The bark interrupt of the MT6785 TOPRGU (GIC_SPI 72) is taken by the
++secure firmware, which resets the SoC as soon as it fires; Linux never
++sees it. With the interrupt in the device tree, mtk_wdt enables dual
++mode and programs WDT_LENGTH to timeout - pretimeout, which is 15 s for
++the 30 s timeout systemd asks for. systemd pings every timeout / 2 =
++15 s, so any late ping resets the phone without a log.
++
++On begonia this was the idle self-reset seen shortly after boot: 8/10
++and 7/10 resets in 150 s idle runs with the interrupt, 0/10 without it.
++
++The same was found on the POCO M5s (rosemary, kalpakprod/mt6785-linux
++365ad2b4ed). Most MediaTek SoC dtsi files upstream (mt8183, mt8192,
++mt8195, ...) also describe the watchdog without an interrupt.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 6 +++++-
++ 1 file changed, 5 insertions(+), 1 deletion(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++index 8a6ae514f8..701b0c876f 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++@@ -1044,7 +1044,11 @@ power-domain@MT6785_POWER_DOMAIN_VENC {
++ 		watchdog: watchdog@10007000 {
++ 			compatible = "mediatek,mt6785-wdt";
++ 			reg = <0 0x10007000 0 0x1000>;
++-			interrupts = <GIC_SPI 72 IRQ_TYPE_LEVEL_LOW>;
+++			/*
+++			 * No bark interrupt (GIC_SPI 72): the secure firmware
+++			 * resets the SoC as soon as it fires, so mtk_wdt's dual
+++			 * mode would cut the timeout to timeout - pretimeout.
+++			 */
++ 			#reset-cells = <1>;
++ 		};
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index a3fdb41999..544ef8cce5 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.3.7
+-pkgrel=0
++pkgrel=1
+ pkgdesc="Linux stable with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -217,6 +217,7 @@ source="
+ 	0173-arm64-dts-mediatek-mt6785-xiaomi-begonia-UFS-has-one.patch
+ 	0174-drm-panel-novatek-nt36672a-Set-prepare_prev_first.patch
+ 	0175-arm64-dts-mediatek-mt6785-xiaomi-begonia-close-the-i.patch
++	0176-arm64-dts-mediatek-mt6785-drop-the-watchdog-bark-int.patch
+ "
+ builddir="$srcdir/linux-$pkgver"
+ 
+@@ -428,4 +429,5 @@ d524f08a50367cfef2b84c110a08e5adf242be77ab39d438d6d61e71d1d1c63ed196ca203a6870ac
+ cec8ab3b2b8365a38d44227be197b067a45869107f854e3059f27af6df082abc834aecaef08ab0be06c8b443c607fe93852b418727a101f723f1fe7e8f412133  0173-arm64-dts-mediatek-mt6785-xiaomi-begonia-UFS-has-one.patch
+ 90e9e657e04ff2b67f3953084bc175a005421f7790db5f016b29b18fabdfa0ab348cf10c37b3564c4ca347a95ee9b5eb84e65e0d921c2df967bee38cef1f3b3c  0174-drm-panel-novatek-nt36672a-Set-prepare_prev_first.patch
+ c94a5798195d06dc83d79a49aa0663a93abba3b283a8a0130d955999339bfde2e16f85454bc396a5765f05bbe9923e7841f7580a80d14e8f7f2db02b5702caa4  0175-arm64-dts-mediatek-mt6785-xiaomi-begonia-close-the-i.patch
++4d33fb22cddf80bd32f5bde0d92b68f064bacf3b8c9d6daba589927c60a4a2c0545c90c67fba118649df35a048285478ce9e0111c0d2fb230a184a82ef4cec10  0176-arm64-dts-mediatek-mt6785-drop-the-watchdog-bark-int.patch
+ "
+-- 
+2.43.0
+

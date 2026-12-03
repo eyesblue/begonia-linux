@@ -105,10 +105,9 @@ rootfs 沿用（只新增 `/lib/modules/7.3.7-00175-g479ca141ad03`，7.1 的模�
 - 方法：每輪開機後 ssh 登入一次再登出，之後只用 ping 監看，ping 斷 20 秒判定重置；腳本 `idle73.sh`（scratchpad）。
 - **缺陷**：ping 成功時每次迴圈不到 1 秒，「正常」的輪次實際只監看到開機後約 93 秒（原定 150 秒），重置率可能低估。
 - 結果：第 1、5、7、8 輪重置，**4/10**。
-- journal（持久）顯示三次重置的最後一筆都在開機 **31.6～32.0 秒**，都在 ssh 登出、user session 收尾（約 25.9 秒）之後約 6 秒，
-  之後沒有任何 kernel 訊息。另有一次在驗證初期（開機約 80 秒）。
-- 解讀：與 7.1 的 connsys 閒置重置（docs/17：不載入 connsys 則 20/20 不重置）是同一現象，不是 7.3 新增的問題。
-  7.3 開機較快（約 20 秒可 ssh），所以落點比 7.1 的 60～110 秒早。原因仍未確認。
+- journal（持久）顯示三次重置的最後一筆都在開機 31.6～32.0 秒。另有一次在驗證初期（開機約 80 秒）。
+  **這個時間點是假象**，見第九節後的「套件版閒置測試」：journal 最後約 35 秒的內容在重置時來不及寫回磁碟。
+- 解讀：與 7.1 的 connsys 閒置重置（docs/17：不載入 connsys 則 20/20 不重置）是同一現象，不是 7.3 新增的問題。原因仍未確認。
 - console-ramoops 在這台不可靠（LK expdb 還原，見第六節），本次沒有取得重置當下的 kernel log。
 
 ## 九、pmaports 套件 `linux-postmarketos-mediatek-mt6785` 7.3.7-r0
@@ -123,15 +122,69 @@ rootfs 沿用（只新增 `/lib/modules/7.3.7-00175-g479ca141ad03`，7.1 的模�
   已比對該原始碼包與 vendor import 提交的內容完全相同，且 0001～0115 沒有碰 `drivers/misc/mediatek`。
 - config：用已提交的 7.1-r43 config 在 7.3.7 上 `olddefconfig`。與實測用的 `config-7.3.7-begonia` 只差除錯選項
   （`ARM64_PSEUDO_NMI`、soft／hard lockup、hung task）。
-- 建置約 47 分鐘。產物與 out73 比對：模組 1207 個相同、begonia dtb 反組譯後相同；kernel.release 為 `7.3.7`。
+- 建置約 47 分鐘。產物與 out73 比對：模組 1207 個相同、csot／tianma 兩個 dtb 反組譯後相同；kernel.release 為 `7.3.7`。
+  （套件只有 `-csot`、`-tianma` 兩個 dtb，沒有 `mt6785-xiaomi-begonia.dtb`；第一次比對誤用這個檔名，兩邊都是空的，事後重新比對。）
 - 實機：`apk add` 後自動刷 boot，正式 cmdline（含 `quiet splash`）開機約 18 秒可 ssh；沒有失敗服務、沒有延遲 probe、
   沒有 UFS／面板／模組錯誤；Wi-Fi、藍牙、NFC、電量計／充電、TCPM、感測器、音效卡、背光正常；第一次開機連續 180 秒未重置。
   手動安裝的 `/usr/lib/modules/7.3.7-00175-g479ca141ad03` 已刪除（不屬於任何套件）；7.1 模組隨套件升級移除。
 - 回到 7.1：`local/backups/boot-r48-20261203.img`，或重裝 7.1 套件。
 
+### 套件版閒置測試（10 輪）
+
+- 腳本 `idle73pkg.sh`（修正版）：每輪都先重開；開機後 ssh 一次再登出，之後只 ping（約每 2 秒），
+  連續 20 秒不通判定重置；監看以實際經過時間計，每輪滿 150 秒。
+- 結果：第 1、3、4、6、7、9、10 輪重置，**7/10**（boot73-r3 是 4/10；兩者都只有 10 輪，差異不顯著）。
+- 偵測到重置時已監看 64～94 秒，扣掉 20 秒判定時間、加上登入時的開機時間（約 18 秒），
+  **最後一次回 ping 約在開機 62～92 秒**（多數約 68 秒），與 7.1 的 60～110 秒一致。
+- journal 的最後一筆仍多在 27～33 秒（只有一輪到 67.7 秒），比最後回 ping 早約 25～36 秒。
+  原因：`vm.dirty_expire_centisecs = 3000`、`dirty_writeback_centisecs = 500`，重置時還沒寫回的 journal 頁面直接遺失。
+  所以**不能用 journal 最後一筆判斷重置時間**；先前「ssh 登出 6 秒後卡住」的推論不成立。
+### 自行重置的原因：看門狗 bark 中斷（已驗證）
+
+**抓重置前的 log**
+- 套件沒開 netconsole，改用手機上的除錯服務 `debug-logstream-kmsg`／`debug-logstream-journal`：
+  `cat /dev/kmsg`、`journalctl -f` 經 busybox `nc -u` 送到 Mac（`udprecv.py`，只收手機 IP；6667 埠有區網雜訊，改用 51666／51667）。
+  服務要加 `StartLimitIntervalSec=0`，否則網路未就緒時連續失敗會被 systemd 停掉。
+- 另設 `/etc/sysctl.d/99-debug-writeback.conf`（dirty_expire／writeback 1 秒）。
+- 結果（10 輪，8/10 重置）：重置前 kernel 沒有任何錯誤或 panic；6 次的最後心跳在開機 62.1～62.6 秒，
+  也就是都在 62.6～67.4 秒之間重置，時間非常固定。
+- 再開 gen4m dynamic debug（`options wlan_gen4m dyndbg=+p`）跑 10 輪（6/10）：重置前都是例行統計與 ARP，
+  最後訊息在 65.7、90.1（三次）、134.6、157.9 秒，沒有指出 Wi-Fi 的問題。
+
+**原因**
+- kalpak `365ad2b4ed` 的說明：MT6785 TOPRGU 的 bark 中斷（GIC_SPI 72）由安全韌體處理，一觸發就重置 SoC，Linux 收不到。
+  DT 有這個中斷時，mtk_wdt 進雙段模式，計數器設成 `timeout - pretimeout`。systemd `RuntimeWatchdogSec=30s` 時只有 15 秒，
+  而 systemd 每 15 秒餵一次，沒有餘裕，餵晚一點就重置。他們實測最後一次餵狗後 15.00 秒重置。
+- 7.3 的 `drivers/watchdog/mtk_wdt.c` 確認相同：有 irq 就設 `pretimeout = WDT_MAX_TIMEOUT / 2`，`set_timeout` 寫入
+  `timeout - pretimeout`，中斷處理只呼叫 `watchdog_notify_pretimeout`。我們的 `mt6785.dtsi` 有 `interrupts = <GIC_SPI 72 IRQ_TYPE_LEVEL_LOW>`。
+- 能解釋先前所有觀察：重置前沒有 log、集中在開機後一兩分鐘（之後可以連續跑 35 分鐘以上）、時間點固定。
+  7.1 時「不載入 Wi-Fi 就 20/20 不重置」，推測是沒有網路就沒有 NTP 校時，計時不會偏移（kalpak 也提到 NTP slew）。這點尚未驗證。
+- docs/17 對 gen4m／FW own／STP PSM 的推測都不是原因。
+
+**驗證**
+- 套件 7.3.7-r0 的 dtb 用 `fdtput -d … /soc/watchdog@10007000 interrupts` 移除中斷（只差這一行），
+  放到 `/boot/dtbs/mediatek/mt6785-xiaomi-begonia-csot.dtb` 後 `mkinitfs` 重新部署（原檔備份在手機 `/var/lib/debug-csot-orig.dtb`；
+  刷寫前 boot 分割區備份在 `local/backups/boot-7.3.7-r0-20261203.img`）。
+- 同條件 10 輪：**0/10 重置**（同條件改前 8/10、7/10）。`/proc/interrupts` 已沒有 `wdt_bark`。
+- 尚未驗證：沒有餵狗時看門狗是否仍在約 30 秒後重置（kalpak 量到約 30 秒）。
+
+**正式修正：7.3.7-r1**
+- kernel 樹 `begonia-7.3` 提交 `ea56d35654`「arm64: dts: mediatek: mt6785: drop the watchdog bark interrupt」：
+  `mt6785.dtsi` 的 watchdog 節點拿掉 `interrupts`，加註解說明。
+  - 上游查證：上游 15 個 MediaTek SoC dtsi 中有 9 個（mt8183、mt8192、mt8195 等）的 watchdog 沒有 interrupts；
+    `mediatek,mtk-wdt.yaml` 的 required 只有 `compatible`、`reg`。
+  - kalpak 365ad2b4ed 標註 LLM 輔助、未經審查，沒有直接套用，自行寫最小修改。
+- pmaports：補丁 `0176-arm64-dts-mediatek-mt6785-drop-the-watchdog-bark-int.patch`，pkgrel 1。建置約 5 分鐘（有快取）。
+- r1 的 csot dtb 反組譯後與手改測試用的 dtb 完全相同；csot、tianma 都沒有 watchdog interrupts。
+- 實機：`apk add` 升級 r0→r1（自動刷 boot，取代手改的 dtb）；同條件 10 輪閒置 **0/10 重置**，沒有失敗服務，沒有 `wdt_bark`。
+- pmaports 提交 `7a1e8a8983`，匯出為 `pmaports-patches/linux-7.3/0002-…`。
+
 ## 十、待辦
 
-- 自行重置：在 7.3 上延續 docs/17 的 connsys 調查；評估 watchdog bark 中斷（kalpak 365ad2b4ed）。套件版也要跑 10 輪閒置測試。
+- 自行重置已在 7.3.7-r1 修正。7.1 分支若還要維護，也要回補（與 i2c5 修正一起）。
+- docs/17 的「自行重置與 connsys 有關」結論要更正（實際是看門狗；不載入 Wi-Fi 不重置推測與 NTP 有關，未驗證）。
+- 驗證沒有餵狗時看門狗約 30 秒後仍會重置。
+- 清除除錯設定：`debug-logstream-*` 服務、`99-debug-writeback.conf`、`/var/lib/debug-csot-orig.dtb`，以及 docs/17 列的舊除錯設定。
 - 7.1 分支回補 i2c5 括號修正（影響 7.1 的充電器與 SD 卡）。
 - 決定 pseudo-NMI 除錯參數去留（手機的 `/etc/kernel-cmdline.d/90-debug-pseudo-nmi.conf`；7.3-r0 沒開 `ARM64_PSEUDO_NMI`，參數無作用）。
 - 清掉手機上的除錯設定（debug-kmsg-heartbeat、debug-systracker、除錯 sysctl）。
