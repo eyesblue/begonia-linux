@@ -1044,7 +1044,11 @@
 		watchdog: watchdog@10007000 {
 			compatible = "mediatek,mt6785-wdt";
 			reg = <0 0x10007000 0 0x1000>;
-			interrupts = <GIC_SPI 72 IRQ_TYPE_LEVEL_LOW>;
+			/*
+			 * No bark interrupt (GIC_SPI 72): the secure firmware
+			 * resets the SoC as soon as it fires, so mtk_wdt's dual
+			 * mode would cut the timeout to timeout - pretimeout.
+			 */
 			#reset-cells = <1>;
 		};
 
