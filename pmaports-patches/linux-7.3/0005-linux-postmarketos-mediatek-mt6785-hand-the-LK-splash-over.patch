@@ -1,0 +1,276 @@
+From 36d2fc1b18af56e6d63f50131a347353af1067fc Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 18:24:41 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: hand the LK splash over
+ cleanly (7.3.7-r5)
+
+LK leaves its splash scanning out when the kernel starts, and
+mediatek-drm (a module) binds only around 1 s, after clk_disable_unused.
+
+- 0177: list the SMI common/larb and GALS clocks as subsystem clocks of
+  the MM power domain, as mainline mt8183 does for DISP (same clock IDs).
+  Without them SMI/larb0 were gated under the running splash; r2 showed
+  an occasional black screen with vblank timeouts (1/36 boots).
+- CONFIG_MTK_MMSYS=y (with MTK_CMDQ/MTK_CMDQ_MBOX): mmsys registers the
+  MM clocks, so with it as a module the MM domain waited for the
+  initramfs and clk_disable_unused gated top_mm, freezing the splash and
+  then resuming it misaligned (overlapping Redmi logo, every boot).
+- 0178 + CONFIG_DRM_SIMPLEDRM=y: with mmsys built in, the unclaimed
+  OVL/RDMA/PQ/DSI clocks were gated mid-scanout instead and the system
+  locked up. Describe the splash as a simple-framebuffer holding those
+  clocks and the MM domain; mediatek-drm removes it through
+  aperture_remove_all_conflicting_devices() when it binds.
+
+Upstream sources checked: mt8183.dtsi DISP domain subsystem clocks;
+Linux 7.3 simpledrm clocks/power-domains support and the mtk_drm_bind()
+aperture handover; qcom phone DTs listing display clocks and domains on
+their simple-framebuffer (e.g. msm8996pro-xiaomi-scorpio); pmaports
+linux-postmarketos-mediatek-mt6771 (Gigaset GS4), same LK framebuffer
+layout, which instead relies on clk_ignore_unused.
+
+Tested on begonia: 100 reboots with no vblank timeout, top_mm never
+gated, no overlapping logo (user-observed), boot time unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-mt6785-add-the-SMI-and-GALS-clock.patch | 55 +++++++++++++++
+ ...ek-mt6785-xiaomi-begonia-describe-th.patch | 69 +++++++++++++++++++
+ .../APKBUILD                                  |  8 ++-
+ ...onfig-postmarketos-mediatek-mt6785.aarch64 |  8 +--
+ .../pmos.config                               |  9 +++
+ 5 files changed, 143 insertions(+), 6 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0177-arm64-dts-mediatek-mt6785-add-the-SMI-and-GALS-clock.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0178-arm64-dts-mediatek-mt6785-xiaomi-begonia-describe-th.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0177-arm64-dts-mediatek-mt6785-add-the-SMI-and-GALS-clock.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0177-arm64-dts-mediatek-mt6785-add-the-SMI-and-GALS-clock.patch
+new file mode 100644
+index 0000000000..5923cbb720
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0177-arm64-dts-mediatek-mt6785-add-the-SMI-and-GALS-clock.patch
+@@ -0,0 +1,55 @@
++From 8d32cd618e19d5ba6e888c2bcff7d014616f2444 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 3 Dec 2026 22:07:41 +0800
++Subject: [PATCH] arm64: dts: mediatek: mt6785: add the SMI and GALS clocks to
++ the MM domain
++
++The bootloader (LK) hands over with the display pipeline still scanning
++out its splash screen through larb0/larb1. The SMI common, larb and GALS
++clocks are only referenced by the SMI/larb devices, which are runtime
++suspended until mediatek-drm binds many seconds later, so
++clk_disable_unused can gate them while OVL still has reads in flight.
++About one boot in twelve the OVL then never completes a frame
++("vblank wait timed out", black screen).
++
++Describe these clocks as subsystem clocks of the MM power domain, like
++MT8183 does for its DISP domain (same clock IDs), so they stay enabled
++whenever the domain is on, including across the handover. The vendor
++driver likewise keeps the display SMI clocks enabled from probe until
++late init.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 16 ++++++++++++++--
++ 1 file changed, 14 insertions(+), 2 deletions(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++index 701b0c876f..da59f817f8 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++@@ -987,8 +987,20 @@ power-domain@MT6785_POWER_DOMAIN_MFG_CORE3 {
++ 
++ 				power-domain@MT6785_POWER_DOMAIN_MM {
++ 					reg = <MT6785_POWER_DOMAIN_MM>;
++-					clocks = <&topckgen CLK_TOP_MM>;
++-					clock-names = "mm";
+++					clocks = <&topckgen CLK_TOP_MM>,
+++						 <&mmsys CLK_MM_SMI_COMMON>,
+++						 <&mmsys CLK_MM_SMI_LARB0>,
+++						 <&mmsys CLK_MM_SMI_LARB1>,
+++						 <&mmsys CLK_MM_GALS_COMM0>,
+++						 <&mmsys CLK_MM_GALS_COMM1>,
+++						 <&mmsys CLK_MM_GALS_CCU2MM>,
+++						 <&mmsys CLK_MM_GALS_IPU12MM>,
+++						 <&mmsys CLK_MM_GALS_IMG2MM>,
+++						 <&mmsys CLK_MM_GALS_CAM2MM>,
+++						 <&mmsys CLK_MM_GALS_IPU2MM>;
+++					clock-names = "mm", "mm-0", "mm-1", "mm-2", "mm-3",
+++						      "mm-4", "mm-5", "mm-6", "mm-7",
+++						      "mm-8", "mm-9";
++ 					mediatek,infracfg-nao = <&infracfg_nao>;
++ 					mediatek,infracfg = <&infracfg>;
++ 					mediatek,smi = <&smi_common>;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0178-arm64-dts-mediatek-mt6785-xiaomi-begonia-describe-th.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0178-arm64-dts-mediatek-mt6785-xiaomi-begonia-describe-th.patch
+new file mode 100644
+index 0000000000..a42a147740
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0178-arm64-dts-mediatek-mt6785-xiaomi-begonia-describe-th.patch
+@@ -0,0 +1,69 @@
++From a7f6159efcfbb1b55d2e3b534c9a2ff0e1f1fe61 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 16:53:54 +0800
++Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: describe the LK
++ splash as simple-framebuffer
++
++LK leaves its splash scanning out of OVL0/OVL0_2L through RDMA0 and the
++PQ chain to DSI0. mediatek-drm is a module and binds around 1 s, after
++clk_disable_unused has run, so with mtk-mmsys built in the unclaimed
++engine clocks are gated mid-scanout and the system locks up; with mmsys
++as a module the whole top_mm is gated instead and the splash glitches.
++
++Describe the splash as a simple-framebuffer listing the scanout clocks
++and the MM domain so simpledrm holds them until mediatek-drm removes it
++through aperture_remove_all_conflicting_devices(). Same memory as the
++existing lk-splash IOMMU direct-mapping node; geometry as the MT6771
++Gigaset GS4 port in pmaports, which uses the same LK layout.
++
++Upstream sources checked: simpledrm clocks/power-domains handling and
++the mtk_drm_bind() aperture handover in Linux 7.3; framebuffer nodes
++with display clocks and power-domains in qcom phone DTs (e.g.
++msm8996pro-xiaomi-scorpio); pmaports linux-postmarketos-mediatek-mt6771
++gigaset-gs4 patch.
++---
++ .../mt6785-xiaomi-begonia-common.dtsi         | 28 +++++++++++++++++++
++ 1 file changed, 28 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index b7cd22372d..3a659c4f2b 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -107,6 +107,34 @@ chosen {
++ 
++ 		/* needed by Little Kernel */
++ 		bootargs = "";
+++
+++		/*
+++		 * LK leaves its splash on screen. Keep the engines it scans out
+++		 * with clocked and the MM domain on until mediatek-drm takes over
+++		 * (it removes this device via the aperture helpers); otherwise
+++		 * clk_disable_unused gates them mid-scanout.
+++		 */
+++		framebuffer@7d9b0000 {
+++			compatible = "simple-framebuffer";
+++			reg = <0 0x7d9b0000 0 0x2250000>;
+++			width = <1080>;
+++			height = <2340>;
+++			stride = <(1088 * 4)>;
+++			format = "a8r8g8b8";
+++			clocks = <&mmsys CLK_MM_DISP_OVL0>,
+++				 <&mmsys CLK_MM_DISP_OVL0_2L>,
+++				 <&mmsys CLK_MM_DISP_RDMA0>,
+++				 <&mmsys CLK_MM_DISP_COLOR0>,
+++				 <&mmsys CLK_MM_DISP_CCORR0>,
+++				 <&mmsys CLK_MM_DISP_AAL0>,
+++				 <&mmsys CLK_MM_DISP_GAMMA0>,
+++				 <&mmsys CLK_MM_DISP_DITHER0>,
+++				 <&mmsys CLK_MM_DISP_POSTMASK0>,
+++				 <&mmsys CLK_MM_DSI_MM>,
+++				 <&mmsys CLK_MM_DSI_IF>,
+++				 <&apmixedsys CLK_APMIXED_MIPID0>;
+++			power-domains = <&spm MT6785_POWER_DOMAIN_MM>;
+++		};
++ 	};
++ 
++ 	vibrator {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 79880359ee..417c10902b 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.3.7
+-pkgrel=2
++pkgrel=5
+ pkgdesc="Linux stable with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -218,6 +218,8 @@ source="
+ 	0174-drm-panel-novatek-nt36672a-Set-prepare_prev_first.patch
+ 	0175-arm64-dts-mediatek-mt6785-xiaomi-begonia-close-the-i.patch
+ 	0176-arm64-dts-mediatek-mt6785-drop-the-watchdog-bark-int.patch
++	0177-arm64-dts-mediatek-mt6785-add-the-SMI-and-GALS-clock.patch
++	0178-arm64-dts-mediatek-mt6785-xiaomi-begonia-describe-th.patch
+ "
+ builddir="$srcdir/linux-$pkgver"
+ 
+@@ -253,7 +255,7 @@ package() {
+ sha512sums="
+ 059559fee90cab22a85530deb5c336633be7f710691bf242e05082d48820b8e56c9335cf2e0c87dbadf5fd562fd0c0a2aa2f539931129dc4437e53bf56ace0d6  linux-7.3.7.tar.xz
+ 4b777c3faa8a201413ee501906b4bddec007ff24f491a68d3fd915b51ea2dceb9b07fb7b6e26e577129822547f49d9c7f48c580004080404a495f08e568afbde  mt6785-conn-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
+-ebe4d98e17f78e02d8270095525179180a86139bc936ebd0622eac08403ab6ae6f762d47e550bf9c3959abf8acf2df68b22ac54da8e493c000e2f2b3ba0a47db  config-postmarketos-mediatek-mt6785.aarch64
++5945ecba560ca82296f243eb8d7b4510bfc86709c6a50b679dc74a580d4972c396f4cbe612067e757cc5138555c539e2f8f86db9fc46262429d412f659129bc1  config-postmarketos-mediatek-mt6785.aarch64
+ 211a3f0e1d4542ff68357ccc0996787359b9f48ef3ac5155096e1b46565bd38ffaa55abfcb14e6707de57dcabedfec0acc386acd354d887aec35478809cf4955  0001-dt-bindings-arm-mediatek-Add-MT6785-Xiaomi-Redmi-Not.patch
+ d92534d234955e47aced49ca2fb4058923b50e564d8045916b9096589e584014943e26acbac3fa39ccf9a6afd5cddc4d3adb8b553150a3b0a829a647207566c5  0002-dt-bindings-interrupt-controller-mediatek-mt6577-sys.patch
+ d4f618a4e4afafdae24e9f19d030841d8eab8424c32b6afa2c9837559df964bd53c818cad3f52494b8547caca4dd7127ebf31d743ae0d54dc4072ab9ec193f20  0003-dt-bindings-timer-mediatek-Add-support-for-MT6785.patch
+@@ -430,4 +432,6 @@ cec8ab3b2b8365a38d44227be197b067a45869107f854e3059f27af6df082abc834aecaef08ab0be
+ 90e9e657e04ff2b67f3953084bc175a005421f7790db5f016b29b18fabdfa0ab348cf10c37b3564c4ca347a95ee9b5eb84e65e0d921c2df967bee38cef1f3b3c  0174-drm-panel-novatek-nt36672a-Set-prepare_prev_first.patch
+ c94a5798195d06dc83d79a49aa0663a93abba3b283a8a0130d955999339bfde2e16f85454bc396a5765f05bbe9923e7841f7580a80d14e8f7f2db02b5702caa4  0175-arm64-dts-mediatek-mt6785-xiaomi-begonia-close-the-i.patch
+ 4d33fb22cddf80bd32f5bde0d92b68f064bacf3b8c9d6daba589927c60a4a2c0545c90c67fba118649df35a048285478ce9e0111c0d2fb230a184a82ef4cec10  0176-arm64-dts-mediatek-mt6785-drop-the-watchdog-bark-int.patch
++095f5986b607ede79ceaf398140c2786e4e63a81343fe1209b028a745a10d1f045bfab1121ab7d2968d4838a70c68af60f4147213fe950ef3fce4f6b0cb229bc  0177-arm64-dts-mediatek-mt6785-add-the-SMI-and-GALS-clock.patch
++af4135328358d343da4c3d5c83a34081a3ac897b0ecb80bdc8a6ca45835b1d22bb0363df2011167d675c895ec6dbac813833f34775bfd9df86b827e881b962d9  0178-arm64-dts-mediatek-mt6785-xiaomi-begonia-describe-th.patch
+ "
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64 b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+index dca555cb05..6a2d84b3fe 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+@@ -5678,7 +5678,7 @@ CONFIG_DRM_PL111=m
+ # Drivers for system framebuffers
+ #
+ # CONFIG_DRM_EFIDRM is not set
+-# CONFIG_DRM_SIMPLEDRM is not set
++CONFIG_DRM_SIMPLEDRM=y
+ # end of Drivers for system framebuffers
+ 
+ CONFIG_DRM_TIDSS=m
+@@ -7813,7 +7813,7 @@ CONFIG_PCC=y
+ # CONFIG_MAILBOX_TEST is not set
+ # CONFIG_POLARFIRE_SOC_MAILBOX is not set
+ CONFIG_MTK_ADSP_MBOX=m
+-CONFIG_MTK_CMDQ_MBOX=m
++CONFIG_MTK_CMDQ_MBOX=y
+ CONFIG_MTK_GPUEB_MBOX=y
+ # CONFIG_MTK_VCP_MBOX is not set
+ CONFIG_IOMMU_IOVA=y
+@@ -7919,13 +7919,13 @@ CONFIG_FSL_RCPM=y
+ #
+ # MediaTek SoC drivers
+ #
+-CONFIG_MTK_CMDQ=m
++CONFIG_MTK_CMDQ=y
+ CONFIG_MTK_DEVAPC=m
+ # CONFIG_MTK_DVFSRC is not set
+ CONFIG_MTK_INFRACFG=y
+ CONFIG_MTK_PMIC_WRAP=y
+ CONFIG_MTK_REGULATOR_COUPLER=y
+-CONFIG_MTK_MMSYS=m
++CONFIG_MTK_MMSYS=y
+ CONFIG_MTK_SVS=m
+ CONFIG_MTK_SOCINFO=y
+ # end of MediaTek SoC drivers
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/pmos.config b/device/testing/linux-postmarketos-mediatek-mt6785/pmos.config
+index 722ec9cd76..21b82f9260 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/pmos.config
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/pmos.config
+@@ -496,3 +496,12 @@ CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y
+ 
+ # wine
+ CONFIG_NTSYNC=m
++
++# Build mmsys (and the MM clocks it registers) in, so scpsys holds top_mm
++# and the SMI clocks before clk_disable_unused (boot splash handover).
++CONFIG_MTK_CMDQ_MBOX=y
++CONFIG_MTK_CMDQ=y
++CONFIG_MTK_MMSYS=y
++
++# simpledrm holds the LK splash clocks/MM domain until mediatek-drm takes over.
++CONFIG_DRM_SIMPLEDRM=y
+-- 
+2.43.0
+
