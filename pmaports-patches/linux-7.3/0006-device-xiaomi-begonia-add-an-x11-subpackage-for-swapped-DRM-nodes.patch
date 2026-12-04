@@ -1,0 +1,129 @@
+From 101bf587208ab04c1ad80e2d85b6a7af54795c52 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 19:40:27 +0800
+Subject: [PATCH] device-xiaomi-begonia: add an x11 subpackage for the swapped
+ DRM nodes (r11)
+
+Since linux-postmarketos-mediatek-mt6785 7.3.7-r5 the LK splash is
+described as a simple-framebuffer. simpledrm takes DRM minor 0, so
+mediatek-drm becomes card1 and panfrost, probing after simpledrm is
+removed, card0. Xorg then picks panfrost as the primary device and
+fails with "no screens found" (lightdm on XFCE).
+
+Install the same Xorg snippets as soc-mediatek-mt8183 (modesetting on
+the mediatek KMS node /dev/dri/card1 as primary, glamor on panfrost),
+pulled in automatically with xorg-server.
+
+Upstream sources checked: pmaports soc-mediatek-mt8183 and
+soc-mediatek-mt6757 (13-panfrost-swapped-dri-nodes.conf), Purism
+Librem 5 xorg.conf (kmsdev on card1).
+
+Tested on begonia: lightdm starts at boot, Xorg uses card1 1080x2340
+with glamor on Mali-G76, touch works (user-confirmed).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD | 18 ++++++++++++++-
+ .../xorg.conf.d/11-modesetting.conf           |  4 ++++
+ .../13-panfrost-swapped-dri-nodes.conf        | 23 +++++++++++++++++++
+ 3 files changed, 44 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/xorg.conf.d/11-modesetting.conf
+ create mode 100644 device/testing/device-xiaomi-begonia/xorg.conf.d/13-panfrost-swapped-dri-nodes.conf
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index ec7b197a93..3cbfc43ee0 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=10
++pkgrel=11
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -23,6 +23,7 @@ subpackages="
+ 	$pkgname-openrc
+ 	$pkgname-kernel-csot:kernel_csot
+ 	$pkgname-kernel-tianma:kernel_tianma
++	$pkgname-x11
+ "
+ source="
+ 	80-device-xiaomi-begonia.preset
+@@ -37,6 +38,8 @@ source="
+ 	ucm2/HiFi.conf
+ 	ucm2/init.conf
+ 	ucm2/mt6785-begonia.conf
++	xorg.conf.d/11-modesetting.conf
++	xorg.conf.d/13-panfrost-swapped-dri-nodes.conf
+ "
+ 
+ build() {
+@@ -85,6 +88,17 @@ openrc() {
+ 	mkdir -p "$subpkgdir"
+ }
+ 
++x11() {
++	# With simpledrm holding the LK splash, mediatek-drm is card1 and panfrost
++	# card0; same files as soc-mediatek-mt8183.
++	install_if="$pkgname xorg-server"
++
++	install -Dm644 "$srcdir"/11-modesetting.conf \
++		-t "$subpkgdir"/usr/share/X11/xorg.conf.d
++	install -Dm644 "$srcdir"/13-panfrost-swapped-dri-nodes.conf \
++		-t "$subpkgdir"/usr/share/X11/xorg.conf.d
++}
++
+ kernel_csot() {
+ 	pkgdesc="Kernel for devices with CSOT panel"
+ 	depends="linux-postmarketos-mediatek-mt6785"
+@@ -114,4 +128,6 @@ c18b628e44b202cdf0f19dd495567abd1cfd5946ddc555ffd663b89f2dc051f088930c1bdcd74b0c
+ 64b41e71a7010df4ffffb420326a413ef1aa70486274e29206a417635ba1057136eeb8fa209c7e98a26702520e6acf8575fde15e658556ee66c2987fcce05b74  HiFi.conf
+ 1724862cb25cf03e6420a42861ddd94846ed3130f8fefc931e0cbbeda90846eceb7e38a3798b10ca4799eb244440f98e7df443c790f39faa34d67d7e24ef5054  init.conf
+ bea12bce1ef924288ad1413f5e74fd91d7e6ee82725d05dc8f705e8ab01143dd18cd2533f29466915d7ddb4d27a7cb1a2c331ea29884b64faba0e284437e28b6  mt6785-begonia.conf
++a0b1a1b2a08250d6069d283f574736ec9863c8fad882bc44ed3b61a026813d6ef39d0bd44b7fb57adb596e57f8366c905b468aef20d950fae732fef245e2e563  11-modesetting.conf
++67e94b4afa16450b74ea966eaf56b71ae7a7d2bf56e06e4e9c1b51fde588475c3500090a8e48238b144d3ee688497302f2a1275c4bb3488cf3d2ae1faf345139  13-panfrost-swapped-dri-nodes.conf
+ "
+diff --git a/device/testing/device-xiaomi-begonia/xorg.conf.d/11-modesetting.conf b/device/testing/device-xiaomi-begonia/xorg.conf.d/11-modesetting.conf
+new file mode 100644
+index 0000000000..fd2ba9853f
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/xorg.conf.d/11-modesetting.conf
+@@ -0,0 +1,4 @@
++Section "Device"
++        Identifier  "device"
++        Driver      "modesetting"
++EndSection
+diff --git a/device/testing/device-xiaomi-begonia/xorg.conf.d/13-panfrost-swapped-dri-nodes.conf b/device/testing/device-xiaomi-begonia/xorg.conf.d/13-panfrost-swapped-dri-nodes.conf
+new file mode 100644
+index 0000000000..ef0c8938bc
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/xorg.conf.d/13-panfrost-swapped-dri-nodes.conf
+@@ -0,0 +1,23 @@
++Section "ServerFlags"
++        Option          "AutoAddGPU" "off"
++        Option          "Debug" "dmabuf_capable"
++EndSection
++
++Section "OutputClass"
++        Identifier      "panfrost"
++        MatchDriver     "mediatek"
++        Driver          "modesetting"
++        Option          "PrimaryGPU" "true"
++EndSection
++
++Section "OutputClass"
++        Identifier      "kmsdev"
++        MatchDriver     "modesetting"
++        Option          "kmsdev" "/dev/dri/card1"
++EndSection
++
++Section "OutputClass"
++        Identifier      "accel"
++        MatchDriver     "modesetting"
++        Option          "AccelMethod" "glamor"
++EndSection
+-- 
+2.43.0
+
