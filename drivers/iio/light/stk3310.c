@@ -9,6 +9,7 @@
 
 #include <linux/array_size.h>
 #include <linux/bits.h>
+#include <linux/delay.h>
 #include <linux/dev_printk.h>
 #include <linux/err.h>
 #include <linux/i2c.h>
@@ -16,6 +17,7 @@
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/pm.h>
+#include <linux/pm_runtime.h>
 #include <linux/property.h>
 #include <linux/regmap.h>
 #include <linux/sprintf.h>
@@ -65,6 +67,11 @@
 #define STK3310_PS_MAX_VAL			0xFFFF
 
 #define STK3310_DRIVER_NAME			"stk3310"
+
+#define STK3310_AUTOSUSPEND_DELAY_MS		2000
+
+#define STK3310_FLAG_ALS_DR			BIT(7)
+#define STK3310_FLAG_PS_DR			BIT(6)
 
 #define STK3310_SCALE_AVAILABLE			"6.4 1.6 0.4 0.1"
 
@@ -311,6 +318,75 @@ static int stk3310_get_index(const int table[][2], int table_size,
 	return -EINVAL;
 }
 
+/*
+ * Turn on the measurements in @mask in addition to the ones already running,
+ * then wait for the first conversion. Caller must hold data->lock.
+ */
+static int stk3310_enable_channels(struct stk3310_data *data, u8 mask)
+{
+	unsigned int index, flag, ready = 0;
+	unsigned long wait_us = 0;
+	u8 state = 0;
+	int ret;
+
+	if (data->ps_enabled)
+		state |= STK3310_STATE_EN_PS;
+	if (data->als_enabled)
+		state |= STK3310_STATE_EN_ALS;
+	if ((state & mask) == mask)
+		return 0;
+
+	/* Do not take a data-ready flag left from before for the new data. */
+	ret = regmap_update_bits(data->regmap, STK3310_REG_FLAG,
+				 STK3310_FLAG_ALS_DR | STK3310_FLAG_PS_DR, 0);
+	if (ret < 0)
+		return ret;
+
+	state |= mask;
+	ret = regmap_field_write(data->reg_state, state);
+	if (ret < 0)
+		return ret;
+
+	data->ps_enabled = !!(state & STK3310_STATE_EN_PS);
+	data->als_enabled = !!(state & STK3310_STATE_EN_ALS);
+
+	/* PS and ALS are converted in turn, wait for a full cycle. */
+	if (data->ps_enabled) {
+		ret = regmap_field_read(data->reg_ps_it, &index);
+		if (ret < 0)
+			return ret;
+		wait_us += stk3310_it_table[index][0] * USEC_PER_SEC +
+			   stk3310_it_table[index][1];
+	}
+	if (data->als_enabled) {
+		ret = regmap_field_read(data->reg_als_it, &index);
+		if (ret < 0)
+			return ret;
+		wait_us += stk3310_it_table[index][0] * USEC_PER_SEC +
+			   stk3310_it_table[index][1];
+	}
+
+	if (mask & STK3310_STATE_EN_PS)
+		ready |= STK3310_FLAG_PS_DR;
+	if (mask & STK3310_STATE_EN_ALS)
+		ready |= STK3310_FLAG_ALS_DR;
+
+	/*
+	 * Wait for the first conversion. The cycle can be much longer than
+	 * the nominal integration times: the chip ID 0x52 variant needs about
+	 * 16 times as long, so that enabling PS while ALS runs takes ~90 ms
+	 * with the default settings. Allow for that plus the wake-up time,
+	 * then read anyway rather than fail the request.
+	 */
+	ret = regmap_read_poll_timeout(data->regmap, STK3310_REG_FLAG, flag,
+				       (flag & ready) == ready, 1000,
+				       32 * wait_us + 150000);
+	if (ret == -ETIMEDOUT)
+		ret = 0;
+
+	return ret;
+}
+
 static int stk3310_read_event(struct iio_dev *indio_dev,
 			      const struct iio_chan_spec *chan,
 			      enum iio_event_type type,
@@ -412,30 +488,83 @@ static int stk3310_write_event_config(struct iio_dev *indio_dev,
 				      bool state)
 {
 	int ret;
+	bool changed = false;
 	struct stk3310_data *data = iio_priv(indio_dev);
-	struct i2c_client *client = data->client;
+	struct device *dev = &data->client->dev;
+
+	/* Keep the chip powered while the proximity event is enabled. */
+	if (state) {
+		ret = pm_runtime_resume_and_get(dev);
+		if (ret < 0)
+			return ret;
+	}
+
+	mutex_lock(&data->lock);
+	if (state == data->ps_int_enabled) {
+		ret = 0;
+		goto out_unlock;
+	}
+
+	if (state) {
+		ret = stk3310_enable_channels(data, STK3310_STATE_EN_PS);
+		if (ret < 0)
+			goto out_unlock;
+	}
 
 	/* Set INT_PS value */
-	mutex_lock(&data->lock);
 	ret = regmap_field_write(data->reg_int_ps, state);
 	if (ret < 0) {
-		dev_err(&client->dev, "failed to set interrupt mode\n");
-		mutex_unlock(&data->lock);
-		return ret;
+		dev_err(dev, "failed to set interrupt mode\n");
+		goto out_unlock;
 	}
 
 	data->ps_int_enabled = state;
+	changed = true;
 
+out_unlock:
 	mutex_unlock(&data->lock);
 
-	return 0;
+	/* Drop the reference taken above, or the one held by the event. */
+	if (state != changed)
+		pm_runtime_put_autosuspend(dev);
+
+	return ret;
+}
+
+static int stk3310_read_data(struct stk3310_data *data, u8 en, u8 reg,
+			     int *val)
+{
+	struct device *dev = &data->client->dev;
+	__be16 buf;
+	int ret;
+
+	mutex_lock(&data->lock);
+	ret = stk3310_enable_channels(data, en);
+	if (ret < 0) {
+		dev_err(dev, "failed to enable sensor\n");
+		goto out_unlock;
+	}
+
+	ret = regmap_bulk_read(data->regmap, reg, &buf, sizeof(buf));
+	if (ret < 0) {
+		dev_err(dev, "register read failed\n");
+		goto out_unlock;
+	}
+
+	*val = be16_to_cpu(buf);
+	ret = IIO_VAL_INT;
+
+out_unlock:
+	mutex_unlock(&data->lock);
+
+	return ret;
 }
 
 static int stk3310_read_raw(struct iio_dev *indio_dev,
 			    struct iio_chan_spec const *chan,
 			    int *val, int *val2, long mask)
 {
-	__be16 buf;
+	u8 en;
 	int ret;
 	unsigned int index;
 	struct stk3310_data *data = iio_priv(indio_dev);
@@ -448,16 +577,17 @@ static int stk3310_read_raw(struct iio_dev *indio_dev,
 
 	switch (mask) {
 	case IIO_CHAN_INFO_RAW:
-		mutex_lock(&data->lock);
-		ret = regmap_bulk_read(map, chan->address, &buf, sizeof(buf));
-		if (ret < 0) {
-			dev_err(&client->dev, "register read failed\n");
-			mutex_unlock(&data->lock);
+		/* stk36c61 color/clear channels are part of the ALS block. */
+		en = chan->type == IIO_PROXIMITY ? STK3310_STATE_EN_PS :
+						    STK3310_STATE_EN_ALS;
+
+		ret = pm_runtime_resume_and_get(&client->dev);
+		if (ret < 0)
 			return ret;
-		}
-		*val = be16_to_cpu(buf);
-		mutex_unlock(&data->lock);
-		return IIO_VAL_INT;
+
+		ret = stk3310_read_data(data, en, chan->address, val);
+		pm_runtime_put_autosuspend(&client->dev);
+		return ret;
 	case IIO_CHAN_INFO_INT_TIME:
 		if (chan->type == IIO_PROXIMITY)
 			ret = regmap_field_read(data->reg_ps_it, &index);
@@ -585,8 +715,7 @@ static int stk3310_set_state(struct stk3310_data *data, u8 state)
 	ret = regmap_field_write(data->reg_state, state);
 	if (ret < 0) {
 		dev_err(&client->dev, "failed to change sensor state\n");
-	} else if (state != STK3310_STATE_STANDBY) {
-		/* Don't reset the 'enabled' flags if we're going in standby */
+	} else {
 		data->ps_enabled  = !!(state & STK3310_STATE_EN_PS);
 		data->als_enabled = !!(state & STK3310_STATE_EN_ALS);
 	}
@@ -599,7 +728,6 @@ static int stk3310_init(struct iio_dev *indio_dev)
 {
 	int ret;
 	int chipid;
-	u8 state;
 	struct stk3310_data *data = iio_priv(indio_dev);
 	struct i2c_client *client = data->client;
 
@@ -611,21 +739,24 @@ static int stk3310_init(struct iio_dev *indio_dev)
 	if (ret < 0)
 		dev_info(&client->dev, "new unknown chip id: 0x%x\n", chipid);
 
-	state = STK3310_STATE_EN_ALS | STK3310_STATE_EN_PS;
-	ret = stk3310_set_state(data, state);
+	/*
+	 * Measurements are enabled on demand, keep the chip in standby and
+	 * the PS interrupt off until it is requested through the event
+	 * interface.
+	 */
+	ret = stk3310_set_state(data, STK3310_STATE_STANDBY);
 	if (ret < 0) {
-		dev_err(&client->dev, "failed to enable sensor");
+		dev_err(&client->dev, "failed to put sensor in standby");
 		return ret;
 	}
 
-	/* Enable PS interrupts */
-	ret = regmap_field_write(data->reg_int_ps, STK3310_PSINT_EN);
+	ret = regmap_field_write(data->reg_int_ps, 0);
 	if (ret < 0) {
-		dev_err(&client->dev, "failed to enable interrupts!\n");
+		dev_err(&client->dev, "failed to disable interrupts!\n");
 		return ret;
 	}
 
-	data->ps_int_enabled = true;
+	data->ps_int_enabled = false;
 	data->ps_thdh = STK3310_PS_MAX_VAL;
 
 	return 0;
@@ -762,6 +893,14 @@ static int stk3310_probe(struct i2c_client *client)
 	if (ret < 0)
 		return ret;
 
+	/* The chip is in standby, which matches the initial runtime PM state. */
+	pm_runtime_set_autosuspend_delay(&client->dev,
+					 STK3310_AUTOSUSPEND_DELAY_MS);
+	pm_runtime_use_autosuspend(&client->dev);
+	ret = devm_pm_runtime_enable(&client->dev);
+	if (ret)
+		return ret;
+
 	if (client->irq > 0) {
 		ret = devm_request_threaded_irq(&client->dev, client->irq,
 						stk3310_irq_handler,
@@ -789,9 +928,14 @@ err_standby:
 static void stk3310_remove(struct i2c_client *client)
 {
 	struct iio_dev *indio_dev = i2c_get_clientdata(client);
+	struct stk3310_data *data = iio_priv(indio_dev);
 
 	iio_device_unregister(indio_dev);
-	stk3310_set_state(iio_priv(indio_dev), STK3310_STATE_STANDBY);
+	stk3310_set_state(data, STK3310_STATE_STANDBY);
+
+	/* Drop the reference held by an enabled proximity event. */
+	if (data->ps_int_enabled)
+		pm_runtime_put_noidle(&client->dev);
 }
 
 static int stk3310_suspend(struct device *dev)
@@ -809,23 +953,18 @@ static int stk3310_suspend(struct device *dev)
 		}
 	}
 
-	return stk3310_set_state(data, STK3310_STATE_STANDBY);
+	return pm_runtime_force_suspend(dev);
 }
 
 static int stk3310_resume(struct device *dev)
 {
-	u8 state = 0;
 	struct stk3310_data *data;
 	__be16 buf;
 	int ret;
 
 	data = iio_priv(i2c_get_clientdata(to_i2c_client(dev)));
-	if (data->ps_enabled)
-		state |= STK3310_STATE_EN_PS;
-	if (data->als_enabled)
-		state |= STK3310_STATE_EN_ALS;
 
-	ret = stk3310_set_state(data, state);
+	ret = pm_runtime_force_resume(dev);
 	if (ret < 0)
 		return ret;
 
@@ -858,8 +997,31 @@ static int stk3310_resume(struct device *dev)
 	return 0;
 }
 
-static DEFINE_SIMPLE_DEV_PM_OPS(stk3310_pm_ops, stk3310_suspend,
-				stk3310_resume);
+static int stk3310_runtime_suspend(struct device *dev)
+{
+	struct stk3310_data *data = iio_priv(dev_get_drvdata(dev));
+
+	return stk3310_set_state(data, STK3310_STATE_STANDBY);
+}
+
+static int stk3310_runtime_resume(struct device *dev)
+{
+	struct stk3310_data *data = iio_priv(dev_get_drvdata(dev));
+	int ret = 0;
+
+	/* Other measurements are enabled when they are read. */
+	mutex_lock(&data->lock);
+	if (data->ps_int_enabled)
+		ret = stk3310_enable_channels(data, STK3310_STATE_EN_PS);
+	mutex_unlock(&data->lock);
+
+	return ret;
+}
+
+static const struct dev_pm_ops stk3310_pm_ops = {
+	SYSTEM_SLEEP_PM_OPS(stk3310_suspend, stk3310_resume)
+	RUNTIME_PM_OPS(stk3310_runtime_suspend, stk3310_runtime_resume, NULL)
+};
 
 static const struct i2c_device_id stk3310_i2c_id[] = {
 	{ .name = "stk3013", .driver_data = (kernel_ulong_t)&stk3310_chip_info },
@@ -893,7 +1055,7 @@ static struct i2c_driver stk3310_driver = {
 	.driver = {
 		.name = "stk3310",
 		.of_match_table = stk3310_of_match,
-		.pm = pm_sleep_ptr(&stk3310_pm_ops),
+		.pm = pm_ptr(&stk3310_pm_ops),
 		.acpi_match_table = stk3310_acpi_id,
 	},
 	.probe =        stk3310_probe,
