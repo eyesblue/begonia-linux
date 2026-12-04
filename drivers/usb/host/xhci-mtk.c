@@ -442,8 +442,15 @@ static int xhci_mtk_vregs_get(struct xhci_hcd_mtk *mtk)
 {
 	struct regulator_bulk_data *supplies = mtk->supplies;
 
-	supplies[0].supply = "vbus";
-	supplies[1].supply = "vusb33";
+	/* vbus is optional: it may be switched by a type-c port controller */
+	mtk->vbus = devm_regulator_get_optional(mtk->dev, "vbus");
+	if (IS_ERR(mtk->vbus)) {
+		if (PTR_ERR(mtk->vbus) != -ENODEV)
+			return PTR_ERR(mtk->vbus);
+		mtk->vbus = NULL;
+	}
+
+	supplies[0].supply = "vusb33";
 
 	return devm_regulator_bulk_get(mtk->dev, BULK_VREGS_NUM, supplies);
 }
@@ -575,9 +582,15 @@ static int xhci_mtk_probe(struct platform_device *pdev)
 	pm_runtime_enable(dev);
 	pm_runtime_get_sync(dev);
 
+	if (mtk->vbus) {
+		ret = regulator_enable(mtk->vbus);
+		if (ret)
+			goto disable_pm;
+	}
+
 	ret = regulator_bulk_enable(BULK_VREGS_NUM, mtk->supplies);
 	if (ret)
-		goto disable_pm;
+		goto disable_vbus;
 
 	ret = clk_bulk_prepare_enable(BULK_CLKS_NUM, mtk->clks);
 	if (ret)
@@ -697,6 +710,10 @@ disable_clk:
 disable_ldos:
 	regulator_bulk_disable(BULK_VREGS_NUM, mtk->supplies);
 
+disable_vbus:
+	if (mtk->vbus)
+		regulator_disable(mtk->vbus);
+
 disable_pm:
 	pm_runtime_put_noidle(dev);
 	pm_runtime_disable(dev);
@@ -729,6 +746,8 @@ static void xhci_mtk_remove(struct platform_device *pdev)
 	xhci_mtk_sch_exit(mtk);
 	clk_bulk_disable_unprepare(BULK_CLKS_NUM, mtk->clks);
 	regulator_bulk_disable(BULK_VREGS_NUM, mtk->supplies);
+	if (mtk->vbus)
+		regulator_disable(mtk->vbus);
 
 	pm_runtime_disable(dev);
 	pm_runtime_put_noidle(dev);
