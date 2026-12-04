@@ -1,0 +1,210 @@
+From 59e206f4d21c2811152f55a45d1e9d158baa0fb1 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 06:59:44 +0800
+Subject: [PATCH 1/2] linux-postmarketos-mediatek-mt6785: ambient light sensor
+ on TSL2591 (7.3.7-r17)
+
+The ambient light sensor of begonia is a separate chip at 0x39 on the
+sensor I2C bus (ID 0x52, called "tsl2560" by the stock SCP firmware),
+not the ALS part of the STK3332 proximity sensor at 0x47, which always
+reads 0. It is register compatible with the TSL2591.
+
+- 0201 iio: light: tsl2591: do not fail the probe on an unknown device
+  ID (print a message instead, as stk3310 does).
+- 0202 arm64: dts: mediatek: begonia: add the light sensor at 0x39 as
+  "amstaos,tsl2591" (interrupt line unknown, polled).
+- config: CONFIG_TSL2591=m.
+
+Upstream sources checked: Linux 7.3 drivers/iio/light and bindings
+(no TSL2540/TSL2560-style driver; tsl2591 history up to 7.3),
+mt6785-mainline, the stock SCP firmware (stk3332.c for proximity,
+tsl2560.c for light, alsps_separate.c). Register behaviour verified
+with i2c-tools on the device before using the TSL2591 driver.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...1-do-not-fail-the-probe-on-an-unknow.patch | 56 +++++++++++++++++++
+ ...ek-begonia-add-the-ambient-light-sen.patch | 42 ++++++++++++++
+ .../APKBUILD                                  |  8 ++-
+ .../begonia.config                            |  1 +
+ ...onfig-postmarketos-mediatek-mt6785.aarch64 |  2 +-
+ 5 files changed, 106 insertions(+), 3 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0201-iio-light-tsl2591-do-not-fail-the-probe-on-an-unknow.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0202-arm64-dts-mediatek-begonia-add-the-ambient-light-sen.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0201-iio-light-tsl2591-do-not-fail-the-probe-on-an-unknow.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0201-iio-light-tsl2591-do-not-fail-the-probe-on-an-unknow.patch
+new file mode 100644
+index 0000000000..46673b7030
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0201-iio-light-tsl2591-do-not-fail-the-probe-on-an-unknow.patch
+@@ -0,0 +1,56 @@
++From 610cea6ad67b1df269be88baa4ec501b5b54c5a3 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Sat, 5 Dec 2026 06:42:06 +0800
++Subject: [PATCH 201/202] iio: light: tsl2591: do not fail the probe on an
++ unknown device ID
++
++The ambient light sensor of the Xiaomi Redmi Note 8 Pro (begonia) at
++0x39 on the sensor I2C bus reports device ID 0x52 (revision 0x01)
++instead of 0x50. The stock firmware calls it "tsl2560". Its register
++map behaves like the TSL2591: CONTROL (0x01) bits 5:4 select the gain
++and bits 2:0 the integration time, STATUS is at 0x13, CH0/CH1 data at
++0x14..0x17, and the counts scale with the TSL2591 gain and
++integration-time steps (measured with i2c-tools: 400 ms/428x 20
++counts, 100 ms/9876x 121 counts, 100 ms/1x and 25x 0 counts).
++
++Only print a message for unknown IDs and carry on, the same way
++stk3310 handles unknown chip IDs, so that "amstaos,tsl2591" can be
++used for such register compatible parts.
++
++Upstream sources checked: Linux 7.3 drivers/iio/light (tsl2563,
++tsl2583, tsl2591, tsl2772; there is no TSL2540/TSL2560-style driver),
++the tsl2591 git history up to 7.3, mt6785-mainline, and the stock
++SCP firmware strings (stk3332.c for proximity, tsl2560.c for light,
++alsps_separate.c).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/iio/light/tsl2591.c | 12 ++++++++----
++ 1 file changed, 8 insertions(+), 4 deletions(-)
++
++diff --git a/drivers/iio/light/tsl2591.c b/drivers/iio/light/tsl2591.c
++index f56d31404c..ef4c3c96c2 100644
++--- a/drivers/iio/light/tsl2591.c
+++++ b/drivers/iio/light/tsl2591.c
++@@ -1099,10 +1099,14 @@ static int tsl2591_probe(struct i2c_client *client)
++ 		return ret;
++ 	}
++ 	ret = FIELD_GET(TSL2591_DEVICE_ID_MASK, ret);
++-	if (ret != TSL2591_DEVICE_ID_VAL) {
++-		dev_err(&client->dev, "Device ID: %#04x unknown\n", ret);
++-		return -EINVAL;
++-	}
+++	/*
+++	 * Register compatible parts report other IDs, e.g. 0x52 on the
+++	 * Xiaomi Redmi Note 8 Pro. Do not fail the probe for them, so that
+++	 * the "amstaos,tsl2591" compatible can be used as a fallback.
+++	 */
+++	if (ret != TSL2591_DEVICE_ID_VAL)
+++		dev_info(&client->dev, "Unknown device ID %#04x, assuming TSL2591 compatible\n",
+++			 ret);
++ 
++ 	indio_dev->channels = tsl2591_channels;
++ 	indio_dev->num_channels = ARRAY_SIZE(tsl2591_channels);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0202-arm64-dts-mediatek-begonia-add-the-ambient-light-sen.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0202-arm64-dts-mediatek-begonia-add-the-ambient-light-sen.patch
+new file mode 100644
+index 0000000000..835519b1b3
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0202-arm64-dts-mediatek-begonia-add-the-ambient-light-sen.patch
+@@ -0,0 +1,42 @@
++From 029362876c61f95ae92f08372b9930cbb397533a Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Sat, 5 Dec 2026 06:42:06 +0800
++Subject: [PATCH 202/202] arm64: dts: mediatek: begonia: add the ambient light
++ sensor
++
++The ambient light sensor is a separate chip at 0x39 on the sensor I2C
++bus, not the ALS part of the STK3332 proximity sensor at 0x47, which
++always reads 0 on this board. The stock SCP firmware drives proximity
++with stk3332.c and light with tsl2560.c (alsps_separate.c). The chip
++is register compatible with the TSL2591, so describe it with
++"amstaos,tsl2591". Its interrupt line is not known, so the driver
++polls.
++
++Upstream sources checked: Documentation/devicetree/bindings/iio/light
++(amstaos,tsl2591.yaml has no supply properties; the chip is powered
++together with the other sensors), mt6785-mainline begonia DT.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi      | 5 +++++
++ 1 file changed, 5 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 3c21175d54..d6bd4fbc44 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -407,6 +407,11 @@ magnetometer@c {
++ 		vid-supply = <&mt6359_vio18_ldo_reg>;
++ 	};
++ 
+++	light-sensor@39 {
+++		compatible = "amstaos,tsl2591";
+++		reg = <0x39>;
+++	};
+++
++ 	proximity@47 {
++ 		compatible = "sensortek,stk3310";
++ 		reg = <0x47>;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 745c6202fa..185d99a0ab 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.3.7
+-pkgrel=16
++pkgrel=17
+ pkgdesc="Linux stable with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -242,6 +242,8 @@ source="
+ 	0198-iio-imu-bmi160-add-runtime-power-management.patch
+ 	0199-arm64-dts-mediatek-mt6785-add-PSCI-CPU-idle-states.patch
+ 	0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch
++	0201-iio-light-tsl2591-do-not-fail-the-probe-on-an-unknow.patch
++	0202-arm64-dts-mediatek-begonia-add-the-ambient-light-sen.patch
+ "
+ builddir="$srcdir/linux-$pkgver"
+ 
+@@ -277,7 +279,7 @@ package() {
+ sha512sums="
+ 059559fee90cab22a85530deb5c336633be7f710691bf242e05082d48820b8e56c9335cf2e0c87dbadf5fd562fd0c0a2aa2f539931129dc4437e53bf56ace0d6  linux-7.3.7.tar.xz
+ 4b777c3faa8a201413ee501906b4bddec007ff24f491a68d3fd915b51ea2dceb9b07fb7b6e26e577129822547f49d9c7f48c580004080404a495f08e568afbde  mt6785-conn-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
+-5945ecba560ca82296f243eb8d7b4510bfc86709c6a50b679dc74a580d4972c396f4cbe612067e757cc5138555c539e2f8f86db9fc46262429d412f659129bc1  config-postmarketos-mediatek-mt6785.aarch64
++54d7c79d370fcfc86c9c716e4b64f9f27cba2f77ab2d96e72f6a68872f71853b0660c6a99a9e38eed3139cffb8ea392219146eb5a0c83b80b1c24ba72cba122f  config-postmarketos-mediatek-mt6785.aarch64
+ 211a3f0e1d4542ff68357ccc0996787359b9f48ef3ac5155096e1b46565bd38ffaa55abfcb14e6707de57dcabedfec0acc386acd354d887aec35478809cf4955  0001-dt-bindings-arm-mediatek-Add-MT6785-Xiaomi-Redmi-Not.patch
+ d92534d234955e47aced49ca2fb4058923b50e564d8045916b9096589e584014943e26acbac3fa39ccf9a6afd5cddc4d3adb8b553150a3b0a829a647207566c5  0002-dt-bindings-interrupt-controller-mediatek-mt6577-sys.patch
+ d4f618a4e4afafdae24e9f19d030841d8eab8424c32b6afa2c9837559df964bd53c818cad3f52494b8547caca4dd7127ebf31d743ae0d54dc4072ab9ec193f20  0003-dt-bindings-timer-mediatek-Add-support-for-MT6785.patch
+@@ -478,4 +480,6 @@ f2140260e69c32e6ae4928e67ecdcbbb3703b30a92a49bf996e68a73e255b404ee27d25cce48c0f9
+ 57b221a699a92c5c15d008908a73613d4cb42573fb3ec8b9fa808231fbb999fee4cff4e9e9edb7799dee1c661a29c66bfd3a73b3a5d43b22f604c6552043710b  0198-iio-imu-bmi160-add-runtime-power-management.patch
+ 306becb2be2b9e6994c1a5411fa6aa0ab4ad4f137c56ed137b3f4086117485814dd0f51a5866689bde4f2110c54b6cbe69ff8d09136b2ecb8bad3457709f7b68  0199-arm64-dts-mediatek-mt6785-add-PSCI-CPU-idle-states.patch
+ d79b57b9bf4e41f3d14f31cfdd78b81ecf7944f56904e214851b7ab862abceac7d0cf80894e61f4efc1db186b83bb461583d6a023fe43498ede852806a88faa5  0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch
++0cebb4df1ef6dcb0a405367924a215bb0b0e0f7ec83c2e4586e140ee17426dcd66e8e948d74f31977dcc97b7267ba9643686e0f0df1d031c90f714dbef3a7ef9  0201-iio-light-tsl2591-do-not-fail-the-probe-on-an-unknow.patch
++2eb129e5b237f6a1637aefe8016843d9ee4225b233936d463dbd686fe48199a6cc62c9df2bc564b24a8380815daade8f82c0889352dc8eabaf925bd3ffe6bbfd  0202-arm64-dts-mediatek-begonia-add-the-ambient-light-sen.patch
+ "
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config b/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config
+index e6ce8f7695..0a2f1842ea 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config
+@@ -20,6 +20,7 @@ CONFIG_MTK_WMT_FWPORT=m
+ CONFIG_MTK_WMT_FWPORT_BTIF=m
+ CONFIG_REGULATOR_LM363X=m
+ CONFIG_STK3310=m
++CONFIG_TSL2591=m
+ CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS_CORE=m
+ CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS_SPI=m
+ CONFIG_USB_NET_CDC_EEM=m
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64 b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+index 6a2d84b3fe..64831551c8 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+@@ -8515,7 +8515,7 @@ CONFIG_STK3310=m
+ # CONFIG_TCS3472 is not set
+ # CONFIG_SENSORS_TSL2563 is not set
+ # CONFIG_TSL2583 is not set
+-# CONFIG_TSL2591 is not set
++CONFIG_TSL2591=m
+ # CONFIG_TSL2772 is not set
+ # CONFIG_TSL4531 is not set
+ # CONFIG_US5182D is not set
+-- 
+2.43.0
+

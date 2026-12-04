@@ -1,0 +1,79 @@
+From e4496ec231cf54ab2c0e8378e330f0ae41378fe8 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 06:59:44 +0800
+Subject: [PATCH 2/2] device-xiaomi-begonia: use stk3310 only for proximity in
+ iio-sensor-proxy (7-r17)
+
+The ALS channel of the STK3332 (stk3310 driver) always reads 0 on
+begonia; light comes from the TSL2591 compatible chip at 0x39 (kernel
+7.3.7-r17). With both exposing illuminance, iio-sensor-proxy could pick
+either. 99-begonia-iio-sensor-proxy.rules sets IIO_SENSOR_PROXY_TYPE of
+stk3310 to iio-poll-proximity only.
+
+Upstream sources checked: iio-sensor-proxy 3.9 udev rules (no other way
+to exclude a device), pmaports device-google-trogdor
+99-google-trogdor-accel.rules (same override pattern),
+postmarketos-base-ui 90-iio-sensor-proxy-proximity-sensor-enable.rules.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../99-begonia-iio-sensor-proxy.rules                     | 6 ++++++
+ device/testing/device-xiaomi-begonia/APKBUILD             | 8 +++++++-
+ 2 files changed, 13 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/99-begonia-iio-sensor-proxy.rules
+
+diff --git a/device/testing/device-xiaomi-begonia/99-begonia-iio-sensor-proxy.rules b/device/testing/device-xiaomi-begonia/99-begonia-iio-sensor-proxy.rules
+new file mode 100644
+index 0000000000..fcfd28c2a1
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/99-begonia-iio-sensor-proxy.rules
+@@ -0,0 +1,6 @@
++# The ALS part of the STK3332 proximity sensor (stk3310 driver, 0x47)
++# always reads 0 on begonia; the ambient light sensor is the separate
++# TSL2591 compatible chip at 0x39. Only use stk3310 for proximity, so
++# that iio-sensor-proxy does not pick it as the light sensor.
++
++SUBSYSTEM=="iio", ACTION!="remove", ATTR{name}=="stk3310", ENV{IIO_SENSOR_PROXY_TYPE}="iio-poll-proximity"
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index fa65858385..1d76c25dbb 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=16
++pkgrel=17
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -30,6 +30,7 @@ subpackages="
+ source="
+ 	60-begonia-usb-runtime-pm.rules
+ 	80-device-xiaomi-begonia.preset
++	99-begonia-iio-sensor-proxy.rules
+ 	NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
+ 	NetworkManager-conf.d-wifi-powersave.conf
+ 	console-power-key
+@@ -93,6 +94,10 @@ package() {
+ 	install -Dm644 "$srcdir"/60-begonia-usb-runtime-pm.rules \
+ 		-t "$pkgdir"/usr/lib/udev/rules.d/
+ 
++	# Light from the TSL2591 compatible chip only, stk3310 for proximity
++	install -Dm644 "$srcdir"/99-begonia-iio-sensor-proxy.rules \
++		-t "$pkgdir"/usr/lib/udev/rules.d/
++
+ 	# Reboot into fastboot: the rtc reboot-mode node stores "bootloader"
+ 	install -Dm755 "$srcdir"/reboot-bootloader -t "$pkgdir"/usr/bin/
+ 
+@@ -158,6 +163,7 @@ kernel_tianma() {
+ sha512sums="
+ 2f040005a712337d0dd7fa54f219aa61105cb96a6ddb51d1236a44cb33a69ebb2949da006d6bfb2ffad1e9407b8f1f9d09fcf5ed84481ad7a928011412472d63  60-begonia-usb-runtime-pm.rules
+ c2f37c920d941901c7d08ad5b8652527df0cba03be333dec58c4ee1677b49ed504a28874e1a33f57efcb2556479ac93d88bf14e9b57e787c6361b2199d07b734  80-device-xiaomi-begonia.preset
++ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5ccfc01ce4717de0f10b468a9cf0a12102607f292d68cc846  99-begonia-iio-sensor-proxy.rules
+ 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
+ 448a8ee31a5b443db5c6f18b56ec0df379deba3cc24d0b080e4c7d290712586c3e19e3a650610dcfe5d75da7f5f3c84c3fbfdf0e4750db6d3272a791f0abda62  NetworkManager-conf.d-wifi-powersave.conf
+ 2678a422007e2427009d95d98c8a19e8dc28dbd27a139297f30d677f5f7905fc90ccd012f0e96c5a0057180b7805bd09776c68b8c4e101397891ecfbd8a245ea  console-power-key
+-- 
+2.43.0
+
