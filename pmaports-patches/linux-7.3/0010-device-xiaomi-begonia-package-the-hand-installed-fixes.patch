@@ -1,0 +1,272 @@
+73e7277c9c device-xiaomi-begonia: package the hand-installed fixes (7-r12)
+From 73e7277c9c66521c5a41a2c1c0084f5a9337939a Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 21:39:20 +0800
+Subject: [PATCH] device-xiaomi-begonia: package the hand-installed fixes
+ (7-r12)
+
+These lived only on the test phone (/usr/local, /etc); move them into
+the device package so that an installed image has them:
+
+- 90-begonia-watchdog.conf: systemd hardware watchdog (mtk_wdt), as
+  device-google-gru ships its 90-gru-watchdog.conf.
+- reboot-bootloader: reboot into fastboot through the rtc reboot-mode
+  "bootloader" reason. Not named fastboot, which android-tools provides.
+- -buffyboard subpackage, install_if postmarketos-ui-buffyboard (like the
+  UI-specific device subpackages of other devices): a keyd config that
+  hands the power key to console-power-key, which blanks and unblanks the
+  framebuffer console and, when Xorg owns the active VT, switches the
+  monitor through X DPMS (the keyd grab keeps the key from X); and
+  console-unblank-watch, which has buffyboard redraw after the kernel
+  unblanks the console on its own. Other UIs keep their own power key
+  handling.
+
+Upstream sources checked: pmaports device packages (systemd watchdog in
+device-google-gru, install_if on postmarketos-ui-* subpackages),
+cros-keyboard-map (keyd config in a package), postmarketos-base (logind
+HandlePowerKey=ignore, keyd enabled by 90-base.preset), buffybox (no
+power key or unblank handling).
+
+Tested on begonia: files owned by the packages, keyd and
+console-unblank-watch active, RuntimeWatchdogUSec 30s.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../80-device-xiaomi-begonia.preset           |  1 +
+ device/testing/device-xiaomi-begonia/APKBUILD | 41 ++++++++++++++++++-
+ .../device-xiaomi-begonia/console-power-key   | 31 ++++++++++++++
+ .../console-unblank-watch                     | 17 ++++++++
+ .../console-unblank-watch.service             | 12 ++++++
+ .../device-xiaomi-begonia/keyd-power-key.conf |  7 ++++
+ .../device-xiaomi-begonia/reboot-bootloader   |  7 ++++
+ .../systemd-begonia-watchdog.conf             |  3 ++
+ 8 files changed, 117 insertions(+), 2 deletions(-)
+ create mode 100755 device/testing/device-xiaomi-begonia/console-power-key
+ create mode 100644 device/testing/device-xiaomi-begonia/console-unblank-watch
+ create mode 100644 device/testing/device-xiaomi-begonia/console-unblank-watch.service
+ create mode 100644 device/testing/device-xiaomi-begonia/keyd-power-key.conf
+ create mode 100644 device/testing/device-xiaomi-begonia/reboot-bootloader
+ create mode 100644 device/testing/device-xiaomi-begonia/systemd-begonia-watchdog.conf
+
+diff --git a/device/testing/device-xiaomi-begonia/80-device-xiaomi-begonia.preset b/device/testing/device-xiaomi-begonia/80-device-xiaomi-begonia.preset
+index 36c5b0ce37..9ff4ab1bf6 100644
+--- a/device/testing/device-xiaomi-begonia/80-device-xiaomi-begonia.preset
++++ b/device/testing/device-xiaomi-begonia/80-device-xiaomi-begonia.preset
+@@ -1 +1,2 @@
+ enable mediatek-wifi.service
++enable console-unblank-watch.service
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 3cbfc43ee0..25c4a69508 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=11
++pkgrel=12
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -24,17 +24,24 @@ subpackages="
+ 	$pkgname-kernel-csot:kernel_csot
+ 	$pkgname-kernel-tianma:kernel_tianma
+ 	$pkgname-x11
++	$pkgname-buffyboard:buffyboard
+ "
+ source="
+ 	80-device-xiaomi-begonia.preset
+ 	NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
++	console-power-key
++	console-unblank-watch
++	console-unblank-watch.service
+ 	deviceinfo
+ 	kernel-cmdline.conf
++	keyd-power-key.conf
+ 	mediatek-wifi.initd
+ 	mediatek-wifi.service
+ 	mediatek-wifi.sh
+ 	modules-initfs
+ 	modules-load.conf
++	reboot-bootloader
++	systemd-begonia-watchdog.conf
+ 	ucm2/HiFi.conf
+ 	ucm2/init.conf
+ 	ucm2/mt6785-begonia.conf
+@@ -73,6 +80,13 @@ package() {
+ 	install -Dm644 "$srcdir/80-device-xiaomi-begonia.preset" \
+ 		-t "$pkgdir/usr/lib/systemd/system-preset/"
+ 
++	# Hardware watchdog through systemd (mtk_wdt), like device-google-gru
++	install -Dm644 "$srcdir"/systemd-begonia-watchdog.conf \
++		"$pkgdir"/usr/lib/systemd/system.conf.d/90-begonia-watchdog.conf
++
++	# Reboot into fastboot: the rtc reboot-mode node stores "bootloader"
++	install -Dm755 "$srcdir"/reboot-bootloader -t "$pkgdir"/usr/bin/
++
+ 	# ALSA UCM for the mt6785-mt6359 card (speaker on TFA9874, rest on MT6359)
+ 	install -Dm644 -t "$pkgdir"/usr/share/alsa/ucm2/MediaTek/mt6785-begonia/ \
+ 		"$srcdir"/HiFi.conf \
+@@ -99,6 +113,23 @@ x11() {
+ 		-t "$subpkgdir"/usr/share/X11/xorg.conf.d
+ }
+ 
++buffyboard() {
++	# Power key and unblank handling for the framebuffer console UI. keyd
++	# grabs the power key, so the script also switches an X session's
++	# monitor through DPMS when Xorg owns the active VT.
++	pkgdesc="Xiaomi Redmi Note 8 Pro: power key for the buffyboard console"
++	install_if="$pkgname postmarketos-ui-buffyboard"
++	depends="keyd"
++
++	install -Dm755 "$srcdir"/console-power-key \
++		"$srcdir"/console-unblank-watch \
++		-t "$subpkgdir"/usr/libexec/
++	install -Dm644 "$srcdir"/console-unblank-watch.service \
++		-t "$subpkgdir"/usr/lib/systemd/system/
++	install -Dm644 "$srcdir"/keyd-power-key.conf \
++		"$subpkgdir"/etc/keyd/begonia-power-key.conf
++}
++
+ kernel_csot() {
+ 	pkgdesc="Kernel for devices with CSOT panel"
+ 	depends="linux-postmarketos-mediatek-mt6785"
+@@ -116,15 +147,21 @@ kernel_tianma() {
+ }
+ 
+ sha512sums="
+-6c08e34a59e2cae5bfcf80cd073c038b5f8b9469b752ce8b527f111b58a559d89badcfcccaa0af1d49fca17750b44e9683f2db3cd05aa82475092de9e36e3a45  80-device-xiaomi-begonia.preset
++c2f37c920d941901c7d08ad5b8652527df0cba03be333dec58c4ee1677b49ed504a28874e1a33f57efcb2556479ac93d88bf14e9b57e787c6361b2199d07b734  80-device-xiaomi-begonia.preset
+ 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
++2678a422007e2427009d95d98c8a19e8dc28dbd27a139297f30d677f5f7905fc90ccd012f0e96c5a0057180b7805bd09776c68b8c4e101397891ecfbd8a245ea  console-power-key
++3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
++d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+ 946428dbb6bb8c6140eec5f022e00f113408a315394873387410d2db4e916af7e915475211cc3cb826ce62ccdf9c015e093813cea246a1f9bd3e0c53aa75a978  kernel-cmdline.conf
++a0a1fb1c034e4ffd58ba8e90ae3ae689276f3b11096e399c7017f4197f39ae3e6e976e849013094b734f86fb144529824b3a373f186efcdb8a386d8d043d5a04  keyd-power-key.conf
+ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+ 85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
+ dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+ c18b628e44b202cdf0f19dd495567abd1cfd5946ddc555ffd663b89f2dc051f088930c1bdcd74b0cf0dda4fe7e5e6f59cb49ffbd8c0d94046f649d2801e80d36  modules-initfs
+ 778f8b535d99a2b9fa8a55cbfe50bcb2012ba52f64e9be4b0609bebaf26f6fc3f3ebdf878c32b3a342508e26b5cf2057d922e4150b242e9a0d04b1f0a8a1a360  modules-load.conf
++97f1de0ad0aa9b73705835dc707706963c6e48aea27cf7b67f483a73b9ce61cd1fa0bc3cbab15a97858982b51e5672d647aac8adbc209a40b3dd732fde62320f  reboot-bootloader
++a21fc69bc090bc408548996530ac9f643fb3695613bd941a28d5f2019fb58afb303b62dc4816ccb5e89731a1fdd0cb0faa8f3697b529b13c28639545b8f7b541  systemd-begonia-watchdog.conf
+ 64b41e71a7010df4ffffb420326a413ef1aa70486274e29206a417635ba1057136eeb8fa209c7e98a26702520e6acf8575fde15e658556ee66c2987fcce05b74  HiFi.conf
+ 1724862cb25cf03e6420a42861ddd94846ed3130f8fefc931e0cbbeda90846eceb7e38a3798b10ca4799eb244440f98e7df443c790f39faa34d67d7e24ef5054  init.conf
+ bea12bce1ef924288ad1413f5e74fd91d7e6ee82725d05dc8f705e8ab01143dd18cd2533f29466915d7ddb4d27a7cb1a2c331ea29884b64faba0e284437e28b6  mt6785-begonia.conf
+diff --git a/device/testing/device-xiaomi-begonia/console-power-key b/device/testing/device-xiaomi-begonia/console-power-key
+new file mode 100755
+index 0000000000..974de7bb24
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/console-power-key
+@@ -0,0 +1,31 @@
++#!/bin/sh
++# Power key on the framebuffer console: switch the display (panel and
++# backlight) off when it is on, back on when it is off. Run by keyd,
++# which grabs the power key, so the kernel does not also unblank on it.
++#
++# When an X server owns the active VT (XFCE through lightdm), the grab
++# also keeps the key from X, so toggle the monitor through X DPMS there.
++vt=$(cat /sys/class/tty/tty0/active)
++if [ "$vt" != tty1 ]; then
++	for c in /proc/[0-9]*/cmdline; do
++		args=$(tr '\0' ' ' 2>/dev/null <"$c") || continue
++		case "$args" in
++		*Xorg*" vt${vt#tty} "*) ;;
++		*) continue ;;
++		esac
++		command -v xset >/dev/null || exit 0
++		export DISPLAY=$(echo "$args" | grep -o ' :[0-9]*' | head -n1 | tr -d ' ')
++		export XAUTHORITY=$(echo "$args" | grep -o -- '-auth [^ ]*' | cut -d' ' -f2)
++		if xset q 2>/dev/null | grep -q 'Monitor is On'; then
++			exec xset dpms force off
++		fi
++		exec xset dpms force on
++	done
++fi
++if grep -qx On /sys/class/drm/card*-*/dpms 2>/dev/null; then
++	TERM=linux exec setterm --blank force </dev/tty1 >/dev/tty1
++fi
++# Unblanking redraws the whole console (synchronously, before setterm
++# returns), keyboard area included; have buffyboard redraw right away.
++TERM=linux setterm --blank poke </dev/tty1 >/dev/tty1
++exec systemctl kill -s SIGUSR1 --kill-whom=main buffyboard.service
+diff --git a/device/testing/device-xiaomi-begonia/console-unblank-watch b/device/testing/device-xiaomi-begonia/console-unblank-watch
+new file mode 100644
+index 0000000000..68817ec0d6
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/console-unblank-watch
+@@ -0,0 +1,17 @@
++#!/bin/sh
++# Redraw the buffyboard keyboard whenever the console is unblanked.
++#
++# Unblanking makes fbcon redraw the whole screen, keyboard area included.
++# The power-key script asks buffyboard to redraw, but the kernel also
++# unblanks on its own for any key event (touch, a Bluetooth keyboard or
++# mouse with extra keys, ...), and then nobody does. The DRM connector's
++# dpms attribute cannot be polled, so check it once a second.
++prev=On
++while :; do
++	cur=$(cat /sys/class/drm/card*-DSI-*/dpms 2>/dev/null | head -n1)
++	if [ "$prev" = Off ] && [ "$cur" = On ]; then
++		systemctl kill -s SIGUSR1 --kill-whom=main buffyboard.service
++	fi
++	prev=$cur
++	sleep 1
++done
+diff --git a/device/testing/device-xiaomi-begonia/console-unblank-watch.service b/device/testing/device-xiaomi-begonia/console-unblank-watch.service
+new file mode 100644
+index 0000000000..d8f6c3424d
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/console-unblank-watch.service
+@@ -0,0 +1,12 @@
++[Unit]
++Description=Redraw buffyboard after the console is unblanked
++After=buffyboard.service
++Requires=buffyboard.service
++
++[Service]
++ExecStart=/usr/libexec/console-unblank-watch
++Restart=always
++RestartSec=5s
++
++[Install]
++WantedBy=multi-user.target
+diff --git a/device/testing/device-xiaomi-begonia/keyd-power-key.conf b/device/testing/device-xiaomi-begonia/keyd-power-key.conf
+new file mode 100644
+index 0000000000..725ec7cdf5
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/keyd-power-key.conf
+@@ -0,0 +1,7 @@
++# mtk-pmic-keys (power) and gpio-keys (volume) both report 0001:0001;
++# volume keys pass through unchanged.
++[ids]
++0001:0001
++
++[main]
++power = command(/usr/libexec/console-power-key)
+diff --git a/device/testing/device-xiaomi-begonia/reboot-bootloader b/device/testing/device-xiaomi-begonia/reboot-bootloader
+new file mode 100644
+index 0000000000..b589725565
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/reboot-bootloader
+@@ -0,0 +1,7 @@
++#!/bin/sh
++# Reboot into the bootloader (fastboot mode); LK reads the reboot reason
++# that the rtc reboot-mode node stores for "bootloader".
++if [ "$(id -u)" = 0 ]; then
++	exec systemctl --reboot-argument=bootloader reboot
++fi
++exec sudo systemctl --reboot-argument=bootloader reboot
+diff --git a/device/testing/device-xiaomi-begonia/systemd-begonia-watchdog.conf b/device/testing/device-xiaomi-begonia/systemd-begonia-watchdog.conf
+new file mode 100644
+index 0000000000..81c6811631
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/systemd-begonia-watchdog.conf
+@@ -0,0 +1,3 @@
++[Manager]
++RuntimeWatchdogSec=30s
++RebootWatchdogSec=2min
+-- 
+2.43.0
+
