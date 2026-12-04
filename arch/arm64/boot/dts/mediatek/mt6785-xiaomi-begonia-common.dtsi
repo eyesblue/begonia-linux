@@ -98,6 +98,46 @@
 	 * the 2.8 V VBIF28 rail. Table: vendor 10k NTC resistance points
 	 * converted to the divider voltage in mV.
 	 */
+	/*
+	 * Board NTCs on the SoC AUXADC, as in the vendor kernel (mtk_ts_bts,
+	 * mtk_ts_btsmdpa, mtk_ts_backlight): NCP15WF104 (100k) under a 390k
+	 * pull-up to 1.8 V.
+	 */
+	ap_ntc: thermal-sensor-ap {
+		compatible = "murata,ncp03wf104";
+		#thermal-sensor-cells = <0>;
+		io-channels = <&auxadc 0>;
+		pullup-uv = <1800000>;
+		pullup-ohm = <390000>;
+		pulldown-ohm = <0>;
+	};
+
+	pa_ntc: thermal-sensor-pa {
+		compatible = "murata,ncp03wf104";
+		#thermal-sensor-cells = <0>;
+		io-channels = <&auxadc 1>;
+		pullup-uv = <1800000>;
+		pullup-ohm = <390000>;
+		pulldown-ohm = <0>;
+	};
+
+	bl_ntc: thermal-sensor-backlight {
+		compatible = "murata,ncp03wf104";
+		#thermal-sensor-cells = <0>;
+		io-channels = <&auxadc 2>;
+		pullup-uv = <1800000>;
+		pullup-ohm = <390000>;
+		pulldown-ohm = <0>;
+	};
+
+	/* MT6360 charger junction temperature */
+	charger_temp: thermal-sensor-charger {
+		compatible = "generic-adc-thermal";
+		#thermal-sensor-cells = <0>;
+		io-channels = <&mt6360_adc 8>;
+		io-channel-names = "sensor-channel";
+	};
+
 	battery_ntc: thermal-sensor-battery {
 		compatible = "generic-adc-thermal";
 		#thermal-sensor-cells = <0>;
@@ -481,7 +521,7 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <&mt6360_pins>;
 
-		adc {
+		mt6360_adc: adc {
 			compatible = "mediatek,mt6360-adc";
 			#io-channel-cells = <1>;
 		};
@@ -1234,6 +1274,8 @@
 
 &consys {
 	memory-region = <&consys_reserved>;
+	/* CONNSYS temperature, read through WMT (vendor mtk_ts_wmt) */
+	#thermal-sensor-cells = <0>;
 	/* the vendor driver looks the mt6359 regmap up by both names */
 	mediatek,pmic = <&pmic>;
 	pmic = <&pmic>;
@@ -1250,6 +1292,77 @@
 };
 
 &thermal_zones {
+	ap-ntc-thermal {
+		polling-delay = <5000>;
+		polling-delay-passive = <0>;
+		thermal-sensors = <&ap_ntc>;
+
+		trips {
+			ap-ntc-hot {
+				temperature = <80000>;
+				hysteresis = <2000>;
+				type = "hot";
+			};
+		};
+	};
+
+	pa-ntc-thermal {
+		polling-delay = <5000>;
+		polling-delay-passive = <0>;
+		thermal-sensors = <&pa_ntc>;
+
+		trips {
+			pa-ntc-hot {
+				temperature = <80000>;
+				hysteresis = <2000>;
+				type = "hot";
+			};
+		};
+	};
+
+	bl-ntc-thermal {
+		polling-delay = <5000>;
+		polling-delay-passive = <0>;
+		thermal-sensors = <&bl_ntc>;
+
+		trips {
+			bl-ntc-hot {
+				temperature = <80000>;
+				hysteresis = <2000>;
+				type = "hot";
+			};
+		};
+	};
+
+	connsys-thermal {
+		polling-delay = <10000>;
+		polling-delay-passive = <0>;
+		thermal-sensors = <&consys>;
+
+		trips {
+			connsys-hot {
+				/* MAX_TEMP of the WMT driver */
+				temperature = <84000>;
+				hysteresis = <2000>;
+				type = "hot";
+			};
+		};
+	};
+
+	charger-thermal {
+		polling-delay = <5000>;
+		polling-delay-passive = <0>;
+		thermal-sensors = <&charger_temp>;
+
+		trips {
+			charger-hot {
+				temperature = <110000>;
+				hysteresis = <5000>;
+				type = "hot";
+			};
+		};
+	};
+
 	/*
 	 * The battery sits next to the SoC and is the closest thing to a skin
 	 * sensor: throttle the CPUs and GPU before it gets hot, like the
