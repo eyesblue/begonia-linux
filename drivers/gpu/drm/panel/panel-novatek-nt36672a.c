@@ -474,9 +474,12 @@ static void begonia_nt36672a_send_deinit_cmds(struct mipi_dsi_multi_context *dsi
 	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xff, 0x10);
 }
 
+/* Same pulses as the vendor LCM drivers (csot/tianma_fhd_nt36672a_dsi_vdo) */
 static const struct nt36672a_panel_reset_seq begonia_nt36672a_reset_seq[] = {
 	{ .gpio_value = 1, .sleep_msecs = 5 },
 	{ .gpio_value = 0, .sleep_msecs = 5 },
+	{ .gpio_value = 1, .sleep_msecs = 1 },
+	{ .gpio_value = 0, .sleep_msecs = 11 },
 };
 
 static const struct drm_display_mode begonia_nt36672a_panel_default_mode = {
