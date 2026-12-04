@@ -11,6 +11,7 @@
 #include <linux/of_address.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
 #include <linux/soc/mediatek/mtk-cmdq.h>
 #include <drm/drm_print.h>
 
@@ -708,3 +709,34 @@ int mtk_ddp_comp_init(struct device *dev, struct device_node *node, struct mtk_d
 
 	return 0;
 }
+
+/*
+ * DITHER and POSTMASK are programmed by mtk_ddp_comp itself and have no
+ * driver of their own.  Bind a minimal driver so that they are attached
+ * to their power domain with runtime PM enabled: an unbound consumer keeps
+ * fw_devlink from calling the power controller's sync_state(), and a
+ * device without runtime PM keeps genpd from ever powering the display
+ * domain off.  The pipeline powers the domain through its first component
+ * whenever these blocks are programmed.  The driver data of these devices
+ * belongs to mtk_ddp_comp_init(), so it is left alone here.
+ */
+static int mtk_ddp_comp_pm_probe(struct platform_device *pdev)
+{
+	return devm_pm_runtime_enable(&pdev->dev);
+}
+
+static const struct of_device_id mtk_ddp_comp_pm_match[] = {
+	{ .compatible = "mediatek,mt8183-disp-dither" },
+	{ .compatible = "mediatek,mt8192-disp-postmask" },
+	{ }
+};
+MODULE_DEVICE_TABLE(of, mtk_ddp_comp_pm_match);
+
+struct platform_driver mtk_ddp_comp_pm_driver = {
+	.probe = mtk_ddp_comp_pm_probe,
+	.driver = {
+		.name = "mediatek-disp-comp-pm",
+		.of_match_table = mtk_ddp_comp_pm_match,
+		.suppress_bind_attrs = true,
+	},
+};
