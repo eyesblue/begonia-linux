@@ -219,6 +219,17 @@ static bool btmtk_wmt_default_bdaddr(const bdaddr_t *ba)
 		ba->b[0] == 0x01);
 }
 
+/*
+ * The CONNSYS BT core can wake the SoC (WMT arms the BTIF wakeup
+ * interrupt with enable_irq_wake()). Report it like hci_serdev does for
+ * HCI UART controllers, so that remote wakeup can be set for paired HID
+ * devices.
+ */
+static bool btmtk_wmt_wakeup(struct hci_dev *hdev)
+{
+	return true;
+}
+
 static int btmtk_wmt_setup(struct hci_dev *hdev)
 {
 	struct hci_rp_read_bd_addr *rp;
@@ -289,6 +300,7 @@ static int __init btmtk_wmt_init(void)
 	hdev->flush = btmtk_wmt_flush;
 	hdev->send = btmtk_wmt_send;
 	hdev->setup = btmtk_wmt_setup;
+	hdev->wakeup = btmtk_wmt_wakeup;
 	hdev->set_bdaddr = btmtk_set_bdaddr;
 
 	/*
