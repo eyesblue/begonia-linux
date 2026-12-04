@@ -825,14 +825,24 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
 
 	mtk_crtc_update_config(mtk_crtc, false);
 #if IS_REACHABLE(CONFIG_MTK_CMDQ)
-	/* Wait for planes to be disabled by cmdq */
-	if (mtk_crtc->cmdq_client.chan)
-		wait_event_timeout(mtk_crtc->cb_blocking_queue,
-				   mtk_crtc->cmdq_vblank_cnt == 0,
-				   msecs_to_jiffies(500));
+	if (mtk_crtc->cmdq_client.chan) {
+		/*
+		 * Wait for planes to be disabled by cmdq. The cmdq callback
+		 * already marks the end of the frame that disabled them, so
+		 * no further vblank wait is needed. If no frame completes
+		 * (e.g. the output stopped streaming after the panel was
+		 * turned off), waiting for a vblank would only time out.
+		 */
+		if (!wait_event_timeout(mtk_crtc->cb_blocking_queue,
+					mtk_crtc->cmdq_vblank_cnt == 0,
+					msecs_to_jiffies(500)))
+			drm_dbg_driver(dev, "planes not disabled by cmdq, no frame done\n");
+	} else
 #endif
-	/* Wait for planes to be disabled */
-	drm_crtc_wait_one_vblank(crtc);
+	{
+		/* Wait for planes to be disabled */
+		drm_crtc_wait_one_vblank(crtc);
+	}
 
 	drm_crtc_vblank_off(crtc);
 	mtk_crtc_ddp_hw_fini(mtk_crtc);
