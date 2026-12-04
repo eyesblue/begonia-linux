@@ -298,10 +298,14 @@ static INT32 wmt_allocate_connsys_emi(struct platform_device *pdev)
 
 static int wmt_thermal_get_temp_cb(struct thermal_zone_device *tz, int *temp)
 {
-	if (temp) {
-		*temp = wmt_lib_tm_temp_query() * 1000;
-		WMT_PLAT_PR_INFO("thermal = %d\n", *temp);
-	}
+	INT32 t = wmt_lib_tm_temp_query();
+
+	/* mtk_wcn_wmt_therm_ctrl() reports a failed read as 0xff, i.e. -1 */
+	if (t < 0)
+		return -EIO;
+
+	*temp = t * 1000;
+	WMT_PLAT_PR_DBG("thermal = %d\n", *temp);
 	return 0;
 }
 
