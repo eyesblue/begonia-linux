@@ -4590,6 +4590,14 @@ wext_indicate_wext_event(IN struct GLUE_INFO *prGlueInfo,
 		goto skip_indicate_event;
 	}
 
+	/*
+	 * A wireless event goes out as an RTM_NEWLINK message for the device.
+	 * Before register_netdev() its ifindex is 0, which netlink listeners
+	 * do not expect: systemd-resolved aborts on it.
+	 */
+	if (!prDevHandler || prDevHandler->reg_state != NETREG_REGISTERED)
+		goto skip_indicate_event;
+
 	/* Send event to user space */
 	wireless_send_event(prDevHandler, u4Cmd, &wrqu,
 			    pucExtraInfo);
