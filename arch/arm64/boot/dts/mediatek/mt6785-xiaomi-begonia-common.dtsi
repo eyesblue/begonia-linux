@@ -360,21 +360,21 @@
 
 			vboost {
 				regulator-name = "backlight_vboost";
-				regulator-max-microvolt = <7150000>;
-				regulator-min-microvolt = <4000000>;
+				regulator-max-microvolt = <5800000>;
+				regulator-min-microvolt = <5800000>;
 				regulator-always-on;
 			};
 
 			backlight_vddpos: vpos {
 				regulator-name = "backlight_vddpos";
-				regulator-max-microvolt = <6500000>;
-				regulator-min-microvolt = <4000000>;
+				regulator-max-microvolt = <5500000>;
+				regulator-min-microvolt = <5500000>;
 			};
 
 			backlight_vddneg: vneg {
 				regulator-name = "backlight_vddneg";
-				regulator-max-microvolt = <6500000>;
-				regulator-min-microvolt = <4000000>;
+				regulator-max-microvolt = <5500000>;
+				regulator-min-microvolt = <5500000>;
 			};
 		};
 
