@@ -772,6 +772,15 @@ err_refcount:
 	return ret;
 }
 
+static void mtk_dsi_stop_video(struct mtk_dsi *dsi)
+{
+	if (!(readl(dsi->regs + DSI_MODE_CTRL) & MODE))
+		return;
+
+	mtk_dsi_stop(dsi);
+	mtk_dsi_switch_to_cmd_mode(dsi, VM_DONE_INT_FLAG, 500);
+}
+
 static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
 {
 	if (WARN_ON(dsi->refcount == 0))
@@ -787,9 +796,7 @@ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
 	 * mtk_dsi_start() needs to be called in mtk_output_dsi_enable(),
 	 * after dsi is fully set.
 	 */
-	mtk_dsi_stop(dsi);
-
-	mtk_dsi_switch_to_cmd_mode(dsi, VM_DONE_INT_FLAG, 500);
+	mtk_dsi_stop_video(dsi);
 	mtk_dsi_reset_engine(dsi);
 	mtk_dsi_lane0_ulp_mode_enter(dsi);
 	mtk_dsi_clk_ulp_mode_enter(dsi);
@@ -822,6 +829,14 @@ static void mtk_output_dsi_disable(struct mtk_dsi *dsi)
 	if (!dsi->enabled)
 		return;
 
+	/*
+	 * Leave video mode before the panel is turned off, so that its off
+	 * commands are sent in command mode instead of switching modes around
+	 * every command while video is streaming. The CRTC no longer waits
+	 * for a vblank once cmdq has disabled the planes, so the stream does
+	 * not need to run until the CRTC is disabled.
+	 */
+	mtk_dsi_stop_video(dsi);
 	dsi->enabled = false;
 }
 
