@@ -1099,10 +1099,14 @@ static int tsl2591_probe(struct i2c_client *client)
 		return ret;
 	}
 	ret = FIELD_GET(TSL2591_DEVICE_ID_MASK, ret);
-	if (ret != TSL2591_DEVICE_ID_VAL) {
-		dev_err(&client->dev, "Device ID: %#04x unknown\n", ret);
-		return -EINVAL;
-	}
+	/*
+	 * Register compatible parts report other IDs, e.g. 0x52 on the
+	 * Xiaomi Redmi Note 8 Pro. Do not fail the probe for them, so that
+	 * the "amstaos,tsl2591" compatible can be used as a fallback.
+	 */
+	if (ret != TSL2591_DEVICE_ID_VAL)
+		dev_info(&client->dev, "Unknown device ID %#04x, assuming TSL2591 compatible\n",
+			 ret);
 
 	indio_dev->channels = tsl2591_channels;
 	indio_dev->num_channels = ARRAY_SIZE(tsl2591_channels);
