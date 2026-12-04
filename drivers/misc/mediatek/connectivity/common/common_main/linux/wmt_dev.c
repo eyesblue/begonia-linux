@@ -600,7 +600,7 @@ static UINT32 wmt_dev_tra_poll(VOID)
 		(*mtk_wcn_wlan_bus_tx_cnt_clr)();
 	else
 		WMT_ERR_FUNC("WMT-DEV:error chip type(%d)\n", chip_type);
-	WMT_INFO_FUNC("**poll_during_time = %d > %d, during_count = %d > %d, query\n",
+	WMT_DBG_FUNC("**poll_during_time = %d > %d, during_count = %d > %d, query\n",
 		      jiffies_to_msecs(poll_during_time), TIME_THRESHOLD_TO_TEMP_QUERY,
 		      jiffies_to_msecs(during_count), COUNT_THRESHOLD_TO_TEMP_QUERY);
 
@@ -662,7 +662,7 @@ LONG wmt_dev_tm_temp_query(VOID)
 			query_cond = 1;
 			WMT_DBG_FUNC("traffic , we must query temperature..\n");
 		} else if (temp_table[idx_temp_table] >= gTemperatureThreshold) {
-			WMT_INFO_FUNC("temperature maybe greater than %d, query temperature\n", gTemperatureThreshold);
+			WMT_DBG_FUNC("temperature maybe greater than %d, query temperature\n", gTemperatureThreshold);
 			query_cond = 1;
 		} else
 			WMT_DBG_FUNC("idle traffic ....\n");
@@ -691,7 +691,7 @@ LONG wmt_dev_tm_temp_query(VOID)
 			(now_time.tv_sec - query_time.tv_sec) > REFRESH_TIME)) {
 			query_cond = 1;
 
-			WMT_INFO_FUNC
+			WMT_DBG_FUNC
 				("It is long time (prev(%lu), now(%lu), > %d sec) not to query, query temp again..\n",
 				 query_time.tv_sec, now_time.tv_sec, REFRESH_TIME);
 			for (index = 0; index < HISTORY_NUM; index++)
@@ -727,7 +727,7 @@ LONG wmt_dev_tm_temp_query(VOID)
 		osal_unlock_unsleepable_lock(&g_temp_query_spinlock);
 
 		if (index == -1) {
-			WMT_INFO_FUNC("[Thermal] current_temp = 0x%x\n", (current_temp & 0xFF));
+			WMT_DBG_FUNC("[Thermal] current_temp = 0x%x\n", (current_temp & 0xFF));
 		} else {
 			WMT_ERR_FUNC("Temperature(0x%x) update failed due to modified idx_temp_table(%d, %d)",
 				(current_temp & 0xFF), idx_temp_table, index);
