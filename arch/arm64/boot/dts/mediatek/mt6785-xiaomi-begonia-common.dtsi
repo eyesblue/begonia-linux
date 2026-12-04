@@ -107,6 +107,34 @@
 
 		/* needed by Little Kernel */
 		bootargs = "";
+
+		/*
+		 * LK leaves its splash on screen. Keep the engines it scans out
+		 * with clocked and the MM domain on until mediatek-drm takes over
+		 * (it removes this device via the aperture helpers); otherwise
+		 * clk_disable_unused gates them mid-scanout.
+		 */
+		framebuffer@7d9b0000 {
+			compatible = "simple-framebuffer";
+			reg = <0 0x7d9b0000 0 0x2250000>;
+			width = <1080>;
+			height = <2340>;
+			stride = <(1088 * 4)>;
+			format = "a8r8g8b8";
+			clocks = <&mmsys CLK_MM_DISP_OVL0>,
+				 <&mmsys CLK_MM_DISP_OVL0_2L>,
+				 <&mmsys CLK_MM_DISP_RDMA0>,
+				 <&mmsys CLK_MM_DISP_COLOR0>,
+				 <&mmsys CLK_MM_DISP_CCORR0>,
+				 <&mmsys CLK_MM_DISP_AAL0>,
+				 <&mmsys CLK_MM_DISP_GAMMA0>,
+				 <&mmsys CLK_MM_DISP_DITHER0>,
+				 <&mmsys CLK_MM_DISP_POSTMASK0>,
+				 <&mmsys CLK_MM_DSI_MM>,
+				 <&mmsys CLK_MM_DSI_IF>,
+				 <&apmixedsys CLK_APMIXED_MIPID0>;
+			power-domains = <&spm MT6785_POWER_DOMAIN_MM>;
+		};
 	};
 
 	vibrator {
