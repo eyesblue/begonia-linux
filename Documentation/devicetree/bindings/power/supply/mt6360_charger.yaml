@@ -23,6 +23,16 @@ properties:
       Phandle to a simple-battery node. Its constant charge current/voltage
       and charge termination current are programmed into the charger.
 
+  io-channels:
+    maxItems: 1
+    description:
+      Battery temperature. Charging is stopped outside the alert-celsius
+      range of the monitored battery, for boards where the battery
+      thermistor is not on the charger TS pin.
+
+  io-channel-names:
+    const: battery-temp
+
   richtek,vinovp-microvolt:
     description: Maximum CHGIN regulation voltage in uV.
     enum: [ 5500000, 6500000, 11000000, 14500000 ]
