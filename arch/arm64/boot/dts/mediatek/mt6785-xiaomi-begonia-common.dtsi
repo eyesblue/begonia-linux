@@ -407,6 +407,11 @@
 		vid-supply = <&mt6359_vio18_ldo_reg>;
 	};
 
+	light-sensor@39 {
+		compatible = "amstaos,tsl2591";
+		reg = <0x39>;
+	};
+
 	proximity@47 {
 		compatible = "sensortek,stk3310";
 		reg = <0x47>;
