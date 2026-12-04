@@ -5,6 +5,7 @@
 
 #include <linux/devm-helpers.h>
 #include <linux/init.h>
+#include <linux/iio/consumer.h>
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
 #include <linux/linear_range.h>
@@ -35,6 +36,8 @@
 /* MT6360_PMU_CHG_CTRL1 */
 #define MT6360_FSLP_SHFT	(3)
 #define MT6360_FSLP_MASK	BIT(MT6360_FSLP_SHFT)
+/* MT6360_PMU_CHG_CTRL2 */
+#define MT6360_CHG_EN_MASK	BIT(0)
 #define MT6360_OPA_MODE_SHFT	(0)
 #define MT6360_OPA_MODE_MASK	BIT(MT6360_OPA_MODE_SHFT)
 /* MT6360_PMU_CHG_CTRL2 */
@@ -137,7 +140,16 @@ struct mt6360_chg_info {
 	struct delayed_work aicr_work;
 	struct device_node *tcpc_np;
 	struct notifier_block psy_nb;
+	/* Battery temperature window for charging (degC), from alert-celsius */
+	struct iio_channel *bat_temp;
+	struct delayed_work temp_work;
+	int temp_min;
+	int temp_max;
+	int health;
 };
+
+#define MT6360_TEMP_POLL_MS	10000
+#define MT6360_TEMP_HYST	3
 
 enum mt6360_iinlmtsel {
 	MT6360_IINLMTSEL_AICR_3250 = 0,
@@ -195,6 +207,10 @@ static int mt6360_charger_get_status(struct mt6360_chg_info *mci,
 		return ret;
 	if (!pwr_rdy) {
 		status = POWER_SUPPLY_STATUS_DISCHARGING;
+		goto out;
+	}
+	if (mci->health != POWER_SUPPLY_HEALTH_GOOD) {
+		status = POWER_SUPPLY_STATUS_NOT_CHARGING;
 		goto out;
 	}
 
@@ -460,6 +476,9 @@ static int mt6360_charger_get_property(struct power_supply *psy,
 	case POWER_SUPPLY_PROP_STATUS:
 		ret = mt6360_charger_get_status(mci, val);
 		break;
+	case POWER_SUPPLY_PROP_HEALTH:
+		val->intval = mci->health;
+		break;
 	case POWER_SUPPLY_PROP_CHARGE_TYPE:
 		ret = mt6360_charger_get_charge_type(mci, val);
 		break;
@@ -551,6 +570,7 @@ static int mt6360_charger_property_is_writeable(struct power_supply *psy,
 static enum power_supply_property mt6360_charger_properties[] = {
 	POWER_SUPPLY_PROP_ONLINE,
 	POWER_SUPPLY_PROP_STATUS,
+	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_CHARGE_TYPE,
 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
@@ -616,6 +636,89 @@ static void mt6360_chg_aicr_work(struct work_struct *work)
 
 	dev_dbg(mci->dev, "input current limit set to %d uA\n", val.intval);
 	power_supply_changed(mci->psy);
+}
+
+/*
+ * The battery thermistor is not on the MT6360 TS pin (it sits on the PMIC),
+ * so the charger's own JEITA cannot see it. Poll the battery temperature
+ * and stop charging outside the monitored-battery alert-celsius window,
+ * resuming MT6360_TEMP_HYST degrees inside it.
+ */
+static void mt6360_chg_temp_work(struct work_struct *work)
+{
+	struct mt6360_chg_info *mci = container_of(work, struct mt6360_chg_info,
+						   temp_work.work);
+	int health = mci->health;
+	int ret, temp;
+
+	ret = iio_read_channel_processed(mci->bat_temp, &temp);
+	if (ret < 0) {
+		dev_err_ratelimited(mci->dev, "battery temperature read failed: %d\n", ret);
+		goto out;
+	}
+	temp /= 1000;
+
+	if (temp >= mci->temp_max)
+		health = POWER_SUPPLY_HEALTH_OVERHEAT;
+	else if (temp < mci->temp_min)
+		health = POWER_SUPPLY_HEALTH_COLD;
+	else if (temp <= mci->temp_max - MT6360_TEMP_HYST &&
+		 temp >= mci->temp_min + MT6360_TEMP_HYST)
+		health = POWER_SUPPLY_HEALTH_GOOD;
+
+	if (health != mci->health) {
+		ret = regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL2,
+					 MT6360_CHG_EN_MASK,
+					 health == POWER_SUPPLY_HEALTH_GOOD ?
+					 MT6360_CHG_EN_MASK : 0);
+		if (ret) {
+			dev_err(mci->dev, "failed to switch charging: %d\n", ret);
+			goto out;
+		}
+		if (health == POWER_SUPPLY_HEALTH_GOOD)
+			dev_info(mci->dev, "battery at %d degC, charging resumed\n", temp);
+		else
+			dev_warn(mci->dev, "battery at %d degC, charging stopped\n", temp);
+		mci->health = health;
+		power_supply_changed(mci->psy);
+	}
+out:
+	mod_delayed_work(system_percpu_wq, &mci->temp_work,
+			 msecs_to_jiffies(MT6360_TEMP_POLL_MS));
+}
+
+static int mt6360_chg_init_temp(struct mt6360_chg_info *mci)
+{
+	struct power_supply_battery_info *info;
+	int ret;
+
+	ret = power_supply_get_battery_info(mci->psy, &info);
+	if (ret == -ENOMEM)
+		return ret;
+	if (ret || info->temp_alert_min == INT_MIN ||
+	    info->temp_alert_max == INT_MAX)
+		return 0;
+
+	mci->bat_temp = devm_iio_channel_get(mci->dev, "battery-temp");
+	if (IS_ERR(mci->bat_temp)) {
+		ret = PTR_ERR(mci->bat_temp);
+		mci->bat_temp = NULL;
+		if (ret == -ENODEV)
+			return 0;
+		return dev_err_probe(mci->dev, ret,
+				     "failed to get battery temperature channel\n");
+	}
+
+	mci->temp_min = info->temp_alert_min;
+	mci->temp_max = info->temp_alert_max;
+	ret = devm_delayed_work_autocancel(mci->dev, &mci->temp_work,
+					   mt6360_chg_temp_work);
+	if (ret)
+		return ret;
+
+	dev_info(mci->dev, "charging allowed between %d and %d degC\n",
+		 mci->temp_min, mci->temp_max);
+	return 0;
 }
 
 static int mt6360_chg_psy_notifier(struct notifier_block *nb,
@@ -912,6 +1015,7 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 
 	mci->dev = &pdev->dev;
 	mci->vinovp = 6500000;
+	mci->health = POWER_SUPPLY_HEALTH_GOOD;
 	mutex_init(&mci->chgdet_lock);
 	platform_set_drvdata(pdev, mci);
 	ret = devm_work_autocancel(&pdev->dev, &mci->chrdet_work, mt6360_chrdet_work);
@@ -948,6 +1052,10 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 	if (ret)
 		return dev_err_probe(&pdev->dev, ret,
 				     "Failed to apply battery info\n");
+
+	ret = mt6360_chg_init_temp(mci);
+	if (ret)
+		return ret;
 
 	/*
 	 * Follow the Type-C port manager of the sibling TCPC for the input
@@ -987,6 +1095,8 @@ static int mt6360_charger_probe(struct platform_device *pdev)
 
 	schedule_work(&mci->chrdet_work);
 	mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
+	if (mci->bat_temp)
+		mod_delayed_work(system_percpu_wq, &mci->temp_work, 0);
 
 	return 0;
 }
@@ -1016,3 +1126,4 @@ module_platform_driver(mt6360_charger_driver);
 MODULE_AUTHOR("Gene Chen <gene_chen@richtek.com>");
 MODULE_DESCRIPTION("MT6360 Charger Driver");
 MODULE_LICENSE("GPL");
+MODULE_IMPORT_NS("IIO_CONSUMER");
