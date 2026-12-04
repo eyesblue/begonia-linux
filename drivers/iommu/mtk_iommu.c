@@ -289,6 +289,7 @@ struct mtk_iommu_domain {
 	struct io_pgtable_ops		*iop;
 
 	struct mtk_iommu_bank_data	*bank;
+	struct mtk_iommu_data		*pgtable_owner;
 	struct iommu_domain		domain;
 
 	struct mutex			mutex; /* Protect "data" in this structure */
@@ -693,6 +694,7 @@ static int mtk_iommu_domain_finalise(struct mtk_iommu_domain *dom,
 	}
 
 	data->share_dom = dom;
+	dom->pgtable_owner = data;
 
 update_iova_region:
 	/* Update the iova region for this domain */
@@ -705,7 +707,9 @@ update_iova_region:
 
 static struct iommu_domain *mtk_iommu_domain_alloc_paging(struct device *dev)
 {
+	struct mtk_iommu_data *data = dev_iommu_priv_get(dev), *frstdata;
 	struct mtk_iommu_domain *dom;
+	int region_id, ret;
 
 	dom = kzalloc_obj(*dom);
 	if (!dom)
@@ -713,12 +717,42 @@ static struct iommu_domain *mtk_iommu_domain_alloc_paging(struct device *dev)
 	mutex_init(&dom->mutex);
 	dom->domain.pgsize_bitmap = SZ_4K | SZ_64K | SZ_1M | SZ_16M;
 
+	/*
+	 * Set up the page table now rather than at the first attach, so
+	 * that the core can install IOMMU_RESV_DIRECT regions (e.g. the
+	 * bootloader framebuffer) before the device is attached and the
+	 * mapping stays continuous.
+	 */
+	region_id = mtk_iommu_get_iova_region_id(dev, data->plat_data);
+	if (region_id < 0)
+		return &dom->domain;	/* finalised at attach, which fails too */
+
+	frstdata = mtk_iommu_get_frst_data(data->hw_list);
+	mutex_lock(&frstdata->mutex);
+	ret = mtk_iommu_domain_finalise(dom, frstdata, region_id);
+	mutex_unlock(&frstdata->mutex);
+	if (ret) {
+		kfree(dom);
+		return NULL;
+	}
+	dom->bank = &data->bank[mtk_iommu_get_bank_id(dev, data->plat_data)];
+
 	return &dom->domain;
 }
 
 static void mtk_iommu_domain_free(struct iommu_domain *domain)
 {
-	kfree(to_mtk_domain(domain));
+	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
+	struct mtk_iommu_data *owner = dom->pgtable_owner;
+
+	/* Do not let later domains copy the page table of a freed one */
+	if (owner) {
+		mutex_lock(&owner->mutex);
+		if (owner->share_dom == dom)
+			owner->share_dom = NULL;
+		mutex_unlock(&owner->mutex);
+	}
+	kfree(dom);
 }
 
 static int mtk_iommu_attach_device(struct iommu_domain *domain,
