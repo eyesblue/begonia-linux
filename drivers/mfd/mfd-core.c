@@ -180,9 +180,19 @@ static int mfd_add_device(struct device *parent, int id,
 
 	pdev->dev.parent = parent;
 	pdev->dev.type = &mfd_dev_type;
-	pdev->dev.dma_mask = parent->dma_mask;
-	pdev->dev.dma_parms = parent->dma_parms;
-	pdev->dev.coherent_dma_mask = parent->coherent_dma_mask;
+	if (parent->dma_mask) {
+		pdev->dev.dma_mask = parent->dma_mask;
+		pdev->dev.dma_parms = parent->dma_parms;
+		pdev->dev.coherent_dma_mask = parent->coherent_dma_mask;
+	} else {
+		/*
+		 * The parent (e.g. an I2C or SPI client) cannot do DMA, so
+		 * neither can the cell. Say so explicitly rather than leave
+		 * dma_mask unset for the DMA configuration code to warn about.
+		 */
+		pdev->dev.coherent_dma_mask = 0;
+		pdev->dev.dma_mask = &pdev->dev.coherent_dma_mask;
+	}
 
 	ret = regulator_bulk_register_supply_alias(
 			&pdev->dev, cell->parent_supplies,
