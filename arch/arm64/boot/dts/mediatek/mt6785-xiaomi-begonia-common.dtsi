@@ -1162,6 +1162,8 @@
 		mediatek,eint-use-ext-res = <4>;
 		mediatek,key-mode = <0>;
 		mediatek,three-key-thr = <0 80 220 400>;
+		io-channels = <&pmic_adc MT6359_AUXADC_ACCDET>;
+		io-channel-names = "accdet";
 	};
 
 	keys {

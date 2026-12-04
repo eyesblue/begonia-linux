@@ -20,6 +20,7 @@
 #include <linux/init.h>
 #include <linux/irqdomain.h>
 #include <linux/irq.h>
+#include <linux/iio/consumer.h>
 #include <linux/regmap.h>
 #include <sound/soc.h>
 #include <sound/jack.h>
@@ -331,7 +332,8 @@ static void mt6359_accdet_jack_report(struct mt6359_accdet *priv)
 		return;
 
 	report = priv->jack_type | priv->btn_type;
-	snd_soc_jack_report(priv->jack, report, MT6359_ACCDET_JACK_MASK);
+	snd_soc_jack_report(priv->jack, report,
+			    MT6359_ACCDET_JACK_MASK | MT6359_ACCDET_BTN_MASK);
 }
 
 static unsigned int check_button(struct mt6359_accdet *priv, unsigned int v)
@@ -363,10 +365,26 @@ static unsigned int check_button(struct mt6359_accdet *priv, unsigned int v)
 
 static void is_key_pressed(struct mt6359_accdet *priv, bool pressed)
 {
+	int mv, ret;
+
 	priv->btn_type = priv->jack_type & ~MT6359_ACCDET_BTN_MASK;
 
-	if (pressed)
-		check_button(priv, priv->cali_voltage);
+	if (!pressed || !priv->btn_chan)
+		return;
+
+	/*
+	 * The key ladder pulls the mic line down while a key is held, so
+	 * sample it now and classify against the key thresholds (mV), as
+	 * the vendor driver does with its AUXADC_LIST_ACCDET read.
+	 */
+	ret = iio_read_channel_processed(priv->btn_chan, &mv);
+	if (ret < 0) {
+		dev_warn(priv->dev, "failed to read mic voltage: %d\n", ret);
+		return;
+	}
+	priv->cali_voltage = max(mv, 0);
+	dev_dbg(priv->dev, "key voltage %u mV\n", priv->cali_voltage);
+	check_button(priv, priv->cali_voltage);
 }
 
 static inline void check_jack_btn_type(struct mt6359_accdet *priv)
@@ -966,6 +984,15 @@ static int mt6359_accdet_probe(struct platform_device *pdev)
 	}
 	mutex_init(&priv->res_lock);
 
+	priv->btn_chan = devm_iio_channel_get(&pdev->dev, "accdet");
+	if (IS_ERR(priv->btn_chan)) {
+		ret = PTR_ERR(priv->btn_chan);
+		if (ret == -EPROBE_DEFER)
+			return ret;
+		dev_info(&pdev->dev, "no accdet ADC channel, keys disabled\n");
+		priv->btn_chan = NULL;
+	}
+
 	priv->accdet_workqueue = create_singlethread_workqueue("accdet");
 	INIT_WORK(&priv->accdet_work, mt6359_accdet_work);
 	if (!priv->accdet_workqueue) {
@@ -1065,3 +1092,4 @@ module_platform_driver(mt6359_accdet_driver)
 MODULE_DESCRIPTION("MT6359 ALSA SoC codec jack driver");
 MODULE_AUTHOR("Argus Lin <argus.lin@mediatek.com>");
 MODULE_LICENSE("GPL v2");
+MODULE_IMPORT_NS("IIO_CONSUMER");
