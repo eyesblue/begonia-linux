@@ -1298,6 +1298,19 @@ static void msdc_recheck_sdio_irq(struct msdc_host *host)
 
 static void msdc_track_cmd_data(struct msdc_host *host, struct mmc_command *cmd)
 {
+	struct mmc_host *mmc = mmc_from_priv(host);
+
+	/*
+	 * Before a card has been initialised, timeouts are how the core
+	 * learns what (if anything) is in the slot, e.g. a tray without a
+	 * card on slots whose detect switch senses the tray.
+	 */
+	if (host->error && cmd->error == -ETIMEDOUT && !mmc->card) {
+		dev_dbg(host->dev, "%s: cmd=%d arg=%08X; host->error=0x%08X\n",
+			__func__, cmd->opcode, cmd->arg, host->error);
+		return;
+	}
+
 	if (host->error &&
 	    ((!mmc_op_tuning(cmd->opcode) && !host->hs400_tuning) ||
 	     cmd->error == -ETIMEDOUT))
