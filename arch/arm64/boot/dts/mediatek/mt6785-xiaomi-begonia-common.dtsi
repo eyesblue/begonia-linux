@@ -81,6 +81,8 @@
 		constant-charge-current-max-microamp = <1800000>;
 		constant-charge-voltage-max-microvolt = <4350000>;
 		charge-term-current-microamp = <200000>;
+		/* Charging window, the MediaTek charger defaults (0 to 50 degC) */
+		alert-celsius = <0 50>;
 		factory-internal-resistance-micro-ohms = <220000>;
 		ocv-capacity-celsius = <25>;
 		ocv-capacity-table-0 = <4372000 100 4312570 95 4254948 90 4198303 85
@@ -483,6 +485,8 @@
 			compatible = "mediatek,mt6360-chg";
 			richtek,vinovp-microvolt = <14500000>;
 			monitored-battery = <&battery>;
+			io-channels = <&battery_ntc>;
+			io-channel-names = "battery-temp";
 
 			otg_vbus_regulator: usb-otg-vbus-regulator {
 				regulator-name = "usb-otg-vbus";
