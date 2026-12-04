@@ -611,6 +611,16 @@ static int ak8975_setup(struct ak8975_data *data)
 	struct device *dev = &client->dev;
 	int ret;
 
+	/*
+	 * The AK09918 has no fuse ROM: its sensitivity is trimmed to
+	 * 0.15 uT/LSB, and the ASA registers read back 0xff. Use the neutral
+	 * adjustment value, which gives exactly that scale.
+	 */
+	if (data->def->type == AK09918) {
+		memset(data->asa, 128, sizeof(data->asa));
+		goto skip_fuse_rom;
+	}
+
 	/* Write the fused rom access mode. */
 	ret = ak8975_set_mode(data, FUSE_ROM);
 	if (ret < 0)
@@ -626,6 +636,7 @@ static int ak8975_setup(struct ak8975_data *data)
 	if (ret != sizeof(data->asa))
 		return dev_err_probe(dev, -EIO, "Error reading asa data\n");
 
+skip_fuse_rom:
 	/* After reading fuse ROM data set power-down mode */
 	ret = ak8975_set_mode(data, POWER_DOWN);
 	if (ret < 0)
