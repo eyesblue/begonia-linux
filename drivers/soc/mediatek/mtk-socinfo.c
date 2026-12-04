@@ -144,8 +144,9 @@ static int mtk_socinfo_get_socinfo_data(struct mtk_socinfo *mtk_socinfop)
 			break;
 	}
 
+	/* The SoC's efuse describes no socinfo cells: nothing to report */
 	if (!num_cell_data)
-		return -ENOENT;
+		return -ENODEV;
 
 	for (i = 0; i < ARRAY_SIZE(socinfo_data_table); i++) {
 		match_socinfo = true;
@@ -184,6 +185,8 @@ static int mtk_socinfo_probe(struct platform_device *pdev)
 	mtk_socinfop->dev = &pdev->dev;
 
 	ret = mtk_socinfo_get_socinfo_data(mtk_socinfop);
+	if (ret == -ENODEV)
+		return ret;
 	if (ret < 0)
 		return dev_err_probe(mtk_socinfop->dev, ret, "Failed to get socinfo data\n");
 
