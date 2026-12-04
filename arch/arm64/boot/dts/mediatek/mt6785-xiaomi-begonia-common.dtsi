@@ -457,7 +457,8 @@
 		reg = <0x47>;
 
 		interrupts-extended = <&pio 6 IRQ_TYPE_EDGE_FALLING>;
-		proximity-near-level = <70>;
+		/* measured: about 96 uncovered, 139-145 covered */
+		proximity-near-level = <118>;
 
 		pinctrl-names = "default";
 		pinctrl-0 = <&proximity_pins>;
