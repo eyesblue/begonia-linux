@@ -1,0 +1,373 @@
+From 4fa3972cd852f92639ae4d69dac05c385a622bbf Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 20:32:01 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: stop charging outside
+ 0..50 degC (7.3.7-r7)
+
+0180: mt6360_charger takes an optional battery-temp IIO channel and, with
+the monitored battery's alert-celsius range, clears CHG_EN outside it
+(3 degC hysteresis), reporting health overheat/cold and "Not charging".
+0181: begonia battery alert-celsius = <0 50> (MediaTek charger default
+window) and the battery NTC channel wired to the charger.
+
+The battery NTC is on the MT6359, not the MT6360 TS pin, so the charger
+hardware JEITA cannot see it; the vendor kernel does this in software.
+
+Upstream sources checked: power supply core (no software JEITA, only a
+tripless thermal zone), bq24190/bq25890/smb347/max77650 (hardware JEITA
+on their own thermistor input), charger-manager (needs a charger
+regulator), rt9467 (CHG_EN in CHG_CTRL2 bit 0), simple-battery
+alert-celsius.
+
+Tested on begonia: normal window charges (health Good, CHG_CTRL2 0x1b);
+with the installed dtb patched to <0 35> and the battery at 39 degC,
+charging stopped at boot (health Overheat, CHG_CTRL2 0x1a, battery
+current +209 mA to -14 mA); the restored dtb charges again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...360_charger-stop-charging-outside-th.patch | 256 ++++++++++++++++++
+ ...ek-mt6785-xiaomi-begonia-limit-charg.patch |  38 +++
+ .../APKBUILD                                  |   6 +-
+ 3 files changed, 299 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0180-power-supply-mt6360_charger-stop-charging-outside-th.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0181-arm64-dts-mediatek-mt6785-xiaomi-begonia-limit-charg.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0180-power-supply-mt6360_charger-stop-charging-outside-th.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0180-power-supply-mt6360_charger-stop-charging-outside-th.patch
+new file mode 100644
+index 0000000000..57eeae8c68
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0180-power-supply-mt6360_charger-stop-charging-outside-th.patch
+@@ -0,0 +1,256 @@
++From 735c584c453bee10663edf82ae6e4ff3168598ad Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 20:22:06 +0800
++Subject: [PATCH 180/181] power: supply: mt6360_charger: stop charging outside
++ the battery temperature window
++
++The MT6360 does hardware JEITA only through its TS pin. On boards where
++the battery thermistor is wired to the PMIC instead (MediaTek phones with
++an MT6359 BATON NTC), nothing keeps the charger from charging a hot or
++cold battery; the vendor kernels do it in software in mtk_charger.
++
++Take an optional "battery-temp" IIO channel. When the monitored battery
++has an alert-celsius range, poll the temperature every 10 s, clear CHG_EN
++(CHG_CTRL2 bit 0, as F_CHG_EN in rt9467) outside the range and set it
++again once the temperature is 3 degC inside it. Report POWER_SUPPLY_PROP_HEALTH
++(good/overheat/cold) and "Not charging" while held off.
++
++Upstream sources checked: no generic software JEITA in the power supply
++core (it only registers a tripless thermal zone); chargers with JEITA
++(bq24190, bq25890, smb347, max77650) do it in hardware via their own
++thermistor input; charger-manager needs a charger regulator the MT6360
++driver does not have. The window uses the standard simple-battery
++alert-celsius property.
++---
++ .../bindings/power/supply/mt6360_charger.yaml |  10 ++
++ drivers/power/supply/Kconfig                  |   1 +
++ drivers/power/supply/mt6360_charger.c         | 111 ++++++++++++++++++
++ 3 files changed, 122 insertions(+)
++
++diff --git a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
++index f425e1f575..15405a2a4b 100644
++--- a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
+++++ b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
++@@ -23,6 +23,16 @@ properties:
++       Phandle to a simple-battery node. Its constant charge current/voltage
++       and charge termination current are programmed into the charger.
++ 
+++  io-channels:
+++    maxItems: 1
+++    description:
+++      Battery temperature. Charging is stopped outside the alert-celsius
+++      range of the monitored battery, for boards where the battery
+++      thermistor is not on the charger TS pin.
+++
+++  io-channel-names:
+++    const: battery-temp
+++
++   richtek,vinovp-microvolt:
++     description: Maximum CHGIN regulation voltage in uV.
++     enum: [ 5500000, 6500000, 11000000, 14500000 ]
++diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
++index 19916a9841..661363ada4 100644
++--- a/drivers/power/supply/Kconfig
+++++ b/drivers/power/supply/Kconfig
++@@ -710,6 +710,7 @@ config CHARGER_MT6360
++ 	tristate "Mediatek MT6360 Charger Driver"
++ 	depends on MFD_MT6360
++ 	depends on REGULATOR
+++	depends on IIO
++ 	select LINEAR_RANGES
++ 	help
++ 	  Say Y here to enable MT6360 Charger Part.
++diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
++index 093f439556..f94ead6072 100644
++--- a/drivers/power/supply/mt6360_charger.c
+++++ b/drivers/power/supply/mt6360_charger.c
++@@ -5,6 +5,7 @@
++ 
++ #include <linux/devm-helpers.h>
++ #include <linux/init.h>
+++#include <linux/iio/consumer.h>
++ #include <linux/interrupt.h>
++ #include <linux/kernel.h>
++ #include <linux/linear_range.h>
++@@ -35,6 +36,8 @@
++ /* MT6360_PMU_CHG_CTRL1 */
++ #define MT6360_FSLP_SHFT	(3)
++ #define MT6360_FSLP_MASK	BIT(MT6360_FSLP_SHFT)
+++/* MT6360_PMU_CHG_CTRL2 */
+++#define MT6360_CHG_EN_MASK	BIT(0)
++ #define MT6360_OPA_MODE_SHFT	(0)
++ #define MT6360_OPA_MODE_MASK	BIT(MT6360_OPA_MODE_SHFT)
++ /* MT6360_PMU_CHG_CTRL2 */
++@@ -137,8 +140,17 @@ struct mt6360_chg_info {
++ 	struct delayed_work aicr_work;
++ 	struct device_node *tcpc_np;
++ 	struct notifier_block psy_nb;
+++	/* Battery temperature window for charging (degC), from alert-celsius */
+++	struct iio_channel *bat_temp;
+++	struct delayed_work temp_work;
+++	int temp_min;
+++	int temp_max;
+++	int health;
++ };
++ 
+++#define MT6360_TEMP_POLL_MS	10000
+++#define MT6360_TEMP_HYST	3
+++
++ enum mt6360_iinlmtsel {
++ 	MT6360_IINLMTSEL_AICR_3250 = 0,
++ 	MT6360_IINLMTSEL_CHG_TYPE,
++@@ -197,6 +209,10 @@ static int mt6360_charger_get_status(struct mt6360_chg_info *mci,
++ 		status = POWER_SUPPLY_STATUS_DISCHARGING;
++ 		goto out;
++ 	}
+++	if (mci->health != POWER_SUPPLY_HEALTH_GOOD) {
+++		status = POWER_SUPPLY_STATUS_NOT_CHARGING;
+++		goto out;
+++	}
++ 
++ 	ret = regmap_read(mci->regmap, MT6360_PMU_CHG_STAT, &regval);
++ 	if (ret < 0)
++@@ -460,6 +476,9 @@ static int mt6360_charger_get_property(struct power_supply *psy,
++ 	case POWER_SUPPLY_PROP_STATUS:
++ 		ret = mt6360_charger_get_status(mci, val);
++ 		break;
+++	case POWER_SUPPLY_PROP_HEALTH:
+++		val->intval = mci->health;
+++		break;
++ 	case POWER_SUPPLY_PROP_CHARGE_TYPE:
++ 		ret = mt6360_charger_get_charge_type(mci, val);
++ 		break;
++@@ -551,6 +570,7 @@ static int mt6360_charger_property_is_writeable(struct power_supply *psy,
++ static enum power_supply_property mt6360_charger_properties[] = {
++ 	POWER_SUPPLY_PROP_ONLINE,
++ 	POWER_SUPPLY_PROP_STATUS,
+++	POWER_SUPPLY_PROP_HEALTH,
++ 	POWER_SUPPLY_PROP_CHARGE_TYPE,
++ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
++ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
++@@ -618,6 +638,89 @@ static void mt6360_chg_aicr_work(struct work_struct *work)
++ 	power_supply_changed(mci->psy);
++ }
++ 
+++/*
+++ * The battery thermistor is not on the MT6360 TS pin (it sits on the PMIC),
+++ * so the charger's own JEITA cannot see it. Poll the battery temperature
+++ * and stop charging outside the monitored-battery alert-celsius window,
+++ * resuming MT6360_TEMP_HYST degrees inside it.
+++ */
+++static void mt6360_chg_temp_work(struct work_struct *work)
+++{
+++	struct mt6360_chg_info *mci = container_of(work, struct mt6360_chg_info,
+++						   temp_work.work);
+++	int health = mci->health;
+++	int ret, temp;
+++
+++	ret = iio_read_channel_processed(mci->bat_temp, &temp);
+++	if (ret < 0) {
+++		dev_err_ratelimited(mci->dev, "battery temperature read failed: %d\n", ret);
+++		goto out;
+++	}
+++	temp /= 1000;
+++
+++	if (temp >= mci->temp_max)
+++		health = POWER_SUPPLY_HEALTH_OVERHEAT;
+++	else if (temp < mci->temp_min)
+++		health = POWER_SUPPLY_HEALTH_COLD;
+++	else if (temp <= mci->temp_max - MT6360_TEMP_HYST &&
+++		 temp >= mci->temp_min + MT6360_TEMP_HYST)
+++		health = POWER_SUPPLY_HEALTH_GOOD;
+++
+++	if (health != mci->health) {
+++		ret = regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL2,
+++					 MT6360_CHG_EN_MASK,
+++					 health == POWER_SUPPLY_HEALTH_GOOD ?
+++					 MT6360_CHG_EN_MASK : 0);
+++		if (ret) {
+++			dev_err(mci->dev, "failed to switch charging: %d\n", ret);
+++			goto out;
+++		}
+++		if (health == POWER_SUPPLY_HEALTH_GOOD)
+++			dev_info(mci->dev, "battery at %d degC, charging resumed\n", temp);
+++		else
+++			dev_warn(mci->dev, "battery at %d degC, charging stopped\n", temp);
+++		mci->health = health;
+++		power_supply_changed(mci->psy);
+++	}
+++out:
+++	mod_delayed_work(system_percpu_wq, &mci->temp_work,
+++			 msecs_to_jiffies(MT6360_TEMP_POLL_MS));
+++}
+++
+++static int mt6360_chg_init_temp(struct mt6360_chg_info *mci)
+++{
+++	struct power_supply_battery_info *info;
+++	int ret;
+++
+++	ret = power_supply_get_battery_info(mci->psy, &info);
+++	if (ret == -ENOMEM)
+++		return ret;
+++	if (ret || info->temp_alert_min == INT_MIN ||
+++	    info->temp_alert_max == INT_MAX)
+++		return 0;
+++
+++	mci->bat_temp = devm_iio_channel_get(mci->dev, "battery-temp");
+++	if (IS_ERR(mci->bat_temp)) {
+++		ret = PTR_ERR(mci->bat_temp);
+++		mci->bat_temp = NULL;
+++		if (ret == -ENODEV)
+++			return 0;
+++		return dev_err_probe(mci->dev, ret,
+++				     "failed to get battery temperature channel\n");
+++	}
+++
+++	mci->temp_min = info->temp_alert_min;
+++	mci->temp_max = info->temp_alert_max;
+++	ret = devm_delayed_work_autocancel(mci->dev, &mci->temp_work,
+++					   mt6360_chg_temp_work);
+++	if (ret)
+++		return ret;
+++
+++	dev_info(mci->dev, "charging allowed between %d and %d degC\n",
+++		 mci->temp_min, mci->temp_max);
+++	return 0;
+++}
+++
++ static int mt6360_chg_psy_notifier(struct notifier_block *nb,
++ 				   unsigned long event, void *data)
++ {
++@@ -912,6 +1015,7 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++ 
++ 	mci->dev = &pdev->dev;
++ 	mci->vinovp = 6500000;
+++	mci->health = POWER_SUPPLY_HEALTH_GOOD;
++ 	mutex_init(&mci->chgdet_lock);
++ 	platform_set_drvdata(pdev, mci);
++ 	ret = devm_work_autocancel(&pdev->dev, &mci->chrdet_work, mt6360_chrdet_work);
++@@ -949,6 +1053,10 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++ 		return dev_err_probe(&pdev->dev, ret,
++ 				     "Failed to apply battery info\n");
++ 
+++	ret = mt6360_chg_init_temp(mci);
+++	if (ret)
+++		return ret;
+++
++ 	/*
++ 	 * Follow the Type-C port manager of the sibling TCPC for the input
++ 	 * current limit. This is a notifier rather than a "power-supplies"
++@@ -987,6 +1095,8 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++ 
++ 	schedule_work(&mci->chrdet_work);
++ 	mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
+++	if (mci->bat_temp)
+++		mod_delayed_work(system_percpu_wq, &mci->temp_work, 0);
++ 
++ 	return 0;
++ }
++@@ -1016,3 +1126,4 @@ module_platform_driver(mt6360_charger_driver);
++ MODULE_AUTHOR("Gene Chen <gene_chen@richtek.com>");
++ MODULE_DESCRIPTION("MT6360 Charger Driver");
++ MODULE_LICENSE("GPL");
+++MODULE_IMPORT_NS("IIO_CONSUMER");
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0181-arm64-dts-mediatek-mt6785-xiaomi-begonia-limit-charg.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0181-arm64-dts-mediatek-mt6785-xiaomi-begonia-limit-charg.patch
+new file mode 100644
+index 0000000000..738e1b0768
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0181-arm64-dts-mediatek-mt6785-xiaomi-begonia-limit-charg.patch
+@@ -0,0 +1,38 @@
++From fbc4a935d9c7f7b5545986deda0f3b71d313399a Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 20:22:07 +0800
++Subject: [PATCH 181/181] arm64: dts: mediatek: mt6785-xiaomi-begonia: limit
++ charging to 0..50 degC
++
++Give the battery the MediaTek charger default charging window as
++alert-celsius and hand the battery NTC channel to the MT6360 charger,
++which now stops charging outside it.
++---
++ .../arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 4 ++++
++ 1 file changed, 4 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 2777cf02e5..5a5ece16ea 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -81,6 +81,8 @@ battery: battery {
++ 		constant-charge-current-max-microamp = <1800000>;
++ 		constant-charge-voltage-max-microvolt = <4350000>;
++ 		charge-term-current-microamp = <200000>;
+++		/* Charging window, the MediaTek charger defaults (0 to 50 degC) */
+++		alert-celsius = <0 50>;
++ 		factory-internal-resistance-micro-ohms = <220000>;
++ 		ocv-capacity-celsius = <25>;
++ 		ocv-capacity-table-0 = <4372000 100 4312570 95 4254948 90 4198303 85
++@@ -483,6 +485,8 @@ mt6360_charger: charger {
++ 			compatible = "mediatek,mt6360-chg";
++ 			richtek,vinovp-microvolt = <14500000>;
++ 			monitored-battery = <&battery>;
+++			io-channels = <&battery_ntc>;
+++			io-channel-names = "battery-temp";
++ 
++ 			otg_vbus_regulator: usb-otg-vbus-regulator {
++ 				regulator-name = "usb-otg-vbus";
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 0dd9425cea..757d138463 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.3.7
+-pkgrel=6
++pkgrel=7
+ pkgdesc="Linux stable with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -221,6 +221,8 @@ source="
+ 	0177-arm64-dts-mediatek-mt6785-add-the-SMI-and-GALS-clock.patch
+ 	0178-arm64-dts-mediatek-mt6785-xiaomi-begonia-describe-th.patch
+ 	0179-arm64-dts-mediatek-mt6785-xiaomi-begonia-report-the-.patch
++	0180-power-supply-mt6360_charger-stop-charging-outside-th.patch
++	0181-arm64-dts-mediatek-mt6785-xiaomi-begonia-limit-charg.patch
+ "
+ builddir="$srcdir/linux-$pkgver"
+ 
+@@ -436,4 +438,6 @@ c94a5798195d06dc83d79a49aa0663a93abba3b283a8a0130d955999339bfde2e16f85454bc396a5
+ 095f5986b607ede79ceaf398140c2786e4e63a81343fe1209b028a745a10d1f045bfab1121ab7d2968d4838a70c68af60f4147213fe950ef3fce4f6b0cb229bc  0177-arm64-dts-mediatek-mt6785-add-the-SMI-and-GALS-clock.patch
+ af4135328358d343da4c3d5c83a34081a3ac897b0ecb80bdc8a6ca45835b1d22bb0363df2011167d675c895ec6dbac813833f34775bfd9df86b827e881b962d9  0178-arm64-dts-mediatek-mt6785-xiaomi-begonia-describe-th.patch
+ 0bc55a6b64e5dc1e6981bc211655b946b06b40220a365fec5920bddd0844a26b0e065b25550478a18a949cea0c80e57e1fb7280ba47b25ac5024e5b77f72d7d7  0179-arm64-dts-mediatek-mt6785-xiaomi-begonia-report-the-.patch
++dc0ff3af55507199d4ede4d8431f6c4d46c4f8bdea9163d4099028a5ddc67207b9c0e16ec0dd8f3c16d0b1d0a755e14bc48253859a159b28eabe2ff200f76054  0180-power-supply-mt6360_charger-stop-charging-outside-th.patch
++7d2d504ab7e2e132b952dd71451a1657deedbf5302ab2e9bf169518652ea4c5c60e6aa92de3ec98b1fe79b5209b773e8f94c1e976ee446910ccc57acb43f06e1  0181-arm64-dts-mediatek-mt6785-xiaomi-begonia-limit-charg.patch
+ "
+-- 
+2.43.0
+
