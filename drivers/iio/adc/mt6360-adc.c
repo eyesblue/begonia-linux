@@ -176,18 +176,29 @@ static int mt6360_adc_read_scale(struct mt6360_adc_data *mad, int channel, int *
 
 		return IIO_VAL_INT;
 	case MT6360_CHAN_TEMP_JC:
-		*val = 105;
-		*val2 = 100;
-		return IIO_VAL_FRACTIONAL;
+		/* 1.05 degC per LSB, in millidegrees Celsius */
+		*val = 1050;
+		return IIO_VAL_INT;
 	}
 
 	return -EINVAL;
 }
 
-static int mt6360_adc_read_offset(struct mt6360_adc_data *mad, int channel, int *val)
+static int mt6360_adc_read_offset(struct mt6360_adc_data *mad, int channel,
+				  int *val, int *val2)
 {
-	*val = (channel == MT6360_CHAN_TEMP_JC) ? -80 : 0;
-	return IIO_VAL_INT;
+	if (channel != MT6360_CHAN_TEMP_JC) {
+		*val = 0;
+		return IIO_VAL_INT;
+	}
+
+	/*
+	 * T = raw * 1.05 degC - 80 degC, so the offset in LSB is
+	 * -80 / 1.05 = -76.190476.
+	 */
+	*val = -76;
+	*val2 = -190476;
+	return IIO_VAL_INT_PLUS_MICRO;
 }
 
 static int mt6360_adc_read_raw(struct iio_dev *iio_dev, const struct iio_chan_spec *chan,
@@ -201,7 +212,7 @@ static int mt6360_adc_read_raw(struct iio_dev *iio_dev, const struct iio_chan_sp
 	case IIO_CHAN_INFO_SCALE:
 		return mt6360_adc_read_scale(mad, chan->channel, val, val2);
 	case IIO_CHAN_INFO_OFFSET:
-		return mt6360_adc_read_offset(mad, chan->channel, val);
+		return mt6360_adc_read_offset(mad, chan->channel, val, val2);
 	}
 
 	return -EINVAL;
