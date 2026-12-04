@@ -485,6 +485,19 @@
 };
 
 /* vendor mt6785.dts "Begonia Audio SmartPA" */
+/*
+ * Vendor: secondary charger SMB1351 at 0x1d (qcom,smb1351-charger). No
+ * upstream driver yet; enable the bus so the chip can be identified.
+ */
+&i2c8 {
+	clock-frequency = <400000>;
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c8_pins>;
+
+	status = "okay";
+};
+
 &i2c6 {
 	clock-frequency = <400000>;
 
@@ -1002,6 +1015,14 @@
 		pins-bus {
 			pinmux = <PINMUX_GPIO28__FUNC_SCL5>,
 				 <PINMUX_GPIO29__FUNC_SDA5>;
+			bias-pull-up;
+		};
+	};
+
+	i2c8_pins: i2c8-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO155__FUNC_SCL8>,
+				 <PINMUX_GPIO154__FUNC_SDA8>;
 			bias-pull-up;
 		};
 	};
