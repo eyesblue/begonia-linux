@@ -5,6 +5,7 @@
 
 #include <linux/bitfield.h>
 #include <linux/clk.h>
+#include <linux/delay.h>
 #include <linux/component.h>
 #include <linux/iopoll.h>
 #include <linux/irq.h>
@@ -641,19 +642,35 @@ static s32 mtk_dsi_wait_for_irq_done(struct mtk_dsi *dsi, u32 irq_flag,
 	return ret;
 }
 
+/*
+ * Upper bound for the read-acknowledge loop in the interrupt handler, about
+ * 20 ms (more than a frame at 60 Hz). In video mode DSI_BUSY stays set while
+ * a frame is sent; a link that stalls with BUSY set must not keep the CPU in
+ * hard interrupt context.
+ */
+#define DSI_RACK_POLLS		20000
+
 static irqreturn_t mtk_dsi_irq(int irq, void *dev_id)
 {
 	struct mtk_dsi *dsi = dev_id;
-	u32 status, tmp;
+	u32 status, tmp = 0;
 	u32 flag = LPRX_RD_RDY_INT_FLAG | CMD_DONE_INT_FLAG | VM_DONE_INT_FLAG;
+	unsigned int polls;
 
 	status = readl(dsi->regs + DSI_INTSTA) & flag;
 
 	if (status) {
-		do {
+		for (polls = 0; polls < DSI_RACK_POLLS; polls++) {
 			mtk_dsi_mask(dsi, DSI_RACK, RACK, RACK);
 			tmp = readl(dsi->regs + DSI_INTSTA);
-		} while (tmp & DSI_BUSY);
+			if (!(tmp & DSI_BUSY))
+				break;
+			udelay(1);
+		}
+		if (polls == DSI_RACK_POLLS)
+			dev_warn_ratelimited(dsi->host.dev,
+					     "irq: still busy (INTSTA 0x%08x, status 0x%x)\n",
+					     tmp, status);
 
 		mtk_dsi_mask(dsi, DSI_INTSTA, status, 0);
 		mtk_dsi_irq_data_set(dsi, status);
