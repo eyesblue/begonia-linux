@@ -1,0 +1,140 @@
+From b70559e9c48c2cdc7e1a785611c9394f63c83ec1 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 05:31:19 +0800
+Subject: [PATCH 13/13] device-xiaomi-begonia: USB runtime PM, Wi-Fi power
+ save, rtl_nic, no sync_state timeout (7-r16)
+
+- 60-begonia-usb-runtime-pm.rules: power/control=auto for the mtu3 and
+  xhci-mtk controllers, which leave runtime PM to user space.
+- 60-begonia-wifi-powersave.conf: NetworkManager wifi.powersave=3 for
+  wlan0.
+- depend on linux-firmware-rtl_nic for the RTL8153 USB Ethernet adapters
+  used with OTG.
+- kernel-cmdline.conf: drop fw_devlink.sync_state=timeout; with every
+  display component attached to genpd (kernel 0184) the power domains
+  reach sync_state on their own.
+
+Upstream sources checked: pmaports device packages with udev
+power/control rules and NetworkManager conf.d snippets; Alpine
+linux-firmware subpackages.
+
+A 2 MB aligned kernel offset (0x00188000) with nokaslr was tried in
+7-r15 and did not boot; 7-r16 keeps 0x00008000.
+
+Tested on begonia: both controllers runtime suspended without a cable,
+mtu3 woke on cable insertion; Wi-Fi power save on with no packet loss;
+RTL8153 up through a hub; no sync_state timeout messages.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../60-begonia-usb-runtime-pm.rules               |  6 ++++++
+ device/testing/device-xiaomi-begonia/APKBUILD     | 15 +++++++++++++--
+ .../NetworkManager-conf.d-wifi-powersave.conf     |  6 ++++++
+ .../device-xiaomi-begonia/kernel-cmdline.conf     |  2 +-
+ 4 files changed, 26 insertions(+), 3 deletions(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/60-begonia-usb-runtime-pm.rules
+ create mode 100644 device/testing/device-xiaomi-begonia/NetworkManager-conf.d-wifi-powersave.conf
+
+diff --git a/device/testing/device-xiaomi-begonia/60-begonia-usb-runtime-pm.rules b/device/testing/device-xiaomi-begonia/60-begonia-usb-runtime-pm.rules
+new file mode 100644
+index 0000000000..e8edd3805b
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/60-begonia-usb-runtime-pm.rules
+@@ -0,0 +1,6 @@
++# mtu3 and xhci-mtk call pm_runtime_forbid() at probe and leave runtime
++# PM to user space. Allow it, so that the controllers (and the SSUSB
++# power) are suspended while no USB device or cable is in use; they keep
++# their wakeup sources for cable and device detection.
++ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="mtu3", TEST=="power/control", ATTR{power/control}="auto"
++ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="xhci-mtk", TEST=="power/control", ATTR{power/control}="auto"
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 25c4a69508..fa65858385 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=12
++pkgrel=16
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -14,6 +14,7 @@ depends="
+ 	bootmac
+ 	firmware-xiaomi-begonia-connectivity
+ 	firmware-xiaomi-begonia-touchscreen
++	linux-firmware-rtl_nic
+ 	mesa-vulkan-panfrost
+ 	mkbootimg
+ 	postmarketos-base
+@@ -27,8 +28,10 @@ subpackages="
+ 	$pkgname-buffyboard:buffyboard
+ "
+ source="
++	60-begonia-usb-runtime-pm.rules
+ 	80-device-xiaomi-begonia.preset
+ 	NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
++	NetworkManager-conf.d-wifi-powersave.conf
+ 	console-power-key
+ 	console-unblank-watch
+ 	console-unblank-watch.service
+@@ -77,6 +80,8 @@ package() {
+ 		"$pkgdir/usr/lib/systemd/system/mediatek-wifi.service"
+ 	install -Dm644 "$srcdir/NetworkManager-conf.d-mediatek-wifi-unmanaged.conf" \
+ 		"$pkgdir/usr/lib/NetworkManager/conf.d/mediatek-wifi-unmanaged.conf"
++	install -Dm644 "$srcdir/NetworkManager-conf.d-wifi-powersave.conf" \
++		"$pkgdir/usr/lib/NetworkManager/conf.d/60-begonia-wifi-powersave.conf"
+ 	install -Dm644 "$srcdir/80-device-xiaomi-begonia.preset" \
+ 		-t "$pkgdir/usr/lib/systemd/system-preset/"
+ 
+@@ -84,6 +89,10 @@ package() {
+ 	install -Dm644 "$srcdir"/systemd-begonia-watchdog.conf \
+ 		"$pkgdir"/usr/lib/systemd/system.conf.d/90-begonia-watchdog.conf
+ 
++	# Runtime PM for the USB controllers, left to user space by the drivers
++	install -Dm644 "$srcdir"/60-begonia-usb-runtime-pm.rules \
++		-t "$pkgdir"/usr/lib/udev/rules.d/
++
+ 	# Reboot into fastboot: the rtc reboot-mode node stores "bootloader"
+ 	install -Dm755 "$srcdir"/reboot-bootloader -t "$pkgdir"/usr/bin/
+ 
+@@ -147,13 +156,15 @@ kernel_tianma() {
+ }
+ 
+ sha512sums="
++2f040005a712337d0dd7fa54f219aa61105cb96a6ddb51d1236a44cb33a69ebb2949da006d6bfb2ffad1e9407b8f1f9d09fcf5ed84481ad7a928011412472d63  60-begonia-usb-runtime-pm.rules
+ c2f37c920d941901c7d08ad5b8652527df0cba03be333dec58c4ee1677b49ed504a28874e1a33f57efcb2556479ac93d88bf14e9b57e787c6361b2199d07b734  80-device-xiaomi-begonia.preset
+ 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
++448a8ee31a5b443db5c6f18b56ec0df379deba3cc24d0b080e4c7d290712586c3e19e3a650610dcfe5d75da7f5f3c84c3fbfdf0e4750db6d3272a791f0abda62  NetworkManager-conf.d-wifi-powersave.conf
+ 2678a422007e2427009d95d98c8a19e8dc28dbd27a139297f30d677f5f7905fc90ccd012f0e96c5a0057180b7805bd09776c68b8c4e101397891ecfbd8a245ea  console-power-key
+ 3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
+ d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+-946428dbb6bb8c6140eec5f022e00f113408a315394873387410d2db4e916af7e915475211cc3cb826ce62ccdf9c015e093813cea246a1f9bd3e0c53aa75a978  kernel-cmdline.conf
++231967b65bda4e98ef3ba737a4a00975a1c40b74c21d1d9274ce0959a6e71f329b008ee94e927c001c096e9fc812eb563b34e9a4ce17cfef91c163fea80e3768  kernel-cmdline.conf
+ a0a1fb1c034e4ffd58ba8e90ae3ae689276f3b11096e399c7017f4197f39ae3e6e976e849013094b734f86fb144529824b3a373f186efcdb8a386d8d043d5a04  keyd-power-key.conf
+ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+ 85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
+diff --git a/device/testing/device-xiaomi-begonia/NetworkManager-conf.d-wifi-powersave.conf b/device/testing/device-xiaomi-begonia/NetworkManager-conf.d-wifi-powersave.conf
+new file mode 100644
+index 0000000000..52330ee14f
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/NetworkManager-conf.d-wifi-powersave.conf
+@@ -0,0 +1,6 @@
++# Enable 802.11 power save on the internal Wi-Fi (gen4m supports it) for
++# connections that do not set 802-11-wireless.powersave themselves.
++# Without a global default NetworkManager leaves the driver default (off).
++[connection-wifi-powersave]
++match-device=interface-name:wlan0
++wifi.powersave=3
+diff --git a/device/testing/device-xiaomi-begonia/kernel-cmdline.conf b/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
+index 4b3328022b..b8ddc32880 100644
+--- a/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
++++ b/device/testing/device-xiaomi-begonia/kernel-cmdline.conf
+@@ -1 +1 @@
+-bootopt=64S3,32N2,64N2 fbcon=font:TER16x32 consoleblank=300 fw_devlink.sync_state=timeout mem_sleep_default=s2idle
++bootopt=64S3,32N2,64N2 fbcon=font:TER16x32 consoleblank=300 mem_sleep_default=s2idle
+-- 
+2.43.0
+

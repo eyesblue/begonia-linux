@@ -1,0 +1,134 @@
+From 86bdff45b5511ef892c63ea8e7dbf7cb809cb706 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 05:31:19 +0800
+Subject: [PATCH 11/13] systemd/networkmanager: run nm-initrd-generator with
+ POSIX sh (r3)
+
+The generator is the only bash script NetworkManager installs and runs
+on every boot as a systemd system generator, but bash is not in the
+package dependencies, so on postmarketOS it fails:
+
+  '/usr/lib/systemd/system-generators/nm-initrd-generator.sh' failed with exit status 1
+
+and the initrd units are not masked on the host. The unit names contain
+no whitespace, so plain word lists replace the bash arrays.
+
+Upstream sources checked: NetworkManager main still uses #!/bin/bash
+(636fb5ef24 "systemd: install initrd services using a generator");
+Alpine aports networkmanager (no systemd generator).
+
+Tested on begonia: no generator failure at boot, the three
+NetworkManager-*-initrd units are masked on the host.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ extra-repos/systemd/networkmanager/APKBUILD   |  4 +-
+ .../nm-initrd-generator-posix-sh.patch        | 69 +++++++++++++++++++
+ 2 files changed, 72 insertions(+), 1 deletion(-)
+ create mode 100644 extra-repos/systemd/networkmanager/nm-initrd-generator-posix-sh.patch
+
+diff --git a/extra-repos/systemd/networkmanager/APKBUILD b/extra-repos/systemd/networkmanager/APKBUILD
+index d1fc38ce28..5001741b9b 100644
+--- a/extra-repos/systemd/networkmanager/APKBUILD
++++ b/extra-repos/systemd/networkmanager/APKBUILD
+@@ -4,7 +4,7 @@ maintainer="Achill Gilgenast <achill@achill.org>"
+ pkgname=networkmanager
+ _pkgver=1.58.0
+ pkgver=9999$_pkgver
+-pkgrel=2
++pkgrel=3
+ pkgdesc="Network Management daemon"
+ url="https://wiki.gnome.org/Projects/NetworkManager"
+ # armhf: pmb#2618
+@@ -83,6 +83,7 @@ source="$pkgname-$_pkgver.tar.gz::https://github.com/NetworkManager/NetworkManag
+ 	$pkgname.conf
+ 	$pkgname.rules
+ 	2469.patch
++	nm-initrd-generator-posix-sh.patch
+ 	"
+ builddir="$srcdir/NetworkManager-$_pkgver"
+ 
+@@ -248,4 +249,5 @@ sha512sums="
+ 0f79016bf717dea43830962f524deae8d1cedc274376e40bd912ebe63208c5b1c3b7a5aa14379da19020c587dbd5588df2f0066ca1540070a226983a43e4159b  networkmanager.conf
+ 9820ed2ead0af689644842de57657bb10330a1eaff0e85b21ae9913f55e399e47d8b41b0a12956f30de80272b4424c6e55f33acbc88e156879003a260bf576f6  networkmanager.rules
+ cea8057ffec270eb25a37f00c142c76f69da062a8ab5fb40691ed14f85056c0d0b4a45adf900ddac25b518cb7e2a60c5c990c5860d9a8743d02713eee6facf28  2469.patch
++0932ec6b252fe740923ab022ef807a9904319dbe91defc883dfe169cd89994cf9ce7d4e2b80e26e40ac34d9b9d32e0ac539984f7fd3612fbf46d0cc8764c1952  nm-initrd-generator-posix-sh.patch
+ "
+diff --git a/extra-repos/systemd/networkmanager/nm-initrd-generator-posix-sh.patch b/extra-repos/systemd/networkmanager/nm-initrd-generator-posix-sh.patch
+new file mode 100644
+index 0000000000..914f432969
+--- /dev/null
++++ b/extra-repos/systemd/networkmanager/nm-initrd-generator-posix-sh.patch
+@@ -0,0 +1,69 @@
++From: begonia-dev <dev@redmi-nura>
++Subject: [PATCH] nm-initrd-generator: use POSIX sh instead of bash
++
++The generator is installed as a systemd system generator and is run on
++every boot, but it is the only bash script NetworkManager installs, and
++bash is not a dependency of the package on distributions where /bin/sh
++is not bash (Alpine, postmarketOS). There it fails with
++
++  (generato[511]: '/usr/lib/systemd/system-generators/nm-initrd-generator.sh' failed with exit status 1.
++
++and the initrd units are not masked on the host. The unit names contain
++no whitespace, so plain word lists work the same as the bash arrays.
++
++Upstream: NetworkManager main still uses #!/bin/bash (636fb5ef24,
++"systemd: install initrd services using a generator").
++---
++--- a/src/nm-initrd-generator/nm-initrd-generator.sh	2026-12-04 23:27:46
+++++ b/src/nm-initrd-generator/nm-initrd-generator.sh	2026-12-04 23:27:46
++@@ -1,19 +1,19 @@
++-#!/bin/bash
+++#!/bin/sh
++ # SPDX-License-Identifier: LGPL-2.1-or-later
++ 
++ # initrd-specific units
++-initrd_units=(
+++initrd_units="
++     NetworkManager-config-initrd.service
++     NetworkManager-initrd.service
++     NetworkManager-wait-online-initrd.service
++-)
+++"
++ 
++ # host-specific units
++-host_units=(
+++host_units="
++     NetworkManager.service
++     NetworkManager-dispatcher.service
++     NetworkManager-wait-online.service
++-)
+++"
++ 
++ # Get generator normal directory
++ normal_dir=$1
++@@ -23,7 +23,7 @@
++ # them depending on if we are in the initrd or on the host.
++ if [ "$SYSTEMD_IN_INITRD" != 1 ]; then
++     # Mask initrd units in the host
++-    for unit in "${initrd_units[@]}"; do
+++    for unit in $initrd_units; do
++         ln -s /dev/null "$normal_dir"/"$unit" 2> /dev/null
++     done
++     # Nothing else to do
++@@ -31,14 +31,14 @@
++ fi
++ 
++ # Mask host units in the initrd
++-for unit in "${host_units[@]}"; do
+++for unit in $host_units; do
++     ln -s /dev/null "$normal_dir"/"$unit" 2> /dev/null
++ done
++ 
++ # Install initrd units in the unit file hierarchy
++ mkdir -p "$normal_dir"/initrd.target.wants
++ mkdir -p "$normal_dir"/network-online.target.wants
++-for unit in "${initrd_units[@]}"; do
+++for unit in $initrd_units; do
++     ln -s /usr/lib/systemd/system/"$unit" \
++         "$normal_dir"/initrd.target.wants/"$unit"
++     if [ "$unit" = "NetworkManager-wait-online-initrd.service" ]; then
+-- 
+2.43.0
+

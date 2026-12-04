@@ -1,0 +1,2498 @@
+From 8fb57f2c4c531865d3822299407a9755681e7696 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 05:31:19 +0800
+Subject: [PATCH 12/13] linux-postmarketos-mediatek-mt6785: display power-off,
+ peripheral runtime PM, cpuidle, boot messages (7.3.7-r16)
+
+Display:
+0183 crtc: do not wait for a vblank after cmdq disabled the planes.
+0184 aal/ccorr/color/gamma/dsi/mutex enable runtime PM, and a stub
+     driver gives dither and postmask runtime PM, so that the MM power
+     domain can turn off at DPMS off (genpd treats devices without
+     runtime PM as in use).
+0193 nt36672a: the vendor reset pulses for begonia.
+0194 begonia: the vendor LCD bias voltages (vboost 5.8 V, vpos/vneg 5.5 V).
+0195 dsi: bound the read-acknowledge loop in the interrupt handler. A
+     stuck BUSY spun in hard IRQ context, starving CPU0 (I2C and UFS
+     timeouts, a hang at the first DPMS off).
+0196 dsi: leave video mode before the panel is turned off.
+
+Peripheral power:
+0187 mtu3, xhci-mtk: vbus supply optional.
+0191 begonia-bt: the controller can wake the system.
+0192 mt6785: the vendor's 16 GPU operating points.
+0197 stk3310: runtime PM, poll data ready (the 0x52 variant takes about
+     16 times the nominal integration time).
+0198 bmi160: runtime PM.
+0199 mt6785: PSCI CPU idle states (vendor MCDI cpu-off 0x00010001;
+     cluster-off present but disabled).
+
+Boot messages:
+0185 ufs-mediatek: no PA_TXHSADAPTTYPE on pre-UniPro 1.8 hosts.
+0186 mtk_iommu: set up the page table when the domain is allocated.
+0188 mfd-core: explicit DMA mask for cells of DMA-incapable parents.
+0189 mtk-socinfo: quiet when the efuse has no socinfo cells.
+0190 mtk-sd: no warning for command timeouts while probing an empty slot.
+0200 gen4m: no wireless events before register_netdev(); an ifindex 0
+     RTM_NEWLINK made systemd-resolved abort at every boot.
+
+Upstream sources checked are listed in each patch; the main ones:
+mainline mediatek-drm (mtk_disp_ovl/rdma runtime PM pattern), masterxq
+9063cf747384 (bounded DSI IRQ loop), vendor MCDI and GPU OPP tables
+(MiCode begonia-r-oss), bmc150-accel/vcnl4000 runtime PM, systemd
+PR 11494.
+
+Not included: an EL2 virtual timer PPI 12 and a 2 MB aligned kernel
+load address (deviceinfo offset 0x00188000) did not boot (r14/r15).
+
+Tested on begonia: 10 DPMS cycles with the MM domain off and no DSI
+timeouts, 10 min idle with cpu-off ~89% of the time and no packet loss,
+sensors suspend and give valid first reads, xhci/mtu3 suspend and
+resume on cable insertion, OTG hub with RTL8153 (312/353 Mbit/s), SD
+SDR104 77.6 MB/s, no systemd-resolved core dump.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...c-do-not-wait-for-a-vblank-after-cmd.patch |  75 ++++
+ ...-mediatek-let-the-display-power-doma.patch | 264 +++++++++++
+ ...k-do-not-set-PA_TXHSADAPTTYPE-on-pre.patch |  59 +++
+ ...et-up-the-page-table-when-the-domain.patch | 111 +++++
+ ...tk-treat-the-vbus-supply-as-optional.patch | 135 ++++++
+ ...lls-of-DMA-incapable-parents-an-expl.patch |  54 +++
+ ...-socinfo-stay-quiet-when-the-efuse-h.patch |  53 +++
+ ...t-warn-about-command-timeouts-while-.patch |  53 +++
+ ...t-the-controller-as-able-to-wake-the.patch |  60 +++
+ ...ek-mt6785-use-the-vendor-s-16-GPU-op.patch | 244 ++++++++++
+ ...k-nt36672a-use-the-vendor-reset-puls.patch |  40 ++
+ ...ek-mt6785-xiaomi-begonia-fix-the-LCD.patch |  56 +++
+ ...-bound-the-read-acknowledge-loop-in-.patch |  82 ++++
+ ...-leave-video-mode-before-the-panel-i.patch |  81 ++++
+ ...stk3310-add-runtime-power-management.patch | 418 ++++++++++++++++++
+ ...-bmi160-add-runtime-power-management.patch | 237 ++++++++++
+ ...atek-mt6785-add-PSCI-CPU-idle-states.patch | 158 +++++++
+ ...4m-do-not-send-wireless-events-for-u.patch |  52 +++
+ .../APKBUILD                                  |  38 +-
+ 19 files changed, 2269 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0183-drm-mediatek-crtc-do-not-wait-for-a-vblank-after-cmd.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0184-drm-mediatek-soc-mediatek-let-the-display-power-doma.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0185-scsi-ufs-mediatek-do-not-set-PA_TXHSADAPTTYPE-on-pre.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0186-iommu-mediatek-set-up-the-page-table-when-the-domain.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0187-usb-mtu3-xhci-mtk-treat-the-vbus-supply-as-optional.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0188-mfd-core-give-cells-of-DMA-incapable-parents-an-expl.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0189-soc-mediatek-mtk-socinfo-stay-quiet-when-the-efuse-h.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0190-mmc-mtk-sd-do-not-warn-about-command-timeouts-while-.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0191-begonia-bt-report-the-controller-as-able-to-wake-the.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0192-arm64-dts-mediatek-mt6785-use-the-vendor-s-16-GPU-op.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0193-drm-panel-novatek-nt36672a-use-the-vendor-reset-puls.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0194-arm64-dts-mediatek-mt6785-xiaomi-begonia-fix-the-LCD.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0195-drm-mediatek-dsi-bound-the-read-acknowledge-loop-in-.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0196-drm-mediatek-dsi-leave-video-mode-before-the-panel-i.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0197-iio-light-stk3310-add-runtime-power-management.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0198-iio-imu-bmi160-add-runtime-power-management.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0199-arm64-dts-mediatek-mt6785-add-PSCI-CPU-idle-states.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0183-drm-mediatek-crtc-do-not-wait-for-a-vblank-after-cmd.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0183-drm-mediatek-crtc-do-not-wait-for-a-vblank-after-cmd.patch
+new file mode 100644
+index 0000000000..4ee5976059
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0183-drm-mediatek-crtc-do-not-wait-for-a-vblank-after-cmd.patch
+@@ -0,0 +1,75 @@
++From 631706a9d6d56eaba65e04c2e253f743a24e945f Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 22:24:45 +0800
++Subject: [PATCH 183/200] drm/mediatek: crtc: do not wait for a vblank after
++ cmdq disabled the planes
++
++On MT6785 (Redmi Note 8 Pro, NT36672A in DSI video mode), every DPMS
++off logs "vblank wait timed out on crtc 0" with a WARN from
++drm_crtc_wait_one_vblank() and takes about 1.8 s.
++
++The panel is turned off in the bridge post_disable step, before the
++CRTC is disabled. After the panel's display-off DCS command the DSI
++host returns to video mode, but the pipeline completes no further
++frame: the OVL0 frame-done interrupt, which is the vblank source,
++stops. mtk_crtc_atomic_disable() then waits 500 ms for cmdq and a
++further second for a vblank that never comes.
++
++When cmdq is used, its callback clearing cmdq_vblank_cnt already marks
++the frame that disabled the planes, so the extra vblank wait is
++redundant; and when cmdq times out, no frame is being produced and the
++vblank wait can only time out too. Keep the vblank wait for the
++non-cmdq path, where it is the only synchronisation.
++
++Upstream sources checked: torvalds/linux master (7.4-rc5) mtk_crtc.c
++and mtk_dsi.c have no fix for this; the earlier fixes for the same
++message ("call mtk_dsi_stop() after mtk_drm_crtc_atomic_disable()",
++2019; "dsi: Move mtk_dsi_stop() call back to mtk_dsi_poweroff()",
++2022; "Fix display vblank timeout when disable dsi", 2022) are already
++in this tree. masterxq/linux (MT6785, 7.3) works around the same class
++of problem with an experimental vblank source switch instead. Why the
++video stream stops after the display-off command is not understood
++yet; this only removes the redundant wait.
++---
++ drivers/gpu/drm/mediatek/mtk_crtc.c | 24 +++++++++++++++++-------
++ 1 file changed, 17 insertions(+), 7 deletions(-)
++
++diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
++index 97e3ff412e..9870196217 100644
++--- a/drivers/gpu/drm/mediatek/mtk_crtc.c
+++++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
++@@ -827,14 +827,24 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
++ 
++ 	mtk_crtc_update_config(mtk_crtc, false);
++ #if IS_REACHABLE(CONFIG_MTK_CMDQ)
++-	/* Wait for planes to be disabled by cmdq */
++-	if (mtk_crtc->cmdq_client.chan)
++-		wait_event_timeout(mtk_crtc->cb_blocking_queue,
++-				   mtk_crtc->cmdq_vblank_cnt == 0,
++-				   msecs_to_jiffies(500));
+++	if (mtk_crtc->cmdq_client.chan) {
+++		/*
+++		 * Wait for planes to be disabled by cmdq. The cmdq callback
+++		 * already marks the end of the frame that disabled them, so
+++		 * no further vblank wait is needed. If no frame completes
+++		 * (e.g. the output stopped streaming after the panel was
+++		 * turned off), waiting for a vblank would only time out.
+++		 */
+++		if (!wait_event_timeout(mtk_crtc->cb_blocking_queue,
+++					mtk_crtc->cmdq_vblank_cnt == 0,
+++					msecs_to_jiffies(500)))
+++			drm_dbg_driver(dev, "planes not disabled by cmdq, no frame done\n");
+++	} else
++ #endif
++-	/* Wait for planes to be disabled */
++-	drm_crtc_wait_one_vblank(crtc);
+++	{
+++		/* Wait for planes to be disabled */
+++		drm_crtc_wait_one_vblank(crtc);
+++	}
++ 
++ 	drm_crtc_vblank_off(crtc);
++ 	mtk_crtc_ddp_hw_fini(mtk_crtc);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0184-drm-mediatek-soc-mediatek-let-the-display-power-doma.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0184-drm-mediatek-soc-mediatek-let-the-display-power-doma.patch
+new file mode 100644
+index 0000000000..d284dcebd0
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0184-drm-mediatek-soc-mediatek-let-the-display-power-doma.patch
+@@ -0,0 +1,264 @@
++From aa6be31c430485b11b84a3c0102dfd7f97e17c33 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:21:52 +0800
++Subject: [PATCH 184/200] drm/mediatek, soc: mediatek: let the display power
++ domain turn off
++
++On MT6785 (Redmi Note 8 Pro) the MM power domain, and with it the
++display PLL (top_mm, 560 MHz), SMI and larb clocks, stays on while the
++screen is off: OVL, RDMA, SMI and larb are runtime suspended, but genpd
++counts every device without runtime PM as in use, and the mutex, AAL,
++CCORR, COLOR, GAMMA and DSI drivers never enable it
++(pm_genpd_summary lists them as "unsupported").
++
++Two more consumers of the domain, DITHER and POSTMASK, are programmed by
++mtk_ddp_comp itself and have no driver. They are never attached to the
++domain, but they also keep fw_devlink from calling the power
++controller's sync_state(), which ends in "Timed out. Forcing
++sync_state()" and needed fw_devlink.sync_state=timeout on the command
++line.
++
++Enable runtime PM in those drivers the way mtk_disp_ovl and
++mtk_disp_rdma already do (enable only; the pipeline powers the domain
++through its first component, mtk_ddp_comp_power_on(), before any of
++them is programmed and releases it last in mtk_crtc_atomic_disable()),
++and bind a minimal driver to DITHER and POSTMASK that only enables
++runtime PM. Colour management is only programmed for active CRTCs
++(drm_atomic_helper_commit_tail_rpm), so no register is touched while
++the domain is off.
++
++Upstream sources checked: torvalds/linux master has runtime PM only in
++mtk_disp_ovl and mtk_disp_rdma among these blocks, and none for the
++mutex; mt8183/mt8186/mt8192 have the same consumers in their display
++domain, so the domain never turns off there either. A 2021 series by
++Yongqiang Niu ("drm/mediatek: Add pm runtime support for gamma/color",
++v3) went in the same direction but was not merged. No upstream driver
++or patch exists for DITHER/POSTMASK; the alternative of dropping their
++power-domains from the DT would misdescribe the hardware.
++---
++ drivers/gpu/drm/mediatek/mtk_ddp_comp.c   | 32 +++++++++++++++++++++++
++ drivers/gpu/drm/mediatek/mtk_disp_aal.c   |  5 ++++
++ drivers/gpu/drm/mediatek/mtk_disp_ccorr.c |  5 ++++
++ drivers/gpu/drm/mediatek/mtk_disp_color.c |  5 ++++
++ drivers/gpu/drm/mediatek/mtk_disp_gamma.c |  5 ++++
++ drivers/gpu/drm/mediatek/mtk_drm_drv.c    |  1 +
++ drivers/gpu/drm/mediatek/mtk_drm_drv.h    |  1 +
++ drivers/gpu/drm/mediatek/mtk_dsi.c        |  5 ++++
++ drivers/soc/mediatek/mtk-mutex.c          |  8 +++++-
++ 9 files changed, 66 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
++index 9672ea1f91..a5142c5810 100644
++--- a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
+++++ b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
++@@ -11,6 +11,7 @@
++ #include <linux/of_address.h>
++ #include <linux/of_platform.h>
++ #include <linux/platform_device.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/soc/mediatek/mtk-cmdq.h>
++ #include <drm/drm_print.h>
++ 
++@@ -708,3 +709,34 @@ int mtk_ddp_comp_init(struct device *dev, struct device_node *node, struct mtk_d
++ 
++ 	return 0;
++ }
+++
+++/*
+++ * DITHER and POSTMASK are programmed by mtk_ddp_comp itself and have no
+++ * driver of their own.  Bind a minimal driver so that they are attached
+++ * to their power domain with runtime PM enabled: an unbound consumer keeps
+++ * fw_devlink from calling the power controller's sync_state(), and a
+++ * device without runtime PM keeps genpd from ever powering the display
+++ * domain off.  The pipeline powers the domain through its first component
+++ * whenever these blocks are programmed.  The driver data of these devices
+++ * belongs to mtk_ddp_comp_init(), so it is left alone here.
+++ */
+++static int mtk_ddp_comp_pm_probe(struct platform_device *pdev)
+++{
+++	return devm_pm_runtime_enable(&pdev->dev);
+++}
+++
+++static const struct of_device_id mtk_ddp_comp_pm_match[] = {
+++	{ .compatible = "mediatek,mt8183-disp-dither" },
+++	{ .compatible = "mediatek,mt8192-disp-postmask" },
+++	{ }
+++};
+++MODULE_DEVICE_TABLE(of, mtk_ddp_comp_pm_match);
+++
+++struct platform_driver mtk_ddp_comp_pm_driver = {
+++	.probe = mtk_ddp_comp_pm_probe,
+++	.driver = {
+++		.name = "mediatek-disp-comp-pm",
+++		.of_match_table = mtk_ddp_comp_pm_match,
+++		.suppress_bind_attrs = true,
+++	},
+++};
++diff --git a/drivers/gpu/drm/mediatek/mtk_disp_aal.c b/drivers/gpu/drm/mediatek/mtk_disp_aal.c
++index abc9e5525d..fbbfee3914 100644
++--- a/drivers/gpu/drm/mediatek/mtk_disp_aal.c
+++++ b/drivers/gpu/drm/mediatek/mtk_disp_aal.c
++@@ -9,6 +9,7 @@
++ #include <linux/module.h>
++ #include <linux/of.h>
++ #include <linux/platform_device.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/soc/mediatek/mtk-cmdq.h>
++ 
++ #include "mtk_crtc.h"
++@@ -193,6 +194,10 @@ static int mtk_disp_aal_probe(struct platform_device *pdev)
++ 	priv->data = of_device_get_match_data(dev);
++ 	platform_set_drvdata(pdev, priv);
++ 
+++	ret = devm_pm_runtime_enable(dev);
+++	if (ret)
+++		return ret;
+++
++ 	ret = component_add(dev, &mtk_disp_aal_component_ops);
++ 	if (ret)
++ 		return dev_err_probe(dev, ret, "Failed to add component\n");
++diff --git a/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c b/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c
++index 6d7bf4afa7..9a9f64915e 100644
++--- a/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c
+++++ b/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c
++@@ -8,6 +8,7 @@
++ #include <linux/module.h>
++ #include <linux/of.h>
++ #include <linux/platform_device.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/soc/mediatek/mtk-cmdq.h>
++ 
++ #include "mtk_crtc.h"
++@@ -157,6 +158,10 @@ static int mtk_disp_ccorr_probe(struct platform_device *pdev)
++ 	priv->data = of_device_get_match_data(dev);
++ 	platform_set_drvdata(pdev, priv);
++ 
+++	ret = devm_pm_runtime_enable(dev);
+++	if (ret)
+++		return ret;
+++
++ 	ret = component_add(dev, &mtk_disp_ccorr_component_ops);
++ 	if (ret)
++ 		return dev_err_probe(dev, ret, "Failed to add component\n");
++diff --git a/drivers/gpu/drm/mediatek/mtk_disp_color.c b/drivers/gpu/drm/mediatek/mtk_disp_color.c
++index 39c7de4cdc..f882a07093 100644
++--- a/drivers/gpu/drm/mediatek/mtk_disp_color.c
+++++ b/drivers/gpu/drm/mediatek/mtk_disp_color.c
++@@ -8,6 +8,7 @@
++ #include <linux/module.h>
++ #include <linux/of.h>
++ #include <linux/platform_device.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/soc/mediatek/mtk-cmdq.h>
++ 
++ #include "mtk_crtc.h"
++@@ -120,6 +121,10 @@ static int mtk_disp_color_probe(struct platform_device *pdev)
++ 	priv->data = of_device_get_match_data(dev);
++ 	platform_set_drvdata(pdev, priv);
++ 
+++	ret = devm_pm_runtime_enable(dev);
+++	if (ret)
+++		return ret;
+++
++ 	ret = component_add(dev, &mtk_disp_color_component_ops);
++ 	if (ret)
++ 		return dev_err_probe(dev, ret, "Failed to add component\n");
++diff --git a/drivers/gpu/drm/mediatek/mtk_disp_gamma.c b/drivers/gpu/drm/mediatek/mtk_disp_gamma.c
++index 8afd15006d..aaff3e5c2e 100644
++--- a/drivers/gpu/drm/mediatek/mtk_disp_gamma.c
+++++ b/drivers/gpu/drm/mediatek/mtk_disp_gamma.c
++@@ -9,6 +9,7 @@
++ #include <linux/module.h>
++ #include <linux/of.h>
++ #include <linux/platform_device.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/soc/mediatek/mtk-cmdq.h>
++ 
++ #include "mtk_crtc.h"
++@@ -281,6 +282,10 @@ static int mtk_disp_gamma_probe(struct platform_device *pdev)
++ 	priv->data = of_device_get_match_data(dev);
++ 	platform_set_drvdata(pdev, priv);
++ 
+++	ret = devm_pm_runtime_enable(dev);
+++	if (ret)
+++		return ret;
+++
++ 	ret = component_add(dev, &mtk_disp_gamma_component_ops);
++ 	if (ret)
++ 		return dev_err_probe(dev, ret, "Failed to add component\n");
++diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.c b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
++index f0cc13765a..aeed841f75 100644
++--- a/drivers/gpu/drm/mediatek/mtk_drm_drv.c
+++++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
++@@ -1286,6 +1286,7 @@ static struct platform_driver mtk_drm_platform_driver = {
++ };
++ 
++ static struct platform_driver * const mtk_drm_drivers[] = {
+++	&mtk_ddp_comp_pm_driver,
++ 	&mtk_disp_aal_driver,
++ 	&mtk_disp_ccorr_driver,
++ 	&mtk_disp_color_driver,
++diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.h b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
++index d48da019a4..e1441fa957 100644
++--- a/drivers/gpu/drm/mediatek/mtk_drm_drv.h
+++++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
++@@ -68,6 +68,7 @@ struct mtk_drm_private {
++ 	struct mtk_drm_private **all_drm_private;
++ };
++ 
+++extern struct platform_driver mtk_ddp_comp_pm_driver;
++ extern struct platform_driver mtk_disp_aal_driver;
++ extern struct platform_driver mtk_disp_ccorr_driver;
++ extern struct platform_driver mtk_disp_color_driver;
++diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
++index 8760eb0d08..be7042664c 100644
++--- a/drivers/gpu/drm/mediatek/mtk_dsi.c
+++++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
++@@ -12,6 +12,7 @@
++ #include <linux/of_platform.h>
++ #include <linux/phy/phy.h>
++ #include <linux/platform_device.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/reset.h>
++ #include <linux/units.h>
++ 
++@@ -1247,6 +1248,10 @@ static int mtk_dsi_probe(struct platform_device *pdev)
++ 
++ 	platform_set_drvdata(pdev, dsi);
++ 
+++	ret = devm_pm_runtime_enable(dev);
+++	if (ret)
+++		return ret;
+++
++ 	ret = mipi_dsi_host_register(&dsi->host);
++ 	if (ret < 0)
++ 		return dev_err_probe(dev, ret, "Failed to register DSI host\n");
++diff --git a/drivers/soc/mediatek/mtk-mutex.c b/drivers/soc/mediatek/mtk-mutex.c
++index 976472ee54..1736045ded 100644
++--- a/drivers/soc/mediatek/mtk-mutex.c
+++++ b/drivers/soc/mediatek/mtk-mutex.c
++@@ -8,6 +8,7 @@
++ #include <linux/module.h>
++ #include <linux/of.h>
++ #include <linux/platform_device.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/regmap.h>
++ #include <linux/soc/mediatek/mtk-mmsys.h>
++ #include <linux/soc/mediatek/mtk-mutex.h>
++@@ -1152,7 +1153,12 @@ static int mtk_mutex_probe(struct platform_device *pdev)
++ 
++ 	platform_set_drvdata(pdev, mtx);
++ 
++-	return 0;
+++	/*
+++	 * The display pipeline powers the domain through its first
+++	 * component; with runtime PM enabled the mutex no longer keeps
+++	 * the domain on while the pipeline is off.
+++	 */
+++	return devm_pm_runtime_enable(dev);
++ }
++ 
++ static const struct of_device_id mutex_driver_dt_match[] = {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0185-scsi-ufs-mediatek-do-not-set-PA_TXHSADAPTTYPE-on-pre.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0185-scsi-ufs-mediatek-do-not-set-PA_TXHSADAPTTYPE-on-pre.patch
+new file mode 100644
+index 0000000000..7d52a484eb
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0185-scsi-ufs-mediatek-do-not-set-PA_TXHSADAPTTYPE-on-pre.patch
+@@ -0,0 +1,59 @@
++From d5e032c47eae457973264d678709b057a2affca0 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:22:26 +0800
++Subject: [PATCH 185/200] scsi: ufs: mediatek: do not set PA_TXHSADAPTTYPE on
++ pre-UniPro 1.8 hosts
++
++ufs_mtk_pre_pwr_change() always writes PA_TXHSADAPTTYPE (0x15d4), with
++PA_NO_ADAPT on hosts older than hw_ver.major 3. The attribute only
++exists since UniPro 1.8 (HS-G4), so MT6785 (legacy IP, HS-G3) rejects
++it at every boot:
++
++  ufshcd-mtk 11270000.ufshci: dme-set: attr-id 0x15d4 val 0x3 failed 0 retries
++
++The failure is ignored by the caller, so it was harmless, but the write
++is wrong. Skip it on those hosts, as the MediaTek vendor driver does
++(ufs-mtk.c only sets the adapt type for HS-G4).
++
++Upstream sources checked: torvalds/linux master ufs-mediatek.c is
++unchanged here; ufs-qcom limits the same write by controller version.
++---
++ drivers/ufs/host/ufs-mediatek.c | 20 +++++++++++---------
++ 1 file changed, 11 insertions(+), 9 deletions(-)
++
++diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
++index 35d4cd1aef..153cc2a9ab 100644
++--- a/drivers/ufs/host/ufs-mediatek.c
+++++ b/drivers/ufs/host/ufs-mediatek.c
++@@ -1487,17 +1487,19 @@ static int ufs_mtk_pre_pwr_change(struct ufs_hba *hba,
++ 		return ret;
++ 	}
++ 
+++	/*
+++	 * PA_TXHSADAPTTYPE was added in UniPro 1.8 (HS-G4); older hosts
+++	 * (hw_ver.major < 3) reject it, and the vendor driver only writes
+++	 * it for HS-G4.
+++	 */
+++	if (host->hw_ver.major < 3)
+++		return ret;
+++
++ 	if (dev_req_params->pwr_rx == FAST_MODE ||
++ 	    dev_req_params->pwr_rx == FASTAUTO_MODE) {
++-		if (host->hw_ver.major >= 3) {
++-			ret = ufshcd_dme_configure_adapt(hba,
++-						   dev_req_params->gear_tx,
++-						   PA_INITIAL_ADAPT);
++-		} else {
++-			ret = ufshcd_dme_configure_adapt(hba,
++-				   dev_req_params->gear_tx,
++-				   PA_NO_ADAPT);
++-		}
+++		ret = ufshcd_dme_configure_adapt(hba,
+++						 dev_req_params->gear_tx,
+++						 PA_INITIAL_ADAPT);
++ 	} else {
++ 		ret = ufshcd_dme_configure_adapt(hba,
++ 			   dev_req_params->gear_tx,
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0186-iommu-mediatek-set-up-the-page-table-when-the-domain.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0186-iommu-mediatek-set-up-the-page-table-when-the-domain.patch
+new file mode 100644
+index 0000000000..4fe5b42540
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0186-iommu-mediatek-set-up-the-page-table-when-the-domain.patch
+@@ -0,0 +1,111 @@
++From 98a04795fc57b8c78e789463966ce913906c6399 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:23:14 +0800
++Subject: [PATCH 186/200] iommu/mediatek: set up the page table when the domain
++ is allocated
++
++Since "add the reserved regions described in the device tree" the
++display's IOMMU_RESV_DIRECT region (the framebuffer LK keeps scanning
++out) is installed by the core before the device is attached. This
++driver only created the page table at attach time, so the first attempt
++failed and the core warned
++
++  iommu mtk-iommu.0x0000000010220000: IOMMU driver was not able to
++  establish FW requested direct mapping.
++
++and installed the mapping again after attaching, leaving a window in
++which the splash was unmapped.
++
++domain_alloc_paging() gets the device, so create the page table and
++pick the bank there, as other drivers do. Attach still finalises a
++domain that has none. Because mtk_iommu_domain_finalise() records the
++first domain as share_dom for later domains to copy, a domain can now
++be freed without ever being attached; clear share_dom when that domain
++is freed so that no later domain copies from freed memory.
++
++Upstream sources checked: torvalds/linux master mtk_iommu.c allocates
++the page table at attach as before; arm-smmu-v3 and apple-dart finalise
++in domain_alloc_paging(); the core's retry in
++iommu_setup_default_domain() is documented as a fallback for drivers
++that cannot map before attach.
++---
++ drivers/iommu/mtk_iommu.c | 36 +++++++++++++++++++++++++++++++++++-
++ 1 file changed, 35 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
++index 975700d6de..73a06e4a60 100644
++--- a/drivers/iommu/mtk_iommu.c
+++++ b/drivers/iommu/mtk_iommu.c
++@@ -289,6 +289,7 @@ struct mtk_iommu_domain {
++ 	struct io_pgtable_ops		*iop;
++ 
++ 	struct mtk_iommu_bank_data	*bank;
+++	struct mtk_iommu_data		*pgtable_owner;
++ 	struct iommu_domain		domain;
++ 
++ 	struct mutex			mutex; /* Protect "data" in this structure */
++@@ -693,6 +694,7 @@ static int mtk_iommu_domain_finalise(struct mtk_iommu_domain *dom,
++ 	}
++ 
++ 	data->share_dom = dom;
+++	dom->pgtable_owner = data;
++ 
++ update_iova_region:
++ 	/* Update the iova region for this domain */
++@@ -705,7 +707,9 @@ static int mtk_iommu_domain_finalise(struct mtk_iommu_domain *dom,
++ 
++ static struct iommu_domain *mtk_iommu_domain_alloc_paging(struct device *dev)
++ {
+++	struct mtk_iommu_data *data = dev_iommu_priv_get(dev), *frstdata;
++ 	struct mtk_iommu_domain *dom;
+++	int region_id, ret;
++ 
++ 	dom = kzalloc_obj(*dom);
++ 	if (!dom)
++@@ -713,12 +717,42 @@ static struct iommu_domain *mtk_iommu_domain_alloc_paging(struct device *dev)
++ 	mutex_init(&dom->mutex);
++ 	dom->domain.pgsize_bitmap = SZ_4K | SZ_64K | SZ_1M | SZ_16M;
++ 
+++	/*
+++	 * Set up the page table now rather than at the first attach, so
+++	 * that the core can install IOMMU_RESV_DIRECT regions (e.g. the
+++	 * bootloader framebuffer) before the device is attached and the
+++	 * mapping stays continuous.
+++	 */
+++	region_id = mtk_iommu_get_iova_region_id(dev, data->plat_data);
+++	if (region_id < 0)
+++		return &dom->domain;	/* finalised at attach, which fails too */
+++
+++	frstdata = mtk_iommu_get_frst_data(data->hw_list);
+++	mutex_lock(&frstdata->mutex);
+++	ret = mtk_iommu_domain_finalise(dom, frstdata, region_id);
+++	mutex_unlock(&frstdata->mutex);
+++	if (ret) {
+++		kfree(dom);
+++		return NULL;
+++	}
+++	dom->bank = &data->bank[mtk_iommu_get_bank_id(dev, data->plat_data)];
+++
++ 	return &dom->domain;
++ }
++ 
++ static void mtk_iommu_domain_free(struct iommu_domain *domain)
++ {
++-	kfree(to_mtk_domain(domain));
+++	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
+++	struct mtk_iommu_data *owner = dom->pgtable_owner;
+++
+++	/* Do not let later domains copy the page table of a freed one */
+++	if (owner) {
+++		mutex_lock(&owner->mutex);
+++		if (owner->share_dom == dom)
+++			owner->share_dom = NULL;
+++		mutex_unlock(&owner->mutex);
+++	}
+++	kfree(dom);
++ }
++ 
++ static int mtk_iommu_attach_device(struct iommu_domain *domain,
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0187-usb-mtu3-xhci-mtk-treat-the-vbus-supply-as-optional.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0187-usb-mtu3-xhci-mtk-treat-the-vbus-supply-as-optional.patch
+new file mode 100644
+index 0000000000..6078a7e2e5
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0187-usb-mtu3-xhci-mtk-treat-the-vbus-supply-as-optional.patch
+@@ -0,0 +1,135 @@
++From 37e807997bab54d90cae9d210b96d3857621bd5f Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:23:59 +0800
++Subject: [PATCH 187/200] usb: mtu3, xhci-mtk: treat the vbus supply as
++ optional
++
++Both drivers request "vbus" with devm_regulator_get(), so on boards
++where VBUS is switched by a Type-C port controller (Redmi Note 8 Pro:
++MT6360 TCPC through TCPM) and no vbus-supply is described, every boot
++logs
++
++  supply vbus not found, using dummy regulator
++
++for both controllers. mtu3 already treats vbus as optional
++(ssusb_set_vbus(): "vbus is optional"), but that NULL check is dead
++since devm_regulator_get() never returns NULL.
++
++Request vbus with devm_regulator_get_optional() and keep NULL when it
++is not described. xhci-mtk got it through a regulator bulk together
++with vusb33; split vbus out of the bulk. vusb33 stays mandatory. The
++TCPM-controlled OTG regulator must not be given to these controllers:
++their reference would keep VBUS on while the port is a sink.
++
++Upstream sources checked: torvalds/linux master mtu3_plat.c and
++xhci-mtk.c are unchanged here.
++---
++ drivers/usb/host/xhci-mtk.c  | 25 ++++++++++++++++++++++---
++ drivers/usb/host/xhci-mtk.h  |  3 ++-
++ drivers/usb/mtu3/mtu3_plat.c |  9 ++++++---
++ 3 files changed, 30 insertions(+), 7 deletions(-)
++
++diff --git a/drivers/usb/host/xhci-mtk.c b/drivers/usb/host/xhci-mtk.c
++index 60af5fe29b..bda28ad41c 100644
++--- a/drivers/usb/host/xhci-mtk.c
+++++ b/drivers/usb/host/xhci-mtk.c
++@@ -442,8 +442,15 @@ static int xhci_mtk_vregs_get(struct xhci_hcd_mtk *mtk)
++ {
++ 	struct regulator_bulk_data *supplies = mtk->supplies;
++ 
++-	supplies[0].supply = "vbus";
++-	supplies[1].supply = "vusb33";
+++	/* vbus is optional: it may be switched by a type-c port controller */
+++	mtk->vbus = devm_regulator_get_optional(mtk->dev, "vbus");
+++	if (IS_ERR(mtk->vbus)) {
+++		if (PTR_ERR(mtk->vbus) != -ENODEV)
+++			return PTR_ERR(mtk->vbus);
+++		mtk->vbus = NULL;
+++	}
+++
+++	supplies[0].supply = "vusb33";
++ 
++ 	return devm_regulator_bulk_get(mtk->dev, BULK_VREGS_NUM, supplies);
++ }
++@@ -575,9 +582,15 @@ static int xhci_mtk_probe(struct platform_device *pdev)
++ 	pm_runtime_enable(dev);
++ 	pm_runtime_get_sync(dev);
++ 
+++	if (mtk->vbus) {
+++		ret = regulator_enable(mtk->vbus);
+++		if (ret)
+++			goto disable_pm;
+++	}
+++
++ 	ret = regulator_bulk_enable(BULK_VREGS_NUM, mtk->supplies);
++ 	if (ret)
++-		goto disable_pm;
+++		goto disable_vbus;
++ 
++ 	ret = clk_bulk_prepare_enable(BULK_CLKS_NUM, mtk->clks);
++ 	if (ret)
++@@ -697,6 +710,10 @@ static int xhci_mtk_probe(struct platform_device *pdev)
++ disable_ldos:
++ 	regulator_bulk_disable(BULK_VREGS_NUM, mtk->supplies);
++ 
+++disable_vbus:
+++	if (mtk->vbus)
+++		regulator_disable(mtk->vbus);
+++
++ disable_pm:
++ 	pm_runtime_put_noidle(dev);
++ 	pm_runtime_disable(dev);
++@@ -729,6 +746,8 @@ static void xhci_mtk_remove(struct platform_device *pdev)
++ 	xhci_mtk_sch_exit(mtk);
++ 	clk_bulk_disable_unprepare(BULK_CLKS_NUM, mtk->clks);
++ 	regulator_bulk_disable(BULK_VREGS_NUM, mtk->supplies);
+++	if (mtk->vbus)
+++		regulator_disable(mtk->vbus);
++ 
++ 	pm_runtime_disable(dev);
++ 	pm_runtime_put_noidle(dev);
++diff --git a/drivers/usb/host/xhci-mtk.h b/drivers/usb/host/xhci-mtk.h
++index 2274f59951..b056bb61f5 100644
++--- a/drivers/usb/host/xhci-mtk.h
+++++ b/drivers/usb/host/xhci-mtk.h
++@@ -16,7 +16,7 @@
++ #include "xhci.h"
++ 
++ #define BULK_CLKS_NUM	6
++-#define BULK_VREGS_NUM	2
+++#define BULK_VREGS_NUM	1
++ 
++ /* support at most 64 ep, use 32 size hash table */
++ #define SCH_EP_HASH_BITS	5
++@@ -165,6 +165,7 @@ struct xhci_hcd_mtk {
++ 	int u3p_dis_msk;
++ 	struct clk_bulk_data clks[BULK_CLKS_NUM];
++ 	struct regulator_bulk_data supplies[BULK_VREGS_NUM];
+++	struct regulator *vbus;
++ 	unsigned int has_ippc:1;
++ 	unsigned int lpm_support:1;
++ 	unsigned int u2_lpm_disable:1;
++diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
++index fcd0ee5fe3..091522ba53 100644
++--- a/drivers/usb/mtu3/mtu3_plat.c
+++++ b/drivers/usb/mtu3/mtu3_plat.c
++@@ -294,10 +294,13 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
++ 	of_property_read_u32(node, "mediatek,u2p-dis-msk",
++ 			     &ssusb->u2p_dis_msk);
++ 
++-	otg_sx->vbus = devm_regulator_get(dev, "vbus");
+++	/* vbus is optional, see ssusb_set_vbus() */
+++	otg_sx->vbus = devm_regulator_get_optional(dev, "vbus");
++ 	if (IS_ERR(otg_sx->vbus)) {
++-		dev_err(dev, "failed to get vbus\n");
++-		return PTR_ERR(otg_sx->vbus);
+++		if (PTR_ERR(otg_sx->vbus) != -ENODEV)
+++			return dev_err_probe(dev, PTR_ERR(otg_sx->vbus),
+++					     "failed to get vbus\n");
+++		otg_sx->vbus = NULL;
++ 	}
++ 
++ 	if (ssusb->dr_mode == USB_DR_MODE_HOST)
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0188-mfd-core-give-cells-of-DMA-incapable-parents-an-expl.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0188-mfd-core-give-cells-of-DMA-incapable-parents-an-expl.patch
+new file mode 100644
+index 0000000000..beff15e255
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0188-mfd-core-give-cells-of-DMA-incapable-parents-an-expl.patch
+@@ -0,0 +1,54 @@
++From ddee2fe24d168e2bbbf88217b1487b929bd2d9a3 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:24:00 +0800
++Subject: [PATCH 188/200] mfd: core: give cells of DMA-incapable parents an
++ explicit DMA mask
++
++mfd_add_device() copies the parent's dma_mask pointer. For an I2C or
++SPI parent that pointer is NULL, overriding the mask
++platform_device_alloc() had set up, so of_dma_configure() warns for
++every cell with a DT node and then points dma_mask at the (zero)
++coherent mask itself. On the Redmi Note 8 Pro this gives six
++"DMA mask not set" warnings per boot (mt6360-adc/chg/led/tcpc,
++lm36274-backlight, lm363x-regulator).
++
++Set the same result explicitly, as the warning asks bus code to do: a
++DMA mask of zero for cells whose parent cannot do DMA. Cells of
++DMA-capable parents are unchanged.
++
++Upstream sources checked: torvalds/linux master mfd-core.c is
++unchanged; the warning is in of_dma_configure_id().
++---
++ drivers/mfd/mfd-core.c | 16 +++++++++++++---
++ 1 file changed, 13 insertions(+), 3 deletions(-)
++
++diff --git a/drivers/mfd/mfd-core.c b/drivers/mfd/mfd-core.c
++index 16ad4fd263..1e5c31c124 100644
++--- a/drivers/mfd/mfd-core.c
+++++ b/drivers/mfd/mfd-core.c
++@@ -180,9 +180,19 @@ static int mfd_add_device(struct device *parent, int id,
++ 
++ 	pdev->dev.parent = parent;
++ 	pdev->dev.type = &mfd_dev_type;
++-	pdev->dev.dma_mask = parent->dma_mask;
++-	pdev->dev.dma_parms = parent->dma_parms;
++-	pdev->dev.coherent_dma_mask = parent->coherent_dma_mask;
+++	if (parent->dma_mask) {
+++		pdev->dev.dma_mask = parent->dma_mask;
+++		pdev->dev.dma_parms = parent->dma_parms;
+++		pdev->dev.coherent_dma_mask = parent->coherent_dma_mask;
+++	} else {
+++		/*
+++		 * The parent (e.g. an I2C or SPI client) cannot do DMA, so
+++		 * neither can the cell. Say so explicitly rather than leave
+++		 * dma_mask unset for the DMA configuration code to warn about.
+++		 */
+++		pdev->dev.coherent_dma_mask = 0;
+++		pdev->dev.dma_mask = &pdev->dev.coherent_dma_mask;
+++	}
++ 
++ 	ret = regulator_bulk_register_supply_alias(
++ 			&pdev->dev, cell->parent_supplies,
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0189-soc-mediatek-mtk-socinfo-stay-quiet-when-the-efuse-h.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0189-soc-mediatek-mtk-socinfo-stay-quiet-when-the-efuse-h.patch
+new file mode 100644
+index 0000000000..06ecd86c8f
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0189-soc-mediatek-mtk-socinfo-stay-quiet-when-the-efuse-h.patch
+@@ -0,0 +1,53 @@
++From 25af6a2925abc973eb87d87fe57b9f3e5d9ee967 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:24:13 +0800
++Subject: [PATCH 189/200] soc: mediatek: mtk-socinfo: stay quiet when the efuse
++ has no socinfo cells
++
++mtk-efuse registers mtk-socinfo on every SoC, but only SoCs whose DT
++describes the socinfo-data1/2 efuse cells can be identified. On the
++others (here MT6785) probe fails with -ENOENT and logs
++
++  mtk-socinfo mtk-socinfo.0.auto: error -ENOENT: Failed to get socinfo data
++
++at every boot. Return -ENODEV without a message in that case, which
++the driver core treats as "not this device". An efuse that has the
++cells but matches no table entry still warns.
++
++The MT6785 cells are not added: the LK devinfo words that identify
++G90 and G90T were found for one unit only, so a table entry could not
++be verified.
++
++Upstream sources checked: torvalds/linux master mtk-socinfo.c is
++unchanged.
++---
++ drivers/soc/mediatek/mtk-socinfo.c | 5 ++++-
++ 1 file changed, 4 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/soc/mediatek/mtk-socinfo.c b/drivers/soc/mediatek/mtk-socinfo.c
++index e294730ba7..9fa7f45cc4 100644
++--- a/drivers/soc/mediatek/mtk-socinfo.c
+++++ b/drivers/soc/mediatek/mtk-socinfo.c
++@@ -144,8 +144,9 @@ static int mtk_socinfo_get_socinfo_data(struct mtk_socinfo *mtk_socinfop)
++ 			break;
++ 	}
++ 
+++	/* The SoC's efuse describes no socinfo cells: nothing to report */
++ 	if (!num_cell_data)
++-		return -ENOENT;
+++		return -ENODEV;
++ 
++ 	for (i = 0; i < ARRAY_SIZE(socinfo_data_table); i++) {
++ 		match_socinfo = true;
++@@ -184,6 +185,8 @@ static int mtk_socinfo_probe(struct platform_device *pdev)
++ 	mtk_socinfop->dev = &pdev->dev;
++ 
++ 	ret = mtk_socinfo_get_socinfo_data(mtk_socinfop);
+++	if (ret == -ENODEV)
+++		return ret;
++ 	if (ret < 0)
++ 		return dev_err_probe(mtk_socinfop->dev, ret, "Failed to get socinfo data\n");
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0190-mmc-mtk-sd-do-not-warn-about-command-timeouts-while-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0190-mmc-mtk-sd-do-not-warn-about-command-timeouts-while-.patch
+new file mode 100644
+index 0000000000..3145d27679
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0190-mmc-mtk-sd-do-not-warn-about-command-timeouts-while-.patch
+@@ -0,0 +1,53 @@
++From 810f5ec2b3ffe2fa1d9733bae469376706e979b9 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:24:29 +0800
++Subject: [PATCH 190/200] mmc: mtk-sd: do not warn about command timeouts while
++ probing a slot
++
++When the card-detect line reports a card, the core probes the slot
++with CMD8, CMD55 and others at 400, 300, 200 and 100 kHz. If nothing
++answers, each attempt is logged as a warning by msdc_track_cmd_data();
++on the Redmi Note 8 Pro, whose SD detect switch reports the SIM/SD tray
++rather than the card, that is twenty warnings at every boot with a tray
++but no card:
++
++  mtk-msdc 11240000.mmc: msdc_track_cmd_data: cmd=55 arg=00000000; host->error=0x...
++
++Timeouts before a card has been initialised are the expected outcome
++of probing, and the core reports a failure to initialise a card on its
++own. Log them at debug level; errors with an initialised card are
++logged as before.
++
++Upstream sources checked: torvalds/linux master mtk-sd.c is unchanged;
++sdhci logs initialisation timeouts at debug level only.
++---
++ drivers/mmc/host/mtk-sd.c | 13 +++++++++++++
++ 1 file changed, 13 insertions(+)
++
++diff --git a/drivers/mmc/host/mtk-sd.c b/drivers/mmc/host/mtk-sd.c
++index 5b160fdad3..fb2b654fa6 100644
++--- a/drivers/mmc/host/mtk-sd.c
+++++ b/drivers/mmc/host/mtk-sd.c
++@@ -1298,6 +1298,19 @@ static void msdc_recheck_sdio_irq(struct msdc_host *host)
++ 
++ static void msdc_track_cmd_data(struct msdc_host *host, struct mmc_command *cmd)
++ {
+++	struct mmc_host *mmc = mmc_from_priv(host);
+++
+++	/*
+++	 * Before a card has been initialised, timeouts are how the core
+++	 * learns what (if anything) is in the slot, e.g. a tray without a
+++	 * card on slots whose detect switch senses the tray.
+++	 */
+++	if (host->error && cmd->error == -ETIMEDOUT && !mmc->card) {
+++		dev_dbg(host->dev, "%s: cmd=%d arg=%08X; host->error=0x%08X\n",
+++			__func__, cmd->opcode, cmd->arg, host->error);
+++		return;
+++	}
+++
++ 	if (host->error &&
++ 	    ((!mmc_op_tuning(cmd->opcode) && !host->hs400_tuning) ||
++ 	     cmd->error == -ETIMEDOUT))
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0191-begonia-bt-report-the-controller-as-able-to-wake-the.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0191-begonia-bt-report-the-controller-as-able-to-wake-the.patch
+new file mode 100644
+index 0000000000..3b729d0871
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0191-begonia-bt-report-the-controller-as-able-to-wake-the.patch
+@@ -0,0 +1,60 @@
++From 65b676051dfe13762ecd4021ca04f8da86abe5b6 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:25:23 +0800
++Subject: [PATCH 191/200] begonia-bt: report the controller as able to wake the
++ system
++
++Without a wakeup callback the HCI core does not offer
++HCI_CONN_FLAG_REMOTE_WAKEUP, so when BlueZ sets remote wakeup for a
++paired HID device (it does so from the profile, before it has read the
++supported flags) the kernel logs
++
++  Bluetooth: hci0: Bad flag given (0x1) vs supported (0x6)
++
++The WMT core arms the BTIF wakeup interrupt with enable_irq_wake(), so
++the controller can wake the SoC. Report that, as hci_serdev does for
++HCI UART controllers (hci_uart_wakeup()).
++
++Wakeup from system sleep through Bluetooth has not been tested on this
++phone.
++
++Upstream sources checked: hci_serdev.c, btmtksdio.c and btusb.c
++implement hdev->wakeup; BlueZ master adapter_set_device_flags() only
++checks the supported flags once the kernel has reported them.
++---
++ drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c | 12 ++++++++++++
++ 1 file changed, 12 insertions(+)
++
++diff --git a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
++index 5105c23439..7e17b2dcc1 100644
++--- a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+++++ b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
++@@ -219,6 +219,17 @@ static bool btmtk_wmt_default_bdaddr(const bdaddr_t *ba)
++ 		ba->b[0] == 0x01);
++ }
++ 
+++/*
+++ * The CONNSYS BT core can wake the SoC (WMT arms the BTIF wakeup
+++ * interrupt with enable_irq_wake()). Report it like hci_serdev does for
+++ * HCI UART controllers, so that remote wakeup can be set for paired HID
+++ * devices.
+++ */
+++static bool btmtk_wmt_wakeup(struct hci_dev *hdev)
+++{
+++	return true;
+++}
+++
++ static int btmtk_wmt_setup(struct hci_dev *hdev)
++ {
++ 	struct hci_rp_read_bd_addr *rp;
++@@ -289,6 +300,7 @@ static int __init btmtk_wmt_init(void)
++ 	hdev->flush = btmtk_wmt_flush;
++ 	hdev->send = btmtk_wmt_send;
++ 	hdev->setup = btmtk_wmt_setup;
+++	hdev->wakeup = btmtk_wmt_wakeup;
++ 	hdev->set_bdaddr = btmtk_set_bdaddr;
++ 
++ 	/*
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0192-arm64-dts-mediatek-mt6785-use-the-vendor-s-16-GPU-op.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0192-arm64-dts-mediatek-mt6785-use-the-vendor-s-16-GPU-op.patch
+new file mode 100644
+index 0000000000..080b39bae9
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0192-arm64-dts-mediatek-mt6785-use-the-vendor-s-16-GPU-op.patch
+@@ -0,0 +1,244 @@
++From 8d22adcff92441f187d37130b723420d00f3e77d Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:26:01 +0800
++Subject: [PATCH 192/200] arm64: dts: mediatek: mt6785: use the vendor's 16 GPU
++ operating points
++
++The GPU OPP table lists all 43 vendor operating points. devfreq's
++trans_stat table for 43 states exceeds a page, so reading
++/sys/class/devfreq/13040000.gpu/trans_stat logs
++
++  devfreq transition table exceeds PAGE_SIZE. Disabling
++
++and the statistics are lost. Keep the 16 points the vendor driver
++itself uses for its PTPOD/DVFS index table (gpufreq.c,
++g_ptpod_opp_idx_table_segment: 900 MHz to 270 MHz), the same number
++as the upstream MT8183, MT8192 and MT8195 GPU tables. Lowest and
++highest frequency and their voltages are unchanged.
++
++Upstream sources checked: mt8183.dtsi, mt8192.dtsi, mt8195.dtsi GPU
++OPP tables; MiCode/Xiaomi_Kernel_OpenSource begonia-r-oss
++drivers/misc/mediatek/base/power/gpufreq (mt6785).
++---
++ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 135 -----------------------
++ 1 file changed, 135 deletions(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++index da59f817f8..e4f27d6d46 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++@@ -578,211 +578,76 @@ opp-270000000 {
++ 			opp-microvolt = <612500>;
++ 		};
++ 
++-		opp-295000000 {
++-			opp-hz = /bits/ 64 <295000000>;
++-			opp-microvolt = <618750>;
++-		};
++-
++ 		opp-320000000 {
++ 			opp-hz = /bits/ 64 <320000000>;
++ 			opp-microvolt = <625000>;
++ 		};
++ 
++-		opp-345000000 {
++-			opp-hz = /bits/ 64 <345000000>;
++-			opp-microvolt = <631250>;
++-		};
++-
++ 		opp-370000000 {
++ 			opp-hz = /bits/ 64 <370000000>;
++ 			opp-microvolt = <637500>;
++ 		};
++ 
++-		opp-395000000 {
++-			opp-hz = /bits/ 64 <395000000>;
++-			opp-microvolt = <643750>;
++-		};
++-
++ 		opp-420000000 {
++ 			opp-hz = /bits/ 64 <420000000>;
++ 			opp-microvolt = <650000>;
++ 		};
++ 
++-		opp-445000000 {
++-			opp-hz = /bits/ 64 <445000000>;
++-			opp-microvolt = <656250>;
++-		};
++-
++ 		opp-470000000 {
++ 			opp-hz = /bits/ 64 <470000000>;
++ 			opp-microvolt = <662500>;
++ 		};
++ 
++-		opp-495000000 {
++-			opp-hz = /bits/ 64 <495000000>;
++-			opp-microvolt = <668750>;
++-		};
++-
++ 		opp-520000000 {
++ 			opp-hz = /bits/ 64 <520000000>;
++ 			opp-microvolt = <675000>;
++ 		};
++ 
++-		opp-545000000 {
++-			opp-hz = /bits/ 64 <545000000>;
++-			opp-microvolt = <681250>;
++-		};
++-
++ 		opp-570000000 {
++ 			opp-hz = /bits/ 64 <570000000>;
++ 			opp-microvolt = <687500>;
++ 		};
++ 
++-		opp-595000000 {
++-			opp-hz = /bits/ 64 <595000000>;
++-			opp-microvolt = <693750>;
++-		};
++-
++ 		opp-620000000 {
++ 			opp-hz = /bits/ 64 <620000000>;
++ 			opp-microvolt = <700000>;
++ 		};
++ 
++-		opp-634000000 {
++-			opp-hz = /bits/ 64 <634000000>;
++-			opp-microvolt = <706250>;
++-		};
++-
++ 		opp-648000000 {
++ 			opp-hz = /bits/ 64 <648000000>;
++ 			opp-microvolt = <712500>;
++ 		};
++ 
++-		opp-663000000 {
++-			opp-hz = /bits/ 64 <663000000>;
++-			opp-microvolt = <718750>;
++-		};
++-
++ 		opp-677000000 {
++ 			opp-hz = /bits/ 64 <677000000>;
++ 			opp-microvolt = <725000>;
++ 		};
++ 
++-		opp-691000000 {
++-			opp-hz = /bits/ 64 <691000000>;
++-			opp-microvolt = <731250>;
++-		};
++-
++ 		opp-706000000 {
++ 			opp-hz = /bits/ 64 <706000000>;
++ 			opp-microvolt = <737500>;
++ 		};
++ 
++-		opp-720000000 {
++-			opp-hz = /bits/ 64 <720000000>;
++-			opp-microvolt = <743750>;
++-		};
++-
++ 		opp-735000000 {
++ 			opp-hz = /bits/ 64 <735000000>;
++ 			opp-microvolt = <750000>;
++ 		};
++ 
++-		opp-749000000 {
++-			opp-hz = /bits/ 64 <749000000>;
++-			opp-microvolt = <756250>;
++-		};
++-
++ 		opp-763000000 {
++ 			opp-hz = /bits/ 64 <763000000>;
++ 			opp-microvolt = <762500>;
++ 		};
++ 
++-		opp-778000000 {
++-			opp-hz = /bits/ 64 <778000000>;
++-			opp-microvolt = <768750>;
++-		};
++-
++-		opp-792000000 {
++-			opp-hz = /bits/ 64 <792000000>;
++-			opp-microvolt = <775000>;
++-		};
++-
++ 		opp-806000000 {
++ 			opp-hz = /bits/ 64 <806000000>;
++ 			opp-microvolt = <781250>;
++ 		};
++ 
++-		opp-821000000 {
++-			opp-hz = /bits/ 64 <821000000>;
++-			opp-microvolt = <787500>;
++-		};
++-
++-		opp-835000000 {
++-			opp-hz = /bits/ 64 <835000000>;
++-			opp-microvolt = <793750>;
++-		};
++-
++ 		opp-850000000 {
++ 			opp-hz = /bits/ 64 <850000000>;
++ 			opp-microvolt = <800000>;
++ 		};
++ 
++-		opp-854000000 {
++-			opp-hz = /bits/ 64 <854000000>;
++-			opp-microvolt = <806250>;
++-		};
++-
++-		opp-858000000 {
++-			opp-hz = /bits/ 64 <858000000>;
++-			opp-microvolt = <812500>;
++-		};
++-
++-		opp-862000000 {
++-			opp-hz = /bits/ 64 <862000000>;
++-			opp-microvolt = <818750>;
++-		};
++-
++-		opp-867000000 {
++-			opp-hz = /bits/ 64 <867000000>;
++-			opp-microvolt = <825000>;
++-		};
++-
++-		opp-871000000 {
++-			opp-hz = /bits/ 64 <871000000>;
++-			opp-microvolt = <831250>;
++-		};
++-
++-		opp-875000000 {
++-			opp-hz = /bits/ 64 <875000000>;
++-			opp-microvolt = <837500>;
++-		};
++-
++-		opp-880000000 {
++-			opp-hz = /bits/ 64 <880000000>;
++-			opp-microvolt = <843750>;
++-		};
++-
++-		opp-884000000 {
++-			opp-hz = /bits/ 64 <884000000>;
++-			opp-microvolt = <850000>;
++-		};
++-
++-		opp-888000000 {
++-			opp-hz = /bits/ 64 <888000000>;
++-			opp-microvolt = <856250>;
++-		};
++-
++-		opp-892000000 {
++-			opp-hz = /bits/ 64 <892000000>;
++-			opp-microvolt = <862500>;
++-		};
++-
++-		opp-897000000 {
++-			opp-hz = /bits/ 64 <897000000>;
++-			opp-microvolt = <868750>;
++-		};
++-
++ 		opp-900000000 {
++ 			opp-hz = /bits/ 64 <900000000>;
++ 			opp-microvolt = <875000>;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0193-drm-panel-novatek-nt36672a-use-the-vendor-reset-puls.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0193-drm-panel-novatek-nt36672a-use-the-vendor-reset-puls.patch
+new file mode 100644
+index 0000000000..937bfaab60
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0193-drm-panel-novatek-nt36672a-use-the-vendor-reset-puls.patch
+@@ -0,0 +1,40 @@
++From 0e1f8917f3f9162b7eab9146934b137d6d3031c2 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:26:25 +0800
++Subject: [PATCH 193/200] drm/panel: novatek-nt36672a: use the vendor reset
++ pulses for begonia
++
++The Xiaomi vendor LCM drivers for both Redmi Note 8 Pro panels (CSOT
++and Tianma NT36672A) pulse reset low 5 ms, high 5 ms, low 1 ms and then
++wait 11 ms before the first command. The begonia entry only did the
++first two steps and sent the init sequence right after. The CSOT panel
++tolerates that; the Tianma panel has not been tested on mainline yet,
++so follow the vendor timing for both rather than rely on it.
++
++Upstream sources checked: torvalds/linux master panel-novatek-nt36672a.c
++(no begonia support); MiCode/Xiaomi_Kernel_OpenSource begonia-r-oss
++drivers/misc/mediatek/lcm/{csot,tianma}_fhd_nt36672a_dsi_vdo.
++---
++ drivers/gpu/drm/panel/panel-novatek-nt36672a.c | 3 +++
++ 1 file changed, 3 insertions(+)
++
++diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
++index 1cca5a2ec8..bcaf60600c 100644
++--- a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
+++++ b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
++@@ -474,9 +474,12 @@ static void begonia_nt36672a_send_deinit_cmds(struct mipi_dsi_multi_context *dsi
++ 	mipi_dsi_dcs_write_seq_multi(dsi_ctx, 0xff, 0x10);
++ }
++ 
+++/* Same pulses as the vendor LCM drivers (csot/tianma_fhd_nt36672a_dsi_vdo) */
++ static const struct nt36672a_panel_reset_seq begonia_nt36672a_reset_seq[] = {
++ 	{ .gpio_value = 1, .sleep_msecs = 5 },
++ 	{ .gpio_value = 0, .sleep_msecs = 5 },
+++	{ .gpio_value = 1, .sleep_msecs = 1 },
+++	{ .gpio_value = 0, .sleep_msecs = 11 },
++ };
++ 
++ static const struct drm_display_mode begonia_nt36672a_panel_default_mode = {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0194-arm64-dts-mediatek-mt6785-xiaomi-begonia-fix-the-LCD.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0194-arm64-dts-mediatek-mt6785-xiaomi-begonia-fix-the-LCD.patch
+new file mode 100644
+index 0000000000..3c0f6ff1ef
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0194-arm64-dts-mediatek-mt6785-xiaomi-begonia-fix-the-LCD.patch
+@@ -0,0 +1,56 @@
++From 8ad15a0d3fb2ed9fc3a28df5601f71ba90620e31 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:26:25 +0800
++Subject: [PATCH 194/200] arm64: dts: mediatek: mt6785-xiaomi-begonia: fix the
++ LCD bias voltages
++
++The LM36274 boost and LCD bias regulators were described with wide
++ranges, so the panel ran on whatever LK had programmed. The vendor
++kernel programs the same values for both panels (leds-lm36273.c,
++lm36273_bl_bias_conf: VPOS +5.5 V, VNEG -5.5 V, boost code 0x24 =
++5.8 V), and the registers read back on a running phone match
++(0x0c=0x24, 0x0d=0x1e, 0x0e=0x1e). Describe them as fixed voltages so
++that the kernel sets them itself.
++
++Upstream sources checked: Documentation/devicetree/bindings for
++ti,lm36274; MiCode/Xiaomi_Kernel_OpenSource begonia-r-oss
++drivers/misc/mediatek/leds/leds-lm36273.c.
++---
++ .../dts/mediatek/mt6785-xiaomi-begonia-common.dtsi   | 12 ++++++------
++ 1 file changed, 6 insertions(+), 6 deletions(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 73d3091a6e..3c21175d54 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -360,21 +360,21 @@ regulators {
++ 
++ 			vboost {
++ 				regulator-name = "backlight_vboost";
++-				regulator-max-microvolt = <7150000>;
++-				regulator-min-microvolt = <4000000>;
+++				regulator-max-microvolt = <5800000>;
+++				regulator-min-microvolt = <5800000>;
++ 				regulator-always-on;
++ 			};
++ 
++ 			backlight_vddpos: vpos {
++ 				regulator-name = "backlight_vddpos";
++-				regulator-max-microvolt = <6500000>;
++-				regulator-min-microvolt = <4000000>;
+++				regulator-max-microvolt = <5500000>;
+++				regulator-min-microvolt = <5500000>;
++ 			};
++ 
++ 			backlight_vddneg: vneg {
++ 				regulator-name = "backlight_vddneg";
++-				regulator-max-microvolt = <6500000>;
++-				regulator-min-microvolt = <4000000>;
+++				regulator-max-microvolt = <5500000>;
+++				regulator-min-microvolt = <5500000>;
++ 			};
++ 		};
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0195-drm-mediatek-dsi-bound-the-read-acknowledge-loop-in-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0195-drm-mediatek-dsi-bound-the-read-acknowledge-loop-in-.patch
+new file mode 100644
+index 0000000000..124e32dcd1
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0195-drm-mediatek-dsi-bound-the-read-acknowledge-loop-in-.patch
+@@ -0,0 +1,82 @@
++From bb21cc9acd274c31245aafb91320c96fdf75dce1 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:48:59 +0800
++Subject: [PATCH 195/200] drm/mediatek: dsi: bound the read-acknowledge loop in
++ the interrupt handler
++
++mtk_dsi_irq() acknowledges with RACK until DSI_BUSY clears, without a
++limit, in hard interrupt context. In video mode BUSY stays set while a
++frame is being sent, and on MT6785 (Redmi Note 8 Pro) the link can stall
++with BUSY set while the panel is turned off. The handler then spins on
++CPU0 for seconds, which starves the other interrupts routed there: at
++DPMS off the LM36274 I2C transfer for the panel bias times out
++("backlight_vddneg: failed to disable: -ETIMEDOUT"), UFS UIC commands
++time out, every following DCS command waits the full 2 s in
++mtk_dsi_wait_for_idle() ("polling dsi wait not busy timeout!"), and the
++system can stop responding until the watchdog resets it.
++
++Bound the loop to about 20 ms, more than a frame at 60 Hz, and warn
++(rate limited) when BUSY is still set, as masterxq/linux does for the
++same SoC.
++
++Upstream sources checked: torvalds/linux master mtk_dsi.c has the same
++unbounded loop; masterxq/linux 7.3 9063cf747384 ("dsi, ovl: add MT6785
++and take over a running path") bounds it with the same comment.
++---
++ drivers/gpu/drm/mediatek/mtk_dsi.c | 23 ++++++++++++++++++++---
++ 1 file changed, 20 insertions(+), 3 deletions(-)
++
++diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
++index be7042664c..9d413f88d9 100644
++--- a/drivers/gpu/drm/mediatek/mtk_dsi.c
+++++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
++@@ -5,6 +5,7 @@
++ 
++ #include <linux/bitfield.h>
++ #include <linux/clk.h>
+++#include <linux/delay.h>
++ #include <linux/component.h>
++ #include <linux/iopoll.h>
++ #include <linux/irq.h>
++@@ -641,19 +642,35 @@ static s32 mtk_dsi_wait_for_irq_done(struct mtk_dsi *dsi, u32 irq_flag,
++ 	return ret;
++ }
++ 
+++/*
+++ * Upper bound for the read-acknowledge loop in the interrupt handler, about
+++ * 20 ms (more than a frame at 60 Hz). In video mode DSI_BUSY stays set while
+++ * a frame is sent; a link that stalls with BUSY set must not keep the CPU in
+++ * hard interrupt context.
+++ */
+++#define DSI_RACK_POLLS		20000
+++
++ static irqreturn_t mtk_dsi_irq(int irq, void *dev_id)
++ {
++ 	struct mtk_dsi *dsi = dev_id;
++-	u32 status, tmp;
+++	u32 status, tmp = 0;
++ 	u32 flag = LPRX_RD_RDY_INT_FLAG | CMD_DONE_INT_FLAG | VM_DONE_INT_FLAG;
+++	unsigned int polls;
++ 
++ 	status = readl(dsi->regs + DSI_INTSTA) & flag;
++ 
++ 	if (status) {
++-		do {
+++		for (polls = 0; polls < DSI_RACK_POLLS; polls++) {
++ 			mtk_dsi_mask(dsi, DSI_RACK, RACK, RACK);
++ 			tmp = readl(dsi->regs + DSI_INTSTA);
++-		} while (tmp & DSI_BUSY);
+++			if (!(tmp & DSI_BUSY))
+++				break;
+++			udelay(1);
+++		}
+++		if (polls == DSI_RACK_POLLS)
+++			dev_warn_ratelimited(dsi->host.dev,
+++					     "irq: still busy (INTSTA 0x%08x, status 0x%x)\n",
+++					     tmp, status);
++ 
++ 		mtk_dsi_mask(dsi, DSI_INTSTA, status, 0);
++ 		mtk_dsi_irq_data_set(dsi, status);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0196-drm-mediatek-dsi-leave-video-mode-before-the-panel-i.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0196-drm-mediatek-dsi-leave-video-mode-before-the-panel-i.patch
+new file mode 100644
+index 0000000000..58a533e13b
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0196-drm-mediatek-dsi-leave-video-mode-before-the-panel-i.patch
+@@ -0,0 +1,81 @@
++From 8f46342751e2f601601c2629f622ee74ece5defe Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:49:09 +0800
++Subject: [PATCH 196/200] drm/mediatek: dsi: leave video mode before the panel
++ is turned off
++
++The panel is unprepared before the DSI host is powered off: with
++prepare_prev_first set, post_disable runs on the panel first. Its off
++commands therefore arrive while video is streaming, and
++mtk_dsi_host_transfer() stops the stream, switches to command mode,
++sends one command and restarts video for every command. On MT6785
++(Redmi Note 8 Pro, NT36672A) the switches after the first do not
++complete properly: VM_DONE returns at once, the command is sent while
++the engine is still busy with video, and each CMD_DONE interrupt finds
++DSI_BUSY set ("irq: still busy"). After the display-off command the
++stream stops producing frames altogether.
++
++Switch to command mode once, when the bridge is disabled, as the driver
++did before mtk_dsi_stop() moved to mtk_dsi_poweroff(). That move was
++made so that the CRTC could still wait for a vblank on disable, which
++"drm/mediatek: crtc: do not wait for a vblank after cmdq disabled the
++planes" no longer needs. Skip the switch in poweroff when the host is
++already in command mode, where waiting for VM_DONE would only time out.
++
++Upstream sources checked: torvalds/linux master mtk_dsi.c; "drm/mediatek:
++dsi: Move mtk_dsi_stop() call back to mtk_dsi_poweroff()" (2022) and
++"call mtk_dsi_stop() after mtk_drm_crtc_atomic_disable()" (2019), whose
++reason (the vblank wait) is removed by the CRTC change above.
++---
++ drivers/gpu/drm/mediatek/mtk_dsi.c | 21 ++++++++++++++++++---
++ 1 file changed, 18 insertions(+), 3 deletions(-)
++
++diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
++index 9d413f88d9..7fd9cf17f1 100644
++--- a/drivers/gpu/drm/mediatek/mtk_dsi.c
+++++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
++@@ -772,6 +772,15 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
++ 	return ret;
++ }
++ 
+++static void mtk_dsi_stop_video(struct mtk_dsi *dsi)
+++{
+++	if (!(readl(dsi->regs + DSI_MODE_CTRL) & MODE))
+++		return;
+++
+++	mtk_dsi_stop(dsi);
+++	mtk_dsi_switch_to_cmd_mode(dsi, VM_DONE_INT_FLAG, 500);
+++}
+++
++ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
++ {
++ 	if (WARN_ON(dsi->refcount == 0))
++@@ -787,9 +796,7 @@ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
++ 	 * mtk_dsi_start() needs to be called in mtk_output_dsi_enable(),
++ 	 * after dsi is fully set.
++ 	 */
++-	mtk_dsi_stop(dsi);
++-
++-	mtk_dsi_switch_to_cmd_mode(dsi, VM_DONE_INT_FLAG, 500);
+++	mtk_dsi_stop_video(dsi);
++ 	mtk_dsi_reset_engine(dsi);
++ 	mtk_dsi_lane0_ulp_mode_enter(dsi);
++ 	mtk_dsi_clk_ulp_mode_enter(dsi);
++@@ -822,6 +829,14 @@ static void mtk_output_dsi_disable(struct mtk_dsi *dsi)
++ 	if (!dsi->enabled)
++ 		return;
++ 
+++	/*
+++	 * Leave video mode before the panel is turned off, so that its off
+++	 * commands are sent in command mode instead of switching modes around
+++	 * every command while video is streaming. The CRTC no longer waits
+++	 * for a vblank once cmdq has disabled the planes, so the stream does
+++	 * not need to run until the CRTC is disabled.
+++	 */
+++	mtk_dsi_stop_video(dsi);
++ 	dsi->enabled = false;
++ }
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0197-iio-light-stk3310-add-runtime-power-management.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0197-iio-light-stk3310-add-runtime-power-management.patch
+new file mode 100644
+index 0000000000..220eb83740
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0197-iio-light-stk3310-add-runtime-power-management.patch
+@@ -0,0 +1,418 @@
++From 2f20c459c8a68151fed7889fc5d956a175b76fb7 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:50:28 +0800
++Subject: [PATCH 197/200] iio: light: stk3310: add runtime power management
++
++The driver turns on both the ambient light and the proximity
++measurement at probe and keeps them running until system suspend, so
++the proximity IR LED pulses continuously even when nothing reads the
++sensor (Redmi Note 8 Pro: state register 0x00 reads 0x03 at idle).
++
++Keep the chip in standby and enable only the measurement being read,
++with a 2 s autosuspend delay. After enabling a measurement, clear the
++data-ready flags and poll the one for it (FLAG bit 7 ALS, bit 6 PS):
++waiting one integration time was not enough, the first proximity read
++after wake-up returned 0. The cycle of the 0x52 variant on this phone is
++about 16 times the nominal integration time (enabling PS while ALS runs
++takes ~90 ms with the defaults, measured by polling FLAG over i2c), so
++the poll allows 32 nominal cycles plus 150 ms before it reads anyway. An enabled proximity threshold event holds a runtime
++PM reference so that PS keeps running for the interrupt. The PS
++interrupt is now off until the event is enabled through sysfs, instead
++of being enabled at probe; nothing on this phone uses it (0 interrupts).
++System sleep keeps the upstream handling of the PS interrupt and uses
++pm_runtime_force_suspend()/force_resume().
++
++Upstream sources checked: torvalds/linux master stk3310.c has no runtime
++PM; lore: only Aren Moynihan's "support powering off during suspend"
++series (regulators, system sleep only). Modelled on the runtime PM in
++bmc150-accel-core.c and vcnl4000.c.
++---
++ drivers/iio/light/stk3310.c | 240 ++++++++++++++++++++++++++++++------
++ 1 file changed, 200 insertions(+), 40 deletions(-)
++
++diff --git a/drivers/iio/light/stk3310.c b/drivers/iio/light/stk3310.c
++index 7c8a1d2b2e..d981a4086e 100644
++--- a/drivers/iio/light/stk3310.c
+++++ b/drivers/iio/light/stk3310.c
++@@ -9,6 +9,7 @@
++ 
++ #include <linux/array_size.h>
++ #include <linux/bits.h>
+++#include <linux/delay.h>
++ #include <linux/dev_printk.h>
++ #include <linux/err.h>
++ #include <linux/i2c.h>
++@@ -16,6 +17,7 @@
++ #include <linux/module.h>
++ #include <linux/mutex.h>
++ #include <linux/pm.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/property.h>
++ #include <linux/regmap.h>
++ #include <linux/sprintf.h>
++@@ -59,6 +61,11 @@
++ 
++ #define STK3310_DRIVER_NAME			"stk3310"
++ 
+++#define STK3310_AUTOSUSPEND_DELAY_MS		2000
+++
+++#define STK3310_FLAG_ALS_DR			BIT(7)
+++#define STK3310_FLAG_PS_DR			BIT(6)
+++
++ #define STK3310_SCALE_AVAILABLE			"6.4 1.6 0.4 0.1"
++ 
++ #define STK3310_IT_AVAILABLE \
++@@ -246,6 +253,75 @@ static int stk3310_get_index(const int table[][2], int table_size,
++ 	return -EINVAL;
++ }
++ 
+++/*
+++ * Turn on the measurements in @mask in addition to the ones already running,
+++ * then wait for the first conversion. Caller must hold data->lock.
+++ */
+++static int stk3310_enable_channels(struct stk3310_data *data, u8 mask)
+++{
+++	unsigned int index, flag, ready = 0;
+++	unsigned long wait_us = 0;
+++	u8 state = 0;
+++	int ret;
+++
+++	if (data->ps_enabled)
+++		state |= STK3310_STATE_EN_PS;
+++	if (data->als_enabled)
+++		state |= STK3310_STATE_EN_ALS;
+++	if ((state & mask) == mask)
+++		return 0;
+++
+++	/* Do not take a data-ready flag left from before for the new data. */
+++	ret = regmap_update_bits(data->regmap, STK3310_REG_FLAG,
+++				 STK3310_FLAG_ALS_DR | STK3310_FLAG_PS_DR, 0);
+++	if (ret < 0)
+++		return ret;
+++
+++	state |= mask;
+++	ret = regmap_field_write(data->reg_state, state);
+++	if (ret < 0)
+++		return ret;
+++
+++	data->ps_enabled = !!(state & STK3310_STATE_EN_PS);
+++	data->als_enabled = !!(state & STK3310_STATE_EN_ALS);
+++
+++	/* PS and ALS are converted in turn, wait for a full cycle. */
+++	if (data->ps_enabled) {
+++		ret = regmap_field_read(data->reg_ps_it, &index);
+++		if (ret < 0)
+++			return ret;
+++		wait_us += stk3310_it_table[index][0] * USEC_PER_SEC +
+++			   stk3310_it_table[index][1];
+++	}
+++	if (data->als_enabled) {
+++		ret = regmap_field_read(data->reg_als_it, &index);
+++		if (ret < 0)
+++			return ret;
+++		wait_us += stk3310_it_table[index][0] * USEC_PER_SEC +
+++			   stk3310_it_table[index][1];
+++	}
+++
+++	if (mask & STK3310_STATE_EN_PS)
+++		ready |= STK3310_FLAG_PS_DR;
+++	if (mask & STK3310_STATE_EN_ALS)
+++		ready |= STK3310_FLAG_ALS_DR;
+++
+++	/*
+++	 * Wait for the first conversion. The cycle can be much longer than
+++	 * the nominal integration times: the chip ID 0x52 variant needs about
+++	 * 16 times as long, so that enabling PS while ALS runs takes ~90 ms
+++	 * with the default settings. Allow for that plus the wake-up time,
+++	 * then read anyway rather than fail the request.
+++	 */
+++	ret = regmap_read_poll_timeout(data->regmap, STK3310_REG_FLAG, flag,
+++				       (flag & ready) == ready, 1000,
+++				       32 * wait_us + 150000);
+++	if (ret == -ETIMEDOUT)
+++		ret = 0;
+++
+++	return ret;
+++}
+++
++ static int stk3310_read_event(struct iio_dev *indio_dev,
++ 			      const struct iio_chan_spec *chan,
++ 			      enum iio_event_type type,
++@@ -347,31 +423,83 @@ static int stk3310_write_event_config(struct iio_dev *indio_dev,
++ 				      bool state)
++ {
++ 	int ret;
+++	bool changed = false;
++ 	struct stk3310_data *data = iio_priv(indio_dev);
++-	struct i2c_client *client = data->client;
+++	struct device *dev = &data->client->dev;
+++
+++	/* Keep the chip powered while the proximity event is enabled. */
+++	if (state) {
+++		ret = pm_runtime_resume_and_get(dev);
+++		if (ret < 0)
+++			return ret;
+++	}
++ 
++-	/* Set INT_PS value */
++ 	mutex_lock(&data->lock);
+++	if (state == data->ps_int_enabled) {
+++		ret = 0;
+++		goto out_unlock;
+++	}
+++
+++	if (state) {
+++		ret = stk3310_enable_channels(data, STK3310_STATE_EN_PS);
+++		if (ret < 0)
+++			goto out_unlock;
+++	}
+++
+++	/* Set INT_PS value */
++ 	ret = regmap_field_write(data->reg_int_ps, state);
++ 	if (ret < 0) {
++-		dev_err(&client->dev, "failed to set interrupt mode\n");
++-		mutex_unlock(&data->lock);
++-		return ret;
+++		dev_err(dev, "failed to set interrupt mode\n");
+++		goto out_unlock;
++ 	}
++ 
++ 	data->ps_int_enabled = state;
+++	changed = true;
++ 
+++out_unlock:
++ 	mutex_unlock(&data->lock);
++ 
++-	return 0;
+++	/* Drop the reference taken above, or the one held by the event. */
+++	if (state != changed)
+++		pm_runtime_put_autosuspend(dev);
+++
+++	return ret;
+++}
+++
+++static int stk3310_read_data(struct stk3310_data *data, u8 en, u8 reg,
+++			     int *val)
+++{
+++	struct device *dev = &data->client->dev;
+++	__be16 buf;
+++	int ret;
+++
+++	mutex_lock(&data->lock);
+++	ret = stk3310_enable_channels(data, en);
+++	if (ret < 0) {
+++		dev_err(dev, "failed to enable sensor\n");
+++		goto out_unlock;
+++	}
+++
+++	ret = regmap_bulk_read(data->regmap, reg, &buf, sizeof(buf));
+++	if (ret < 0) {
+++		dev_err(dev, "register read failed\n");
+++		goto out_unlock;
+++	}
+++
+++	*val = be16_to_cpu(buf);
+++	ret = IIO_VAL_INT;
+++
+++out_unlock:
+++	mutex_unlock(&data->lock);
+++
+++	return ret;
++ }
++ 
++ static int stk3310_read_raw(struct iio_dev *indio_dev,
++ 			    struct iio_chan_spec const *chan,
++ 			    int *val, int *val2, long mask)
++ {
++-	u8 reg;
++-	__be16 buf;
+++	u8 reg, en;
++ 	int ret;
++ 	unsigned int index;
++ 	struct stk3310_data *data = iio_priv(indio_dev);
++@@ -382,21 +510,21 @@ static int stk3310_read_raw(struct iio_dev *indio_dev,
++ 
++ 	switch (mask) {
++ 	case IIO_CHAN_INFO_RAW:
++-		if (chan->type == IIO_LIGHT)
+++		if (chan->type == IIO_LIGHT) {
++ 			reg = STK3310_REG_ALS_DATA_MSB;
++-		else
+++			en = STK3310_STATE_EN_ALS;
+++		} else {
++ 			reg = STK3310_REG_PS_DATA_MSB;
+++			en = STK3310_STATE_EN_PS;
+++		}
++ 
++-		mutex_lock(&data->lock);
++-		ret = regmap_bulk_read(data->regmap, reg, &buf, sizeof(buf));
++-		if (ret < 0) {
++-			dev_err(&client->dev, "register read failed\n");
++-			mutex_unlock(&data->lock);
+++		ret = pm_runtime_resume_and_get(&client->dev);
+++		if (ret < 0)
++ 			return ret;
++-		}
++-		*val = be16_to_cpu(buf);
++-		mutex_unlock(&data->lock);
++-		return IIO_VAL_INT;
+++
+++		ret = stk3310_read_data(data, en, reg, val);
+++		pm_runtime_put_autosuspend(&client->dev);
+++		return ret;
++ 	case IIO_CHAN_INFO_INT_TIME:
++ 		if (chan->type == IIO_LIGHT)
++ 			ret = regmap_field_read(data->reg_als_it, &index);
++@@ -497,8 +625,7 @@ static int stk3310_set_state(struct stk3310_data *data, u8 state)
++ 	ret = regmap_field_write(data->reg_state, state);
++ 	if (ret < 0) {
++ 		dev_err(&client->dev, "failed to change sensor state\n");
++-	} else if (state != STK3310_STATE_STANDBY) {
++-		/* Don't reset the 'enabled' flags if we're going in standby */
+++	} else {
++ 		data->ps_enabled  = !!(state & STK3310_STATE_EN_PS);
++ 		data->als_enabled = !!(state & STK3310_STATE_EN_ALS);
++ 	}
++@@ -511,7 +638,6 @@ static int stk3310_init(struct iio_dev *indio_dev)
++ {
++ 	int ret;
++ 	int chipid;
++-	u8 state;
++ 	struct stk3310_data *data = iio_priv(indio_dev);
++ 	struct i2c_client *client = data->client;
++ 
++@@ -523,21 +649,24 @@ static int stk3310_init(struct iio_dev *indio_dev)
++ 	if (ret < 0)
++ 		dev_info(&client->dev, "new unknown chip id: 0x%x\n", chipid);
++ 
++-	state = STK3310_STATE_EN_ALS | STK3310_STATE_EN_PS;
++-	ret = stk3310_set_state(data, state);
+++	/*
+++	 * Measurements are enabled on demand, keep the chip in standby and
+++	 * the PS interrupt off until it is requested through the event
+++	 * interface.
+++	 */
+++	ret = stk3310_set_state(data, STK3310_STATE_STANDBY);
++ 	if (ret < 0) {
++-		dev_err(&client->dev, "failed to enable sensor");
+++		dev_err(&client->dev, "failed to put sensor in standby");
++ 		return ret;
++ 	}
++ 
++-	/* Enable PS interrupts */
++-	ret = regmap_field_write(data->reg_int_ps, STK3310_PSINT_EN);
+++	ret = regmap_field_write(data->reg_int_ps, 0);
++ 	if (ret < 0) {
++-		dev_err(&client->dev, "failed to enable interrupts!\n");
+++		dev_err(&client->dev, "failed to disable interrupts!\n");
++ 		return ret;
++ 	}
++ 
++-	data->ps_int_enabled = true;
+++	data->ps_int_enabled = false;
++ 	data->ps_thdh = STK3310_PS_MAX_VAL;
++ 
++ 	return 0;
++@@ -666,6 +795,14 @@ static int stk3310_probe(struct i2c_client *client)
++ 	if (ret < 0)
++ 		return ret;
++ 
+++	/* The chip is in standby, which matches the initial runtime PM state. */
+++	pm_runtime_set_autosuspend_delay(&client->dev,
+++					 STK3310_AUTOSUSPEND_DELAY_MS);
+++	pm_runtime_use_autosuspend(&client->dev);
+++	ret = devm_pm_runtime_enable(&client->dev);
+++	if (ret)
+++		return ret;
+++
++ 	if (client->irq > 0) {
++ 		ret = devm_request_threaded_irq(&client->dev, client->irq,
++ 						stk3310_irq_handler,
++@@ -693,9 +830,14 @@ static int stk3310_probe(struct i2c_client *client)
++ static void stk3310_remove(struct i2c_client *client)
++ {
++ 	struct iio_dev *indio_dev = i2c_get_clientdata(client);
+++	struct stk3310_data *data = iio_priv(indio_dev);
++ 
++ 	iio_device_unregister(indio_dev);
++-	stk3310_set_state(iio_priv(indio_dev), STK3310_STATE_STANDBY);
+++	stk3310_set_state(data, STK3310_STATE_STANDBY);
+++
+++	/* Drop the reference held by an enabled proximity event. */
+++	if (data->ps_int_enabled)
+++		pm_runtime_put_noidle(&client->dev);
++ }
++ 
++ static int stk3310_suspend(struct device *dev)
++@@ -713,23 +855,18 @@ static int stk3310_suspend(struct device *dev)
++ 		}
++ 	}
++ 
++-	return stk3310_set_state(data, STK3310_STATE_STANDBY);
+++	return pm_runtime_force_suspend(dev);
++ }
++ 
++ static int stk3310_resume(struct device *dev)
++ {
++-	u8 state = 0;
++ 	struct stk3310_data *data;
++ 	__be16 buf;
++ 	int ret;
++ 
++ 	data = iio_priv(i2c_get_clientdata(to_i2c_client(dev)));
++-	if (data->ps_enabled)
++-		state |= STK3310_STATE_EN_PS;
++-	if (data->als_enabled)
++-		state |= STK3310_STATE_EN_ALS;
++ 
++-	ret = stk3310_set_state(data, state);
+++	ret = pm_runtime_force_resume(dev);
++ 	if (ret < 0)
++ 		return ret;
++ 
++@@ -762,8 +899,31 @@ static int stk3310_resume(struct device *dev)
++ 	return 0;
++ }
++ 
++-static DEFINE_SIMPLE_DEV_PM_OPS(stk3310_pm_ops, stk3310_suspend,
++-				stk3310_resume);
+++static int stk3310_runtime_suspend(struct device *dev)
+++{
+++	struct stk3310_data *data = iio_priv(dev_get_drvdata(dev));
+++
+++	return stk3310_set_state(data, STK3310_STATE_STANDBY);
+++}
+++
+++static int stk3310_runtime_resume(struct device *dev)
+++{
+++	struct stk3310_data *data = iio_priv(dev_get_drvdata(dev));
+++	int ret = 0;
+++
+++	/* Other measurements are enabled when they are read. */
+++	mutex_lock(&data->lock);
+++	if (data->ps_int_enabled)
+++		ret = stk3310_enable_channels(data, STK3310_STATE_EN_PS);
+++	mutex_unlock(&data->lock);
+++
+++	return ret;
+++}
+++
+++static const struct dev_pm_ops stk3310_pm_ops = {
+++	SYSTEM_SLEEP_PM_OPS(stk3310_suspend, stk3310_resume)
+++	RUNTIME_PM_OPS(stk3310_runtime_suspend, stk3310_runtime_resume, NULL)
+++};
++ 
++ static const struct i2c_device_id stk3310_i2c_id[] = {
++ 	{ .name = "STK3013" },
++@@ -796,7 +956,7 @@ static struct i2c_driver stk3310_driver = {
++ 	.driver = {
++ 		.name = "stk3310",
++ 		.of_match_table = stk3310_of_match,
++-		.pm = pm_sleep_ptr(&stk3310_pm_ops),
+++		.pm = pm_ptr(&stk3310_pm_ops),
++ 		.acpi_match_table = stk3310_acpi_id,
++ 	},
++ 	.probe =        stk3310_probe,
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0198-iio-imu-bmi160-add-runtime-power-management.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0198-iio-imu-bmi160-add-runtime-power-management.patch
+new file mode 100644
+index 0000000000..559d000243
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0198-iio-imu-bmi160-add-runtime-power-management.patch
+@@ -0,0 +1,237 @@
++From 40256f74cc32f66a1012b4c1dc4a2f5947fb7bd6 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:28:52 +0800
++Subject: [PATCH 198/200] iio: imu: bmi160: add runtime power management
++
++The driver puts the accelerometer and gyroscope in normal mode at probe
++and leaves them there until the device is removed; the gyroscope alone
++draws about 0.9 mA in normal mode. Its runtime PM callbacks only
++suspend triggering, and runtime PM is never enabled, so they are not
++called on DT platforms.
++
++Enable runtime PM with a 2 s autosuspend delay: suspend both sensors
++when idle, take a reference for raw reads, attribute writes (register
++writes need a 450 us gap in suspend mode) and while the buffer is
++enabled (preenable/postdisable).
++
++iio_device_suspend_triggering()/resume_triggering(), added to the
++runtime callbacks by 60295feef9cf ("suspend and resume triggering on
++relevant pm operations"), take the IIO device lock, which is already
++held when enabling the buffer resumes the device, so calling them from
++runtime resume would deadlock. Move them to the system sleep callbacks,
++which keeps that commit's purpose for suspend.
++
++Upstream sources checked: torvalds/linux master bmi160_core.c enables no
++runtime PM; no runtime PM patch found on lore/patchwork. Modelled on
++bmc150-accel-core.c.
++---
++ drivers/iio/imu/bmi160/bmi160_core.c | 122 +++++++++++++++++++++++++--
++ 1 file changed, 114 insertions(+), 8 deletions(-)
++
++diff --git a/drivers/iio/imu/bmi160/bmi160_core.c b/drivers/iio/imu/bmi160/bmi160_core.c
++index 1e73a7f1f0..c0230750a9 100644
++--- a/drivers/iio/imu/bmi160/bmi160_core.c
+++++ b/drivers/iio/imu/bmi160/bmi160_core.c
++@@ -13,6 +13,7 @@
++ #include <linux/regmap.h>
++ #include <linux/delay.h>
++ #include <linux/irq.h>
+++#include <linux/pm_runtime.h>
++ #include <linux/property.h>
++ #include <linux/regulator/consumer.h>
++ 
++@@ -96,6 +97,8 @@
++ #define BMI160_GYRO_PMU_MIN_USLEEP	80000
++ #define BMI160_SOFTRESET_USLEEP		1000
++ 
+++#define BMI160_AUTOSUSPEND_DELAY_MS	2000
+++
++ #define BMI160_CHANNEL(_type, _axis, _index) {			\
++ 	.type = _type,						\
++ 	.modified = 1,						\
++@@ -455,10 +458,15 @@ static int bmi160_read_raw(struct iio_dev *indio_dev,
++ {
++ 	int ret;
++ 	struct bmi160_data *data = iio_priv(indio_dev);
+++	struct device *dev = regmap_get_device(data->regmap);
++ 
++ 	switch (mask) {
++ 	case IIO_CHAN_INFO_RAW:
+++		ret = pm_runtime_resume_and_get(dev);
+++		if (ret)
+++			return ret;
++ 		ret = bmi160_get_data(data, chan->type, chan->channel2, val);
+++		pm_runtime_put_autosuspend(dev);
++ 		if (ret)
++ 			return ret;
++ 		return IIO_VAL_INT;
++@@ -483,19 +491,34 @@ static int bmi160_write_raw(struct iio_dev *indio_dev,
++ 			    int val, int val2, long mask)
++ {
++ 	struct bmi160_data *data = iio_priv(indio_dev);
+++	struct device *dev = regmap_get_device(data->regmap);
+++	int ret;
+++
+++	/*
+++	 * Back-to-back register writes need a much longer delay while the
+++	 * sensors are suspended, so wake them up for configuration changes.
+++	 */
+++	ret = pm_runtime_resume_and_get(dev);
+++	if (ret)
+++		return ret;
++ 
++ 	switch (mask) {
++ 	case IIO_CHAN_INFO_SCALE:
++-		return bmi160_set_scale(data,
++-					bmi160_to_sensor(chan->type), val2);
+++		ret = bmi160_set_scale(data, bmi160_to_sensor(chan->type),
+++				       val2);
+++		break;
++ 	case IIO_CHAN_INFO_SAMP_FREQ:
++-		return bmi160_set_odr(data, bmi160_to_sensor(chan->type),
++-				      val, val2);
+++		ret = bmi160_set_odr(data, bmi160_to_sensor(chan->type),
+++				     val, val2);
+++		break;
++ 	default:
++-		return -EINVAL;
+++		ret = -EINVAL;
+++		break;
++ 	}
++ 
++-	return 0;
+++	pm_runtime_put_autosuspend(dev);
+++
+++	return ret;
++ }
++ 
++ static
++@@ -523,6 +546,27 @@ static const struct attribute_group bmi160_attrs_group = {
++ 	.attrs = bmi160_attrs,
++ };
++ 
+++static int bmi160_buffer_preenable(struct iio_dev *indio_dev)
+++{
+++	struct bmi160_data *data = iio_priv(indio_dev);
+++
+++	return pm_runtime_resume_and_get(regmap_get_device(data->regmap));
+++}
+++
+++static int bmi160_buffer_postdisable(struct iio_dev *indio_dev)
+++{
+++	struct bmi160_data *data = iio_priv(indio_dev);
+++
+++	pm_runtime_put_autosuspend(regmap_get_device(data->regmap));
+++
+++	return 0;
+++}
+++
+++static const struct iio_buffer_setup_ops bmi160_buffer_ops = {
+++	.preenable = bmi160_buffer_preenable,
+++	.postdisable = bmi160_buffer_postdisable,
+++};
+++
++ static const struct iio_info bmi160_info = {
++ 	.read_raw = bmi160_read_raw,
++ 	.write_raw = bmi160_write_raw,
++@@ -860,6 +904,13 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
++ 	if (ret)
++ 		return ret;
++ 
+++	/* Accel and gyro are in normal mode now, suspend them when idle. */
+++	pm_runtime_set_autosuspend_delay(dev, BMI160_AUTOSUSPEND_DELAY_MS);
+++	pm_runtime_use_autosuspend(dev);
+++	ret = devm_pm_runtime_set_active_enabled(dev);
+++	if (ret)
+++		return ret;
+++
++ 	indio_dev->channels = bmi160_channels;
++ 	indio_dev->num_channels = ARRAY_SIZE(bmi160_channels);
++ 	indio_dev->name = name;
++@@ -868,7 +919,8 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
++ 
++ 	ret = devm_iio_triggered_buffer_setup(dev, indio_dev,
++ 					      iio_pollfunc_store_time,
++-					      bmi160_trigger_handler, NULL);
+++					      bmi160_trigger_handler,
+++					      &bmi160_buffer_ops);
++ 	if (ret)
++ 		return ret;
++ 
++@@ -889,18 +941,72 @@ EXPORT_SYMBOL_NS_GPL(bmi160_core_probe, "IIO_BMI160");
++ static int bmi160_core_runtime_suspend(struct device *dev)
++ {
++ 	struct iio_dev *indio_dev = dev_get_drvdata(dev);
+++	struct bmi160_data *data = iio_priv(indio_dev);
+++	int ret;
++ 
++-	return iio_device_suspend_triggering(indio_dev);
+++	ret = bmi160_set_mode(data, BMI160_GYRO, false);
+++	if (ret)
+++		return ret;
+++
+++	ret = bmi160_set_mode(data, BMI160_ACCEL, false);
+++	if (ret)
+++		bmi160_set_mode(data, BMI160_GYRO, true);
+++
+++	return ret;
++ }
++ 
++ static int bmi160_core_runtime_resume(struct device *dev)
++ {
++ 	struct iio_dev *indio_dev = dev_get_drvdata(dev);
+++	struct bmi160_data *data = iio_priv(indio_dev);
+++	int ret;
+++
+++	ret = bmi160_set_mode(data, BMI160_ACCEL, true);
+++	if (ret)
+++		return ret;
+++
+++	ret = bmi160_set_mode(data, BMI160_GYRO, true);
+++	if (ret)
+++		bmi160_set_mode(data, BMI160_ACCEL, false);
+++
+++	return ret;
+++}
+++
+++/*
+++ * The trigger helpers take the IIO device lock, which is already held when
+++ * the buffer is enabled and runtime resumes the device, so only use them for
+++ * system sleep.
+++ */
+++static int bmi160_core_suspend(struct device *dev)
+++{
+++	struct iio_dev *indio_dev = dev_get_drvdata(dev);
+++	int ret;
+++
+++	ret = iio_device_suspend_triggering(indio_dev);
+++	if (ret)
+++		return ret;
+++
+++	ret = pm_runtime_force_suspend(dev);
+++	if (ret)
+++		iio_device_resume_triggering(indio_dev);
+++
+++	return ret;
+++}
+++
+++static int bmi160_core_resume(struct device *dev)
+++{
+++	struct iio_dev *indio_dev = dev_get_drvdata(dev);
+++	int ret;
+++
+++	ret = pm_runtime_force_resume(dev);
+++	if (ret)
+++		return ret;
++ 
++ 	return iio_device_resume_triggering(indio_dev);
++ }
++ 
++ const struct dev_pm_ops bmi160_core_pm_ops = {
+++	SYSTEM_SLEEP_PM_OPS(bmi160_core_suspend, bmi160_core_resume)
++ 	RUNTIME_PM_OPS(bmi160_core_runtime_suspend, bmi160_core_runtime_resume, NULL)
++ };
++ EXPORT_SYMBOL_NS_GPL(bmi160_core_pm_ops, "IIO_BMI160");
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0199-arm64-dts-mediatek-mt6785-add-PSCI-CPU-idle-states.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0199-arm64-dts-mediatek-mt6785-add-PSCI-CPU-idle-states.patch
+new file mode 100644
+index 0000000000..b6ad474309
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0199-arm64-dts-mediatek-mt6785-add-PSCI-CPU-idle-states.patch
+@@ -0,0 +1,158 @@
++From b3e21daaf9494915734c7511d28c64ff705e6592 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Fri, 4 Dec 2026 23:28:16 +0800
++Subject: [PATCH 199/200] arm64: dts: mediatek: mt6785: add PSCI CPU idle
++ states
++
++MT6785 has no idle states in its DT, so cpuidle is not used at all
++(current_driver "none") and idle CPUs only execute WFI.
++
++The stock ATF implements PSCI 1.1 CPU_SUSPEND with the original
++power_state format (platform-coordinated, OSI not supported). The
++vendor kernel enters its MCDI "CPU off" and "cluster off" states
++through plain arm_cpuidle_suspend() with 0x00010001 and 0x01010001
++(mt6785.dts idle-states, mtk_cpuidle.c, MTK_MCDI_CPU_MODE and
++MTK_MCDI_CLUSTER_MODE). Its deeper states (0x01010002..0x01010005)
++need SPM/SSPM set-up first and are not described.
++
++Describe both states in the flat form used by mt8186.dtsi, the closest
++upstream SoC (6x A55 + 2x A76 in one cluster with CPC). Latencies are
++the vendor MCDI table (mtk_mcdi_state.c: exit 150 us, residency 1600 us
++little and 1400 us big for CPU off; exit 300 us, residency 12500 us for
++cluster off), which match the upstream mt8186 CPU-off values.
++
++Cluster off stays disabled for now: the stock ATF's coordination when
++any CPU requests it, without the vendor MCDI driver, is not verified.
++The broadcast timer for local-timer-stop is mtk-clkevt (timer@10017000).
++
++Upstream sources checked: mt8183/mt8186/mt8192/mt8195 dtsi idle-states;
++masterxq/linux 7.3 and Dinolek/mt6785-mainline (no MT6785 idle states);
++MiCode/Xiaomi_Kernel_OpenSource begonia-r-oss mt6785.dts,
++drivers/cpuidle/cpuidle-mtk_acao.c and
++drivers/misc/mediatek/base/power/{cpuidle_v3,mcdi}.
++---
++ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 52 ++++++++++++++++++++++++
++ 1 file changed, 52 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++index e4f27d6d46..10d63e5938 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++@@ -368,6 +368,7 @@ cpu0: cpu@0 {
++ 			compatible = "arm,cortex-a55";
++ 			reg = <0x000>;
++ 			enable-method = "psci";
+++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
++ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
++ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
++ 			clock-names = "cpu", "intermediate";
++@@ -390,6 +391,7 @@ cpu1: cpu@100 {
++ 			compatible = "arm,cortex-a55";
++ 			reg = <0x100>;
++ 			enable-method = "psci";
+++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
++ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
++ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
++ 			clock-names = "cpu", "intermediate";
++@@ -412,6 +414,7 @@ cpu2: cpu@200 {
++ 			compatible = "arm,cortex-a55";
++ 			reg = <0x200>;
++ 			enable-method = "psci";
+++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
++ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
++ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
++ 			clock-names = "cpu", "intermediate";
++@@ -434,6 +437,7 @@ cpu3: cpu@300 {
++ 			compatible = "arm,cortex-a55";
++ 			reg = <0x300>;
++ 			enable-method = "psci";
+++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
++ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
++ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
++ 			clock-names = "cpu", "intermediate";
++@@ -456,6 +460,7 @@ cpu4: cpu@400 {
++ 			compatible = "arm,cortex-a55";
++ 			reg = <0x400>;
++ 			enable-method = "psci";
+++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
++ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
++ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
++ 			clock-names = "cpu", "intermediate";
++@@ -478,6 +483,7 @@ cpu5: cpu@500 {
++ 			compatible = "arm,cortex-a55";
++ 			reg = <0x500>;
++ 			enable-method = "psci";
+++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
++ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
++ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
++ 			clock-names = "cpu", "intermediate";
++@@ -500,6 +506,7 @@ cpu6: cpu@600 {
++ 			compatible = "arm,cortex-a76";
++ 			reg = <0x600>;
++ 			enable-method = "psci";
+++			cpu-idle-states = <&cpu_off_b &cluster_off_b>;
++ 			clocks = <&mcusys CLK_MCU_ARMPLL_BL>,
++ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
++ 			clock-names = "cpu", "intermediate";
++@@ -522,6 +529,7 @@ cpu7: cpu@700 {
++ 			compatible = "arm,cortex-a76";
++ 			reg = <0x700>;
++ 			enable-method = "psci";
+++			cpu-idle-states = <&cpu_off_b &cluster_off_b>;
++ 			clocks = <&mcusys CLK_MCU_ARMPLL_BL>,
++ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
++ 			clock-names = "cpu", "intermediate";
++@@ -539,6 +547,50 @@ cpu7: cpu@700 {
++ 			#cooling-cells = <2>;
++ 		};
++ 
+++		idle-states {
+++			entry-method = "psci";
+++
+++			cpu_off_l: cpu-off-l {
+++				compatible = "arm,idle-state";
+++				arm,psci-suspend-param = <0x00010001>;
+++				local-timer-stop;
+++				entry-latency-us = <50>;
+++				exit-latency-us = <100>;
+++				min-residency-us = <1600>;
+++			};
+++
+++			cpu_off_b: cpu-off-b {
+++				compatible = "arm,idle-state";
+++				arm,psci-suspend-param = <0x00010001>;
+++				local-timer-stop;
+++				entry-latency-us = <50>;
+++				exit-latency-us = <100>;
+++				min-residency-us = <1400>;
+++			};
+++
+++			cluster_off_l: cluster-off-l {
+++				compatible = "arm,idle-state";
+++				/* not enabled until cluster-off is validated on stock ATF */
+++				status = "disabled";
+++				arm,psci-suspend-param = <0x01010001>;
+++				local-timer-stop;
+++				entry-latency-us = <100>;
+++				exit-latency-us = <200>;
+++				min-residency-us = <12500>;
+++			};
+++
+++			cluster_off_b: cluster-off-b {
+++				compatible = "arm,idle-state";
+++				/* not enabled until cluster-off is validated on stock ATF */
+++				status = "disabled";
+++				arm,psci-suspend-param = <0x01010001>;
+++				local-timer-stop;
+++				entry-latency-us = <100>;
+++				exit-latency-us = <200>;
+++				min-residency-us = <12500>;
+++			};
+++		};
+++
++ 		l2_0: l2-cache0 {
++ 			compatible = "cache";
++ 			cache-level = <2>;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch
+new file mode 100644
+index 0000000000..4dd43ac2f8
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch
+@@ -0,0 +1,52 @@
++From b503adf3faff7a661ac2e60df9cb7e2694364935 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Sat, 5 Dec 2026 05:22:44 +0800
++Subject: [PATCH 200/200] begonia: wlan: gen4m: do not send wireless events for
++ unregistered devices
++
++systemd-resolved 262.2 aborts at every boot when the Wi-Fi driver
++comes up:
++
++  Assertion failed: ifindex > 0 (../src/resolve/resolved-link.c: link_new: 42)
++
++wireless_send_event() sends the event as an RTM_NEWLINK message with
++ifi_index = dev->ifindex. The vendor driver indicates events such as
++the initial media disconnect (SIOCGIWAP) while the adapter starts,
++before register_netdev(), when the ifindex is still 0. resolved creates
++a link for every RTM_NEWLINK it does not know and asserts on index 0.
++
++Skip the event in wext_indicate_wext_event() unless the net device is
++registered; nobody can be listening for a device that does not exist
++yet.
++
++Upstream sources checked: mainline wireless_send_event() has no such
++check (callers are expected to use registered devices); systemd fixed
++the same assertion for networkd-wait-online only (PR 11494, ignore
++links with ifindex <= 0), resolved-manager.c on main still has no
++check. mt6785-mainline has no gen4m driver.
++---
++ .../mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c   | 8 ++++++++
++ 1 file changed, 8 insertions(+)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
++index 8a5a150845..f7e1f06675 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
++@@ -4590,6 +4590,14 @@ wext_indicate_wext_event(IN struct GLUE_INFO *prGlueInfo,
++ 		goto skip_indicate_event;
++ 	}
++ 
+++	/*
+++	 * A wireless event goes out as an RTM_NEWLINK message for the device.
+++	 * Before register_netdev() its ifindex is 0, which netlink listeners
+++	 * do not expect: systemd-resolved aborts on it.
+++	 */
+++	if (!prDevHandler || prDevHandler->reg_state != NETREG_REGISTERED)
+++		goto skip_indicate_event;
+++
++ 	/* Send event to user space */
++ 	wireless_send_event(prDevHandler, u4Cmd, &wrqu,
++ 			    pucExtraInfo);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index a18097747a..745c6202fa 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.3.7
+-pkgrel=8
++pkgrel=16
+ pkgdesc="Linux stable with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -224,6 +224,24 @@ source="
+ 	0180-power-supply-mt6360_charger-stop-charging-outside-th.patch
+ 	0181-arm64-dts-mediatek-mt6785-xiaomi-begonia-limit-charg.patch
+ 	0182-arm64-dts-mediatek-mt6785-xiaomi-begonia-throttle-on.patch
++	0183-drm-mediatek-crtc-do-not-wait-for-a-vblank-after-cmd.patch
++	0184-drm-mediatek-soc-mediatek-let-the-display-power-doma.patch
++	0185-scsi-ufs-mediatek-do-not-set-PA_TXHSADAPTTYPE-on-pre.patch
++	0186-iommu-mediatek-set-up-the-page-table-when-the-domain.patch
++	0187-usb-mtu3-xhci-mtk-treat-the-vbus-supply-as-optional.patch
++	0188-mfd-core-give-cells-of-DMA-incapable-parents-an-expl.patch
++	0189-soc-mediatek-mtk-socinfo-stay-quiet-when-the-efuse-h.patch
++	0190-mmc-mtk-sd-do-not-warn-about-command-timeouts-while-.patch
++	0191-begonia-bt-report-the-controller-as-able-to-wake-the.patch
++	0192-arm64-dts-mediatek-mt6785-use-the-vendor-s-16-GPU-op.patch
++	0193-drm-panel-novatek-nt36672a-use-the-vendor-reset-puls.patch
++	0194-arm64-dts-mediatek-mt6785-xiaomi-begonia-fix-the-LCD.patch
++	0195-drm-mediatek-dsi-bound-the-read-acknowledge-loop-in-.patch
++	0196-drm-mediatek-dsi-leave-video-mode-before-the-panel-i.patch
++	0197-iio-light-stk3310-add-runtime-power-management.patch
++	0198-iio-imu-bmi160-add-runtime-power-management.patch
++	0199-arm64-dts-mediatek-mt6785-add-PSCI-CPU-idle-states.patch
++	0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch
+ "
+ builddir="$srcdir/linux-$pkgver"
+ 
+@@ -442,4 +460,22 @@ af4135328358d343da4c3d5c83a34081a3ac897b0ecb80bdc8a6ca45835b1d22bb0363df2011167d
+ dc0ff3af55507199d4ede4d8431f6c4d46c4f8bdea9163d4099028a5ddc67207b9c0e16ec0dd8f3c16d0b1d0a755e14bc48253859a159b28eabe2ff200f76054  0180-power-supply-mt6360_charger-stop-charging-outside-th.patch
+ 7d2d504ab7e2e132b952dd71451a1657deedbf5302ab2e9bf169518652ea4c5c60e6aa92de3ec98b1fe79b5209b773e8f94c1e976ee446910ccc57acb43f06e1  0181-arm64-dts-mediatek-mt6785-xiaomi-begonia-limit-charg.patch
+ 9d19d1041ccc1ac6586fd077ba27b936267c8b9f7cc4d235099efc39b99bd3c04458a4e1d53a42d2d7e8639a0a70160143ee40036fca5070e8cb72e157a8102b  0182-arm64-dts-mediatek-mt6785-xiaomi-begonia-throttle-on.patch
++35b1df4070040b7619fdadbd4d934d4f28743d0819f05f49f3adefc768968bfde100c5a7e7ea537cd275ed8a3afb182c965eeb1ea4298aa53fec568002a09cce  0183-drm-mediatek-crtc-do-not-wait-for-a-vblank-after-cmd.patch
++89c0eae6025648d1d88aa82b9b9a1f7278fa5efd37bc78c1a3b4edd163a8bf249e183f034a0127ba345f80d59ac97799d6f007c3e144b209ec8109a812842438  0184-drm-mediatek-soc-mediatek-let-the-display-power-doma.patch
++74222d3f2365e0dff8bf53fe4a4cefb9a88db16f495102656c043111ca44778ccdda0f5be77658de59a938da368e42ce9d3b2aeac7e66164e5f01b1b12bbf7d6  0185-scsi-ufs-mediatek-do-not-set-PA_TXHSADAPTTYPE-on-pre.patch
++f26d63d5babd6f76f0a06935fefb2b02aeb29d52a732808f7b879835217bcfea9125df99ed45bd0fec1e00f6a29c5690c7375c7d46355692f389975fef4ce326  0186-iommu-mediatek-set-up-the-page-table-when-the-domain.patch
++d573c2d71f9e743b727a97a9726fc10379b27605d5333805688d24ce2edd9affaeb4ff6d7b262822a30a3d6d5af6175f7fb3f33032bad6bb9476fbe321b620ad  0187-usb-mtu3-xhci-mtk-treat-the-vbus-supply-as-optional.patch
++1c8c2773cc0c3cc1c958c75b3002e9da794a1b524a55f0e1984cad6b6b5127b1690ee040fbdb2e30659cb9f9a3b582e84aed55e71b39bf429b426633dab3c328  0188-mfd-core-give-cells-of-DMA-incapable-parents-an-expl.patch
++1a62298fbf510c25419788ce5f79e2cd8f5e8d745e3883838bdaef5146cdaad432741cda11a0c4d69b865e1933409353b9b4e71b59136a21927eb0f116540fd4  0189-soc-mediatek-mtk-socinfo-stay-quiet-when-the-efuse-h.patch
++6c33461f6e211ee585fa377d416c3c1a89e1df891720c155acb06d19d7922dd379dffb043cbaf448517654d1685a51b6e6d3bc7f21c2b199343bb8ec0d47923f  0190-mmc-mtk-sd-do-not-warn-about-command-timeouts-while-.patch
++6f572c8f47a7361b065687ce4c3e5b4743e3d9930e7b3f2fe5efaf74f1048e3ef82997c10a9dcb189f420b6af5e06f762a93609810aa3fed2270b9d17bd5de41  0191-begonia-bt-report-the-controller-as-able-to-wake-the.patch
++6250902e53c65f3740f0159475d2a0f0652c31dac514bb0f7a3a24a339931af5a82b33273af8ca8c99c7f16c61ced45d15d7e374d9e15aef9b08724e7b9a5d29  0192-arm64-dts-mediatek-mt6785-use-the-vendor-s-16-GPU-op.patch
++3f7154594bef62d4678ce4a444198dc24aa5fdf04b40949d9c164b93192beb1cc8bad4fe6bc26ca4ddcad3cfcfe0be43afc54ab1d13c14c05acbec89223d86d4  0193-drm-panel-novatek-nt36672a-use-the-vendor-reset-puls.patch
++37f37420617f9b9d6026d08d7443294ee460126b02b01f601518f8498aea45ee8d5036cc0acdb8ac0a615135d449a3c6416de7745f6c9dc31e493b322942cdee  0194-arm64-dts-mediatek-mt6785-xiaomi-begonia-fix-the-LCD.patch
++3c001bdef41e45451fcca51fcd3d920e7a2a97cf33923afd1540d2f40a5ced4bc4c9a73062b41cae44c4c1552dc0a468fad67c44ff5ec67df8a7d2bce6170339  0195-drm-mediatek-dsi-bound-the-read-acknowledge-loop-in-.patch
++5c3b508ae8e4b00a4738dd0100bae57135e7f512edfd4bd777ef3aaf444f0bde615a4bb484cf47bba6ad56130b5404d73078b76bd36a108b7e21cca390ba3d58  0196-drm-mediatek-dsi-leave-video-mode-before-the-panel-i.patch
++f2140260e69c32e6ae4928e67ecdcbbb3703b30a92a49bf996e68a73e255b404ee27d25cce48c0f9cc2a7eeb7f3a061cc0bc79c2402714ec6dcfc923efd006d1  0197-iio-light-stk3310-add-runtime-power-management.patch
++57b221a699a92c5c15d008908a73613d4cb42573fb3ec8b9fa808231fbb999fee4cff4e9e9edb7799dee1c661a29c66bfd3a73b3a5d43b22f604c6552043710b  0198-iio-imu-bmi160-add-runtime-power-management.patch
++306becb2be2b9e6994c1a5411fa6aa0ab4ad4f137c56ed137b3f4086117485814dd0f51a5866689bde4f2110c54b6cbe69ff8d09136b2ecb8bad3457709f7b68  0199-arm64-dts-mediatek-mt6785-add-PSCI-CPU-idle-states.patch
++d79b57b9bf4e41f3d14f31cfdd78b81ecf7944f56904e214851b7ab862abceac7d0cf80894e61f4efc1db186b83bb461583d6a023fe43498ede852806a88faa5  0200-begonia-wlan-gen4m-do-not-send-wireless-events-for-u.patch
+ "
+-- 
+2.43.0
+
