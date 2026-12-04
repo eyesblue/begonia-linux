@@ -91,11 +91,47 @@
 					3685070 6 3658981 4 3572048 2 3400000 0>;
 	};
 
+	/*
+	 * Battery NTC (10k) on the MT6359 BATON pin, pulled up with 24 kOhm to
+	 * the 2.8 V VBIF28 rail. Table: vendor 10k NTC resistance points
+	 * converted to the divider voltage in mV.
+	 */
+	battery_ntc: thermal-sensor-battery {
+		compatible = "generic-adc-thermal";
+		#thermal-sensor-cells = <0>;
+		#io-channel-cells = <0>;
+		io-channels = <&pmic_adc MT6359_AUXADC_BAT_TEMP>;
+		io-channel-names = "sensor-channel";
+		temperature-lookup-table = <
+			(-40000) 2494
+			(-35000) 2410
+			(-30000) 2311
+			(-25000) 2198
+			(-20000) 2071
+			(-15000) 1935
+			(-10000) 1790
+			(-5000) 1639
+			0 1488
+			5000 1340
+			10000 1197
+			15000 1062
+			20000 938
+			25000 824
+			30000 720
+			35000 629
+			40000 548
+			45000 476
+			50000 414
+			55000 359
+			60000 312>;
+	};
+
 	fuel-gauge {
 		compatible = "adc-battery";
 		io-channels = <&pmic_adc MT6359_AUXADC_VBAT>,
-			      <&pmic_adc MT6359_AUXADC_IBAT>;
-		io-channel-names = "voltage", "current";
+			      <&pmic_adc MT6359_AUXADC_IBAT>,
+			      <&battery_ntc>;
+		io-channel-names = "voltage", "current", "temperature";
 		monitored-battery = <&battery>;
 		power-supplies = <&mt6360_charger>;
 	};
@@ -1202,4 +1238,26 @@
 &wifi {
 	memory-region = <&wifi_mem>;
 	status = "okay";
+};
+
+&thermal_zones {
+	battery-thermal {
+		polling-delay = <5000>;
+		polling-delay-passive = <0>;
+		thermal-sensors = <&battery_ntc>;
+
+		trips {
+			battery-hot {
+				temperature = <50000>;
+				hysteresis = <2000>;
+				type = "hot";
+			};
+
+			battery-crit {
+				temperature = <60000>;
+				hysteresis = <0>;
+				type = "critical";
+			};
+		};
+	};
 };
