@@ -1,0 +1,1149 @@
+From 43493221883bb264fecb9cb704a9b36af27cd97c Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 08:18:17 +0800
+Subject: [PATCH 17/19] linux-postmarketos-mediatek-mt6785: 7.3.7-r19, headset
+ keys, PMIC temperatures, I2C8
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 0210: mt6359-accdet: report the button bits and measure the key
+  voltage through the AUXADC ACCDET IIO channel (upstream reports with a
+  mask without BTN bits and never sets cali_voltage).
+- 0211: Roman Vivchar's mtk_pmic_thermal (mt6323 series v2, May 2026,
+  not merged), taken as posted.
+- 0212: MT6359 support for it (calibration from AUXADC_DIG_3_ELR8..12,
+  vendor mtk_pmic_efuse.c formula); CONFIG_MTK_PMIC_THERMAL=m.
+- 0213: pmic, pmic-vcore, pmic-vproc, pmic-vgpu zones.
+- 0214: enable I2C8 (SMB1351 at 0x1d answers; no upstream driver).
+
+Upstream sources checked: mainline 7.3 mt6359-accdet / mt6359-auxadc,
+Collabora "Get mt6359-accdet ready for usage in Devicetree" v2-v4,
+mt6323 PMIC thermal series v2, drivers/power/supply (no SMB1351).
+
+Verified on begonia: pmic 48.3 / vcore 48.1 / vproc 48.1 / vgpu 47.6 °C
+next to LVTS cpu 48.7 / gpu 46.2 °C; I2C8 probes 0x1d. Headset keys
+need an on-site test.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...6359-accdet-make-headset-key-detecti.patch | 142 +++++++
+ ...al-mediatek-add-PMIC-thermal-support.patch | 380 ++++++++++++++++++
+ ...mal-mediatek-pmic-add-MT6359-support.patch | 324 +++++++++++++++
+ ...ek-begonia-add-MT6359-PMIC-thermal-z.patch | 105 +++++
+ ...m64-dts-mediatek-begonia-enable-I2C8.patch |  59 +++
+ .../APKBUILD                                  |  14 +-
+ .../begonia.config                            |   1 +
+ ...onfig-postmarketos-mediatek-mt6785.aarch64 |   1 +
+ 8 files changed, 1024 insertions(+), 2 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0210-ASoC-mediatek-mt6359-accdet-make-headset-key-detecti.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0211-thermal-mediatek-add-PMIC-thermal-support.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0212-thermal-mediatek-pmic-add-MT6359-support.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0213-arm64-dts-mediatek-begonia-add-MT6359-PMIC-thermal-z.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0214-arm64-dts-mediatek-begonia-enable-I2C8.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0210-ASoC-mediatek-mt6359-accdet-make-headset-key-detecti.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0210-ASoC-mediatek-mt6359-accdet-make-headset-key-detecti.patch
+new file mode 100644
+index 0000000000..d538d807e8
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0210-ASoC-mediatek-mt6359-accdet-make-headset-key-detecti.patch
+@@ -0,0 +1,142 @@
++From 741ea00c795afd57e97696335d97a76cdaa472b4 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Sat, 5 Dec 2026 07:48:00 +0800
++Subject: [PATCH 210/214] ASoC: mediatek: mt6359-accdet: make headset key
++ detection work
++
++Headset key presses were never reported:
++
++ - mt6359_accdet_jack_report() masks the report with
++   MT6359_ACCDET_JACK_MASK, which does not contain the SND_JACK_BTN_*
++   bits, so a button state can never reach the input device.
++ - check_button() classifies priv->cali_voltage, but nothing ever
++   measures it, so it is always 0.
++
++Read the mic line voltage from the PMIC AUXADC ACCDET channel through
++an optional "accdet" IIO channel when the ACCDET state machine reports
++a key press (state 0 while a headset is plugged), the same point at
++which the vendor driver samples AUXADC_LIST_ACCDET, and include the
++button bits in the report mask. Without the io-channels property the
++behaviour is unchanged (keys stay disabled).
++
++The begonia accdet node gets the io-channels property; thresholds stay
++the vendor mediatek,three-key-thr <0 80 220 400> (mV). The vendor efuse
++offset (HPOffset efuse, a few mV) is not applied.
++
++Upstream sources checked:
++ - mainline / 7.3 sound/soc/codecs/mt6359-accdet.c: bug still present.
++ - "Get mt6359-accdet ready for usage in Devicetree" (Collabora, v2-v4,
++   Mar 2025) proposed "Drop dead code for button detection" because
++   cali_voltage is never updated; no patch adds the voltage read.
++ - drivers/iio/adc/mt6359-auxadc.c already exposes the ACCDET channel
++   (in_resistance3, 1800 mV / 4096 scale).
++ - vendor drivers/misc/mediatek/accdet/mt6358/accdet.c
++   accdet_get_auxadc()/key_check() for the sampling point.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mt6785-xiaomi-begonia-common.dtsi         |  2 ++
++ sound/soc/codecs/mt6359-accdet.c              | 34 +++++++++++++++++--
++ sound/soc/codecs/mt6359-accdet.h              |  1 +
++ 3 files changed, 34 insertions(+), 3 deletions(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 1825e0b064..3c54991b84 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -1162,6 +1162,8 @@ accdet: accdet {
++ 		mediatek,eint-use-ext-res = <4>;
++ 		mediatek,key-mode = <0>;
++ 		mediatek,three-key-thr = <0 80 220 400>;
+++		io-channels = <&pmic_adc MT6359_AUXADC_ACCDET>;
+++		io-channel-names = "accdet";
++ 	};
++ 
++ 	keys {
++diff --git a/sound/soc/codecs/mt6359-accdet.c b/sound/soc/codecs/mt6359-accdet.c
++index 89b0c4bd34..5c7db11b30 100644
++--- a/sound/soc/codecs/mt6359-accdet.c
+++++ b/sound/soc/codecs/mt6359-accdet.c
++@@ -20,6 +20,7 @@
++ #include <linux/init.h>
++ #include <linux/irqdomain.h>
++ #include <linux/irq.h>
+++#include <linux/iio/consumer.h>
++ #include <linux/regmap.h>
++ #include <sound/soc.h>
++ #include <sound/jack.h>
++@@ -331,7 +332,8 @@ static void mt6359_accdet_jack_report(struct mt6359_accdet *priv)
++ 		return;
++ 
++ 	report = priv->jack_type | priv->btn_type;
++-	snd_soc_jack_report(priv->jack, report, MT6359_ACCDET_JACK_MASK);
+++	snd_soc_jack_report(priv->jack, report,
+++			    MT6359_ACCDET_JACK_MASK | MT6359_ACCDET_BTN_MASK);
++ }
++ 
++ static unsigned int check_button(struct mt6359_accdet *priv, unsigned int v)
++@@ -363,10 +365,26 @@ static unsigned int check_button(struct mt6359_accdet *priv, unsigned int v)
++ 
++ static void is_key_pressed(struct mt6359_accdet *priv, bool pressed)
++ {
+++	int mv, ret;
+++
++ 	priv->btn_type = priv->jack_type & ~MT6359_ACCDET_BTN_MASK;
++ 
++-	if (pressed)
++-		check_button(priv, priv->cali_voltage);
+++	if (!pressed || !priv->btn_chan)
+++		return;
+++
+++	/*
+++	 * The key ladder pulls the mic line down while a key is held, so
+++	 * sample it now and classify against the key thresholds (mV), as
+++	 * the vendor driver does with its AUXADC_LIST_ACCDET read.
+++	 */
+++	ret = iio_read_channel_processed(priv->btn_chan, &mv);
+++	if (ret < 0) {
+++		dev_warn(priv->dev, "failed to read mic voltage: %d\n", ret);
+++		return;
+++	}
+++	priv->cali_voltage = max(mv, 0);
+++	dev_dbg(priv->dev, "key voltage %u mV\n", priv->cali_voltage);
+++	check_button(priv, priv->cali_voltage);
++ }
++ 
++ static inline void check_jack_btn_type(struct mt6359_accdet *priv)
++@@ -969,6 +987,15 @@ static int mt6359_accdet_probe(struct platform_device *pdev)
++ 	}
++ 	mutex_init(&priv->res_lock);
++ 
+++	priv->btn_chan = devm_iio_channel_get(&pdev->dev, "accdet");
+++	if (IS_ERR(priv->btn_chan)) {
+++		ret = PTR_ERR(priv->btn_chan);
+++		if (ret == -EPROBE_DEFER)
+++			return ret;
+++		dev_info(&pdev->dev, "no accdet ADC channel, keys disabled\n");
+++		priv->btn_chan = NULL;
+++	}
+++
++ 	priv->accdet_workqueue = create_singlethread_workqueue("accdet");
++ 	INIT_WORK(&priv->accdet_work, mt6359_accdet_work);
++ 	if (!priv->accdet_workqueue) {
++@@ -1068,3 +1095,4 @@ module_platform_driver(mt6359_accdet_driver)
++ MODULE_DESCRIPTION("MT6359 ALSA SoC codec jack driver");
++ MODULE_AUTHOR("Argus Lin <argus.lin@mediatek.com>");
++ MODULE_LICENSE("GPL v2");
+++MODULE_IMPORT_NS("IIO_CONSUMER");
++diff --git a/sound/soc/codecs/mt6359-accdet.h b/sound/soc/codecs/mt6359-accdet.h
++index 78ada3a5bf..d97f2493de 100644
++--- a/sound/soc/codecs/mt6359-accdet.h
+++++ b/sound/soc/codecs/mt6359-accdet.h
++@@ -116,6 +116,7 @@ struct mt6359_accdet {
++ 	unsigned int accdet_status;
++ 	unsigned int pre_accdet_status;
++ 	unsigned int cali_voltage;
+++	struct iio_channel *btn_chan;
++ 	unsigned int jd_sts;
++ 	struct work_struct accdet_work;
++ 	struct workqueue_struct *accdet_workqueue;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0211-thermal-mediatek-add-PMIC-thermal-support.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0211-thermal-mediatek-add-PMIC-thermal-support.patch
+new file mode 100644
+index 0000000000..d836562064
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0211-thermal-mediatek-add-PMIC-thermal-support.patch
+@@ -0,0 +1,380 @@
++From a0260a0cca652ad61fe60598bde1cc7b9643b027 Mon Sep 17 00:00:00 2001
++From: Roman Vivchar <rva333@protonmail.com>
++Date: Sat, 5 Dec 2026 07:50:41 +0800
++Subject: [PATCH 211/214] thermal: mediatek: add PMIC thermal support
++
++Add a new driver to support thermal monitoring on MediaTek PMICs.
++
++The driver retrieves calibration data from EFUSE, calculates the
++temperature using a linear interpolation, and registers the device with
++the thermal framework.
++
++Initial support is added for the mt6323 PMIC.
++
++Tested-by: Ben Grisdale <bengris32@protonmail.ch> # Amazon Echo Dot (2nd Generation)
++Signed-off-by: Roman Vivchar <rva333@protonmail.com>
++Link: https://lists.infradead.org/pipermail/linux-arm-kernel/2026-May/1128540.html
++[begonia: picked from the v2 series "add AUXADC, EFUSE and thermal
++ drivers for the MediaTek mt6323 PMIC" (20260512-mt6323-v2-7), not yet
++ merged; transcribed from the list archive]
++---
++ drivers/thermal/mediatek/Kconfig            |  12 +
++ drivers/thermal/mediatek/Makefile           |   1 +
++ drivers/thermal/mediatek/mtk_pmic_thermal.c | 316 ++++++++++++++++++++
++ 3 files changed, 329 insertions(+)
++ create mode 100644 drivers/thermal/mediatek/mtk_pmic_thermal.c
++
++diff --git a/drivers/thermal/mediatek/Kconfig b/drivers/thermal/mediatek/Kconfig
++index d82c86d9be..8320d109fd 100644
++--- a/drivers/thermal/mediatek/Kconfig
+++++ b/drivers/thermal/mediatek/Kconfig
++@@ -34,4 +34,16 @@ config MTK_LVTS_THERMAL_DEBUGFS
++        help
++          Enable this option to debug the internals of the device driver.
++ 
+++config MTK_PMIC_THERMAL
+++	tristate "AUXADC temperature sensor driver for MediaTek PMICs"
+++	depends on MFD_MT6397
+++	help
+++	  Enable this option if you want to get PMIC temperature
+++	  information for MediaTek platforms.
+++	  This driver configures thermal controllers to collect
+++	  temperature via AUXADC interface.
+++
+++	  This driver can also be built as a module. If so, the module will be
+++	  called mtk_pmic_thermal.
+++
++ endif
++diff --git a/drivers/thermal/mediatek/Makefile b/drivers/thermal/mediatek/Makefile
++index 1c6daa1e64..bfb3b6f025 100644
++--- a/drivers/thermal/mediatek/Makefile
+++++ b/drivers/thermal/mediatek/Makefile
++@@ -1,2 +1,3 @@
++ obj-$(CONFIG_MTK_SOC_THERMAL)	+= auxadc_thermal.o
++ obj-$(CONFIG_MTK_LVTS_THERMAL)	+= lvts_thermal.o
+++obj-$(CONFIG_MTK_PMIC_THERMAL)	+= mtk_pmic_thermal.o
++diff --git a/drivers/thermal/mediatek/mtk_pmic_thermal.c b/drivers/thermal/mediatek/mtk_pmic_thermal.c
++new file mode 100644
++index 0000000000..f644dad15f
++--- /dev/null
+++++ b/drivers/thermal/mediatek/mtk_pmic_thermal.c
++@@ -0,0 +1,316 @@
+++// SPDX-License-Identifier: GPL-2.0-only
+++/*
+++ * Copyright (c) 2026 Roman Vivchar <rva333@protonmail.com>
+++ *
+++ * Based on drivers/thermal/mediatek/auxadc_thermal.c
+++ */
+++
+++#include <linux/bitfield.h>
+++#include <linux/bits.h>
+++#include <linux/cleanup.h>
+++#include <linux/err.h>
+++#include <linux/iio/consumer.h>
+++#include <linux/kernel.h>
+++#include <linux/module.h>
+++#include <linux/nvmem-consumer.h>
+++#include <linux/platform_device.h>
+++#include <linux/property.h>
+++#include <linux/regmap.h>
+++#include <linux/slab.h>
+++#include <linux/thermal.h>
+++#include <linux/units.h>
+++
+++#include <linux/mfd/mt6323/registers.h>
+++
+++#define MAX_SENSORS			1
+++
+++#define MT6323_TEMP_MIN			(-20 * MILLIDEGREE_PER_DEGREE)
+++#define MT6323_TEMP_MAX			(50 * MILLIDEGREE_PER_DEGREE)
+++
+++/* Layout of the fuses providing the calibration data */
+++#define CALIB_BUF0_VTS_MASK		GENMASK(15, 8)
+++#define CALIB_BUF0_DEGC_CALI_MASK	GENMASK(7, 2)
+++#define CALIB_BUF0_ADC_CALI_EN_MASK	BIT(1)
+++
+++#define CALIB_BUF1_ID_20_MASK		BIT(14)
+++#define CALIB_BUF1_ID_10_MASK		BIT(12)
+++#define CALIB_BUF1_O_SLOPE_20_HI	GENMASK(13, 11)
+++#define CALIB_BUF1_O_SLOPE_20_LO	GENMASK(8, 6)
+++#define CALIB_BUF1_O_SLOPE_10_MASK	GENMASK(11, 6)
+++#define CALIB_BUF1_O_SLOPE_SIGN_MASK	BIT(5)
+++#define CALIB_BUF1_VTS_MASK		GENMASK(4, 0)
+++
+++#define MT6323_CALIBRATION		171
+++#define MT6323_ADC_VOLTAGE_RANGE	1800
+++#define MT6323_ADC_RESOLUTION		32768
+++#define MT6323_ADC_VBE_OFFSET		9102
+++
+++#define MT6323_DEFAULT_VTS		3698
+++#define MT6323_DEFAULT_DEGC_CALI	50
+++#define MT6323_DEFAULT_SLOPE		0
+++#define MT6323_DEFAULT_SLOPE_SIGN	0
+++
+++struct mtk_pmic_thermal;
+++
+++struct mtk_thermal_data {
+++	const char *const *sensors;
+++	s32 num_sensors;
+++
+++	int (*extract_efuse)(struct mtk_pmic_thermal *mt, u16 *buf);
+++	void (*precalc)(struct mtk_pmic_thermal *mt, s32 vts, s32 degc_cali,
+++			s32 o_slope, s32 o_slope_sign);
+++};
+++
+++struct mtk_pmic_sensor {
+++	struct mtk_pmic_thermal *mt;
+++	struct iio_channel *adc_channel;
+++	struct thermal_zone_device *tzdev;
+++
+++	int id;
+++};
+++
+++struct mtk_pmic_thermal {
+++	struct device *dev;
+++	struct regmap *regmap;
+++	const struct mtk_thermal_data *data;
+++
+++	struct mtk_pmic_sensor sensors[MAX_SENSORS];
+++
+++	s32 t_slope1;
+++	s32 t_slope2;
+++	s32 t_intercept;
+++};
+++
+++static bool mtk_pmic_thermal_temp_is_valid(int temp)
+++{
+++	return (temp >= MT6323_TEMP_MIN) && (temp <= MT6323_TEMP_MAX);
+++}
+++
+++static int mtk_pmic_read_temp(struct thermal_zone_device *tz, int *temperature)
+++{
+++	struct mtk_pmic_sensor *sensor = thermal_zone_device_priv(tz);
+++	int ret, raw, temp;
+++
+++	ret = iio_read_channel_processed(sensor->adc_channel, &raw);
+++	if (ret < 0) {
+++		dev_err(sensor->mt->dev, "failed to read iio channel: %d\n",
+++			ret);
+++		return ret;
+++	}
+++
+++	/*
+++	 *                 slope1 * V
+++	 * t = Intercept + ----------
+++	 *                   slope2
+++	 */
+++	temp = sensor->mt->t_intercept +
+++	       (sensor->mt->t_slope1 * raw) / sensor->mt->t_slope2;
+++
+++	if (!mtk_pmic_thermal_temp_is_valid(temp))
+++		return -EINVAL;
+++
+++	*temperature = temp;
+++	return 0;
+++}
+++
+++static const struct thermal_zone_device_ops mtk_pmic_thermal_ops = {
+++	.get_temp = mtk_pmic_read_temp,
+++};
+++
+++static void mtk_pmic_thermal_precalc_mt6323(struct mtk_pmic_thermal *mt,
+++					    s32 vts, s32 degc_cali, s32 o_slope,
+++					    s32 o_slope_sign)
+++{
+++	s32 vbe_t;
+++
+++	mt->t_slope1 = 100 * MILLIDEGREE_PER_DEGREE;
+++
+++	/*
+++	 * Temperature coefficient. The o_slope is a trim value applied to
+++	 * the base calibration
+++	 */
+++	if (o_slope_sign == 0)
+++		mt->t_slope2 = -(MT6323_CALIBRATION + o_slope);
+++	else
+++		mt->t_slope2 = -(MT6323_CALIBRATION - o_slope);
+++
+++	/*
+++	 *                 (Vraw + offset) * Vref
+++	 * Vbe (mV) = -1 * ---------------------- * 1000
+++	 *                      adc_resolution
+++	 */
+++	vbe_t = (vts + MT6323_ADC_VBE_OFFSET) * MT6323_ADC_VOLTAGE_RANGE;
+++	vbe_t = -1 * (vbe_t / MT6323_ADC_RESOLUTION) * MILLIDEGREE_PER_DEGREE;
+++
+++	/* Intercept adjusts minimal temperature margin with degc_cali offset */
+++	mt->t_intercept = vbe_t * 100 / mt->t_slope2;
+++	mt->t_intercept += degc_cali * MILLIDEGREE_PER_DEGREE / 2;
+++}
+++
+++static int mtk_pmic_thermal_extract_efuse_mt6323(struct mtk_pmic_thermal *mt,
+++						 u16 *buf)
+++{
+++	u32 reg;
+++	s32 vts, degc_cali, o_slope, o_slope_sign, id;
+++	int ret;
+++
+++	if (!FIELD_GET(CALIB_BUF0_ADC_CALI_EN_MASK, buf[0]))
+++		return -EINVAL;
+++
+++	/* Voltage offset */
+++	vts = (FIELD_GET(CALIB_BUF1_VTS_MASK, buf[1]) << 8) |
+++	      FIELD_GET(CALIB_BUF0_VTS_MASK, buf[0]);
+++
+++	/* Reference temperature for the vts */
+++	degc_cali = FIELD_GET(CALIB_BUF0_DEGC_CALI_MASK, buf[0]);
+++
+++	o_slope_sign = FIELD_GET(CALIB_BUF1_O_SLOPE_SIGN_MASK, buf[1]);
+++
+++	ret = regmap_read(mt->regmap, MT6323_CID, &reg);
+++	if (ret) {
+++		dev_err(mt->dev, "failed to read chip id\n");
+++		return ret;
+++	}
+++
+++	if (reg == 0x1023) {
+++		o_slope = FIELD_GET(CALIB_BUF1_O_SLOPE_10_MASK, buf[1]);
+++		id = FIELD_GET(CALIB_BUF1_ID_10_MASK, buf[1]);
+++	} else if (reg == 0x2023) {
+++		o_slope = (FIELD_GET(CALIB_BUF1_O_SLOPE_20_HI, buf[1]) << 3) |
+++			  FIELD_GET(CALIB_BUF1_O_SLOPE_20_LO, buf[1]);
+++		id = FIELD_GET(CALIB_BUF1_ID_20_MASK, buf[1]);
+++	} else {
+++		dev_err(mt->dev, "invalid chip id: 0x%x\n", reg);
+++		return -EINVAL;
+++	}
+++
+++	if (id == 0)
+++		o_slope = 0;
+++
+++	mt->data->precalc(mt, vts, degc_cali, o_slope, o_slope_sign);
+++
+++	return 0;
+++}
+++
+++static int mtk_pmic_thermal_get_calib_data(struct device *dev,
+++					   struct mtk_pmic_thermal *mt)
+++{
+++	void *buf __free(kfree) = NULL;
+++	struct nvmem_cell *cell;
+++	size_t len;
+++	int ret;
+++
+++	cell = nvmem_cell_get(dev, NULL);
+++	if (IS_ERR(cell))
+++		return PTR_ERR(cell);
+++
+++	buf = nvmem_cell_read(cell, &len);
+++	nvmem_cell_put(cell);
+++
+++	if (IS_ERR(buf)) {
+++		ret = PTR_ERR(buf);
+++		buf = NULL;
+++		return ret;
+++	}
+++
+++	if (len < 2 * sizeof(u16)) {
+++		dev_err(dev, "invalid calibration data length\n");
+++		return -EINVAL;
+++	}
+++
+++	ret = mt->data->extract_efuse(mt, buf);
+++	if (ret) {
+++		dev_info(dev, "device not calibrated, using default values\n");
+++		mt->data->precalc(mt, MT6323_DEFAULT_VTS,
+++				  MT6323_DEFAULT_DEGC_CALI,
+++				  MT6323_DEFAULT_SLOPE,
+++				  MT6323_DEFAULT_SLOPE_SIGN);
+++	}
+++
+++	return 0;
+++}
+++
+++static int mtk_pmic_thermal_init_sensor(struct mtk_pmic_thermal *mt, int id)
+++{
+++	struct mtk_pmic_sensor *sensor = &mt->sensors[id];
+++	struct device *dev = mt->dev;
+++
+++	sensor->id = id;
+++	sensor->mt = mt;
+++
+++	if (mt->data->num_sensors > 1)
+++		sensor->adc_channel = devm_iio_channel_get(dev, mt->data->sensors[id]);
+++	else
+++		sensor->adc_channel = devm_iio_channel_get(dev, NULL);
+++
+++	if (IS_ERR(sensor->adc_channel))
+++		return dev_err_probe(dev, PTR_ERR(sensor->adc_channel),
+++				     "failed to get channel %s\n",
+++				     mt->data->sensors[id]);
+++
+++	sensor->tzdev = devm_thermal_of_zone_register(dev, id, sensor,
+++						      &mtk_pmic_thermal_ops);
+++	if (IS_ERR(sensor->tzdev))
+++		return dev_err_probe(dev, PTR_ERR(sensor->tzdev),
+++				     "failed to register thermal zone %d\n", id);
+++
+++	return 0;
+++}
+++
+++static int mtk_pmic_thermal_probe(struct platform_device *pdev)
+++{
+++	struct device *dev = &pdev->dev;
+++	struct mtk_pmic_thermal *mt;
+++	int ret;
+++
+++	mt = devm_kzalloc(dev, sizeof(*mt), GFP_KERNEL);
+++	if (!mt)
+++		return -ENOMEM;
+++
+++	mt->regmap = dev_get_regmap(dev->parent->parent, NULL);
+++	if (!mt->regmap)
+++		return dev_err_probe(dev, -ENODEV, "failed to get regmap");
+++
+++	mt->dev = dev;
+++	mt->data = device_get_match_data(dev);
+++
+++	ret = mtk_pmic_thermal_get_calib_data(dev, mt);
+++	if (ret)
+++		return ret;
+++
+++	for (int i = 0; i < mt->data->num_sensors; i++) {
+++		ret = mtk_pmic_thermal_init_sensor(mt, i);
+++		if (ret)
+++			return ret;
+++	}
+++
+++	return 0;
+++}
+++
+++static const char *const mt6323_adc_channels[] = { "vts" };
+++
+++static const struct mtk_thermal_data mt6323_thermal_data = {
+++	.sensors = mt6323_adc_channels,
+++	.num_sensors = ARRAY_SIZE(mt6323_adc_channels),
+++	.extract_efuse = mtk_pmic_thermal_extract_efuse_mt6323,
+++	.precalc = mtk_pmic_thermal_precalc_mt6323,
+++};
+++
+++static const struct of_device_id mtk_pmic_thermal_of_match[] = {
+++	{ .compatible = "mediatek,mt6323-thermal",
+++	  .data = &mt6323_thermal_data },
+++	{ /* sentinel */ },
+++};
+++MODULE_DEVICE_TABLE(of, mtk_pmic_thermal_of_match);
+++
+++static struct platform_driver mtk_pmic_thermal_driver = {
+++	.probe = mtk_pmic_thermal_probe,
+++	.driver = {
+++		.name = "mtk-pmic-thermal",
+++		.of_match_table = mtk_pmic_thermal_of_match,
+++	},
+++};
+++module_platform_driver(mtk_pmic_thermal_driver);
+++
+++MODULE_DESCRIPTION("MediaTek PMIC thermal driver");
+++MODULE_LICENSE("GPL");
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0212-thermal-mediatek-pmic-add-MT6359-support.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0212-thermal-mediatek-pmic-add-MT6359-support.patch
+new file mode 100644
+index 0000000000..9bd2fbf4e4
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0212-thermal-mediatek-pmic-add-MT6359-support.patch
+@@ -0,0 +1,324 @@
++From 0b1bbe1d975ab403d2ae6b5f19ffa79d8d30c58a Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Sat, 5 Dec 2026 07:52:00 +0800
++Subject: [PATCH 212/214] thermal: mediatek: pmic: add MT6359 support
++MIME-Version: 1.0
++Content-Type: text/plain; charset=UTF-8
++Content-Transfer-Encoding: 8bit
++
++Add the MT6359 to the MediaTek PMIC thermal driver. The MT6359 has four
++on-die sensors read through the AUXADC: CHIP_TEMP, VCORE_TEMP,
++VPROC_TEMP and VGPU_TEMP. Unlike the mt6323, the calibration fuses are
++mirrored into AUXADC_DIG_3_ELR8 (cali_en, degc_cali, o_slope,
++o_slope_sign, id) and ELR9..ELR12 (one VTS per sensor), so read them
++through the PMIC regmap (new read_calib hook) instead of an nvmem cell.
++
++The coefficients become per sensor (slope factor 1681 for the chip
++sensor, 1863 for the buck sensors) and the valid range per PMIC
++(-50..150 °C, the vendor drop range). Formula, defaults (vts 1600,
++degc 50, degc outside 38..60 -> 53) and register layout follow the
++vendor mt6785 kernel drivers/misc/mediatek/thermal/mt6785/src/
++mtk_pmic_efuse.c and include/linux/mfd/mt6359/registers.h.
++
++Also guard against a name-only match without match data, and add the
++mfd cell for "mediatek,mt6359-thermal".
++
++Checked on begonia (fuses 0x7100/0x064b/0x0616/0x061b/0x0619): chip
++43.5, vcore 44.4, vproc 43.8, vgpu 43.3 °C computed against SoC LVTS
++43-45 °C.
++
++Upstream sources checked: mainline has no PMIC thermal driver; the
++mt6323 series by Roman Vivchar (v2, May 2026, previous commit) is the
++only candidate and is extended here instead of adding a second driver.
++No MT6359 efuse nvmem provider exists upstream.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/mfd/mt6397-core.c                   |   4 +
++ drivers/thermal/mediatek/mtk_pmic_thermal.c | 161 ++++++++++++++++++--
++ 2 files changed, 150 insertions(+), 15 deletions(-)
++
++diff --git a/drivers/mfd/mt6397-core.c b/drivers/mfd/mt6397-core.c
++index 9ec9519965..776f86af21 100644
++--- a/drivers/mfd/mt6397-core.c
+++++ b/drivers/mfd/mt6397-core.c
++@@ -257,6 +257,10 @@ static const struct mfd_cell mt6359_devs[] = {
++ 		.num_resources = ARRAY_SIZE(mt6359_accdet_resources),
++ 		.resources = mt6359_accdet_resources,
++ 	},
+++	{
+++		.name = "mtk-pmic-thermal",
+++		.of_compatible = "mediatek,mt6359-thermal",
+++	},
++ };
++ 
++ static const struct mfd_cell mt6397_devs[] = {
++diff --git a/drivers/thermal/mediatek/mtk_pmic_thermal.c b/drivers/thermal/mediatek/mtk_pmic_thermal.c
++index f644dad15f..1ddfb3ae1e 100644
++--- a/drivers/thermal/mediatek/mtk_pmic_thermal.c
+++++ b/drivers/thermal/mediatek/mtk_pmic_thermal.c
++@@ -22,7 +22,7 @@
++ 
++ #include <linux/mfd/mt6323/registers.h>
++ 
++-#define MAX_SENSORS			1
+++#define MAX_SENSORS			4
++ 
++ #define MT6323_TEMP_MIN			(-20 * MILLIDEGREE_PER_DEGREE)
++ #define MT6323_TEMP_MAX			(50 * MILLIDEGREE_PER_DEGREE)
++@@ -50,13 +50,42 @@
++ #define MT6323_DEFAULT_SLOPE		0
++ #define MT6323_DEFAULT_SLOPE_SIGN	0
++ 
+++/*
+++ * MT6359: the calibration fuses are mirrored into AUXADC_DIG_3_ELR8..12,
+++ * layout and formula from the vendor mt6785 mtk_pmic_efuse.c.
+++ */
+++#define MT6359_TEMP_MIN			(-50 * MILLIDEGREE_PER_DEGREE)
+++#define MT6359_TEMP_MAX			(150 * MILLIDEGREE_PER_DEGREE)
+++
+++#define MT6359_AUXADC_DIG_3_ELR8	0x11e8
+++#define MT6359_AUXADC_DIG_3_ELR9	0x11ea
+++
+++#define MT6359_CALIB_ID_MASK		BIT(0)
+++#define MT6359_CALIB_O_SLOPE_MASK	GENMASK(6, 1)
+++#define MT6359_CALIB_O_SLOPE_SIGN_MASK	BIT(7)
+++#define MT6359_CALIB_DEGC_CALI_MASK	GENMASK(13, 8)
+++#define MT6359_CALIB_ADC_CALI_EN_MASK	BIT(14)
+++#define MT6359_CALIB_VTS_MASK		GENMASK(12, 0)
+++
+++#define MT6359_ADC_VOLTAGE_RANGE	1800
+++#define MT6359_ADC_RESOLUTION		4096
+++
+++#define MT6359_DEFAULT_VTS		1600
+++#define MT6359_DEFAULT_DEGC_CALI	50
+++#define MT6359_FALLBACK_DEGC_CALI	53
+++
++ struct mtk_pmic_thermal;
++ 
++ struct mtk_thermal_data {
++ 	const char *const *sensors;
++ 	s32 num_sensors;
++ 
+++	int temp_min;
+++	int temp_max;
+++
++ 	int (*extract_efuse)(struct mtk_pmic_thermal *mt, u16 *buf);
+++	/* read calibration from PMIC registers instead of an nvmem cell */
+++	int (*read_calib)(struct mtk_pmic_thermal *mt);
++ 	void (*precalc)(struct mtk_pmic_thermal *mt, s32 vts, s32 degc_cali,
++ 			s32 o_slope, s32 o_slope_sign);
++ };
++@@ -67,6 +96,10 @@ struct mtk_pmic_sensor {
++ 	struct thermal_zone_device *tzdev;
++ 
++ 	int id;
+++
+++	s32 t_slope1;
+++	s32 t_slope2;
+++	s32 t_intercept;
++ };
++ 
++ struct mtk_pmic_thermal {
++@@ -75,15 +108,12 @@ struct mtk_pmic_thermal {
++ 	const struct mtk_thermal_data *data;
++ 
++ 	struct mtk_pmic_sensor sensors[MAX_SENSORS];
++-
++-	s32 t_slope1;
++-	s32 t_slope2;
++-	s32 t_intercept;
++ };
++ 
++-static bool mtk_pmic_thermal_temp_is_valid(int temp)
+++static bool mtk_pmic_thermal_temp_is_valid(struct mtk_pmic_thermal *mt,
+++					   int temp)
++ {
++-	return (temp >= MT6323_TEMP_MIN) && (temp <= MT6323_TEMP_MAX);
+++	return (temp >= mt->data->temp_min) && (temp <= mt->data->temp_max);
++ }
++ 
++ static int mtk_pmic_read_temp(struct thermal_zone_device *tz, int *temperature)
++@@ -103,10 +133,10 @@ static int mtk_pmic_read_temp(struct thermal_zone_device *tz, int *temperature)
++ 	 * t = Intercept + ----------
++ 	 *                   slope2
++ 	 */
++-	temp = sensor->mt->t_intercept +
++-	       (sensor->mt->t_slope1 * raw) / sensor->mt->t_slope2;
+++	temp = sensor->t_intercept +
+++	       (sensor->t_slope1 * raw) / sensor->t_slope2;
++ 
++-	if (!mtk_pmic_thermal_temp_is_valid(temp))
+++	if (!mtk_pmic_thermal_temp_is_valid(sensor->mt, temp))
++ 		return -EINVAL;
++ 
++ 	*temperature = temp;
++@@ -121,18 +151,19 @@ static void mtk_pmic_thermal_precalc_mt6323(struct mtk_pmic_thermal *mt,
++ 					    s32 vts, s32 degc_cali, s32 o_slope,
++ 					    s32 o_slope_sign)
++ {
+++	struct mtk_pmic_sensor *sensor = &mt->sensors[0];
++ 	s32 vbe_t;
++ 
++-	mt->t_slope1 = 100 * MILLIDEGREE_PER_DEGREE;
+++	sensor->t_slope1 = 100 * MILLIDEGREE_PER_DEGREE;
++ 
++ 	/*
++ 	 * Temperature coefficient. The o_slope is a trim value applied to
++ 	 * the base calibration
++ 	 */
++ 	if (o_slope_sign == 0)
++-		mt->t_slope2 = -(MT6323_CALIBRATION + o_slope);
+++		sensor->t_slope2 = -(MT6323_CALIBRATION + o_slope);
++ 	else
++-		mt->t_slope2 = -(MT6323_CALIBRATION - o_slope);
+++		sensor->t_slope2 = -(MT6323_CALIBRATION - o_slope);
++ 
++ 	/*
++ 	 *                 (Vraw + offset) * Vref
++@@ -143,8 +174,86 @@ static void mtk_pmic_thermal_precalc_mt6323(struct mtk_pmic_thermal *mt,
++ 	vbe_t = -1 * (vbe_t / MT6323_ADC_RESOLUTION) * MILLIDEGREE_PER_DEGREE;
++ 
++ 	/* Intercept adjusts minimal temperature margin with degc_cali offset */
++-	mt->t_intercept = vbe_t * 100 / mt->t_slope2;
++-	mt->t_intercept += degc_cali * MILLIDEGREE_PER_DEGREE / 2;
+++	sensor->t_intercept = vbe_t * 100 / sensor->t_slope2;
+++	sensor->t_intercept += degc_cali * MILLIDEGREE_PER_DEGREE / 2;
+++}
+++
+++/*
+++ * MT6359 has one calibrated VTS per sensor (chip, vcore, vproc, vgpu) in
+++ * consecutive registers and a per-sensor slope factor.  The vendor kernel
+++ * computes, in m°C with V in mV:
+++ *
+++ *   slope2    = -(factor +/- o_slope)
+++ *   intercept = -Vbe(vts) * 1000 / -(factor +/- o_slope * 10)
+++ *               + degc_cali * 500
+++ *   t         = intercept + 1000000 * V / slope2
+++ */
+++static const s32 mt6359_slope_factor[] = { 1681, 1863, 1863, 1863 };
+++
+++static void mtk_pmic_thermal_calc_mt6359(struct mtk_pmic_sensor *sensor,
+++					 s32 factor, s32 vts, s32 degc_cali,
+++					 s32 o_slope, s32 o_slope_sign)
+++{
+++	s32 vbe_t, div;
+++
+++	sensor->t_slope1 = 100 * MILLIDEGREE_PER_DEGREE * 10;
+++	if (o_slope_sign == 0) {
+++		sensor->t_slope2 = -(factor + o_slope);
+++		div = -(factor + o_slope * 10);
+++	} else {
+++		sensor->t_slope2 = -(factor - o_slope);
+++		div = -(factor - o_slope * 10);
+++	}
+++
+++	vbe_t = vts * MT6359_ADC_VOLTAGE_RANGE / MT6359_ADC_RESOLUTION;
+++	vbe_t = -vbe_t * MILLIDEGREE_PER_DEGREE;
+++
+++	sensor->t_intercept = vbe_t * 1000 / div;
+++	sensor->t_intercept += degc_cali * MILLIDEGREE_PER_DEGREE / 2;
+++}
+++
+++static int mtk_pmic_thermal_read_calib_mt6359(struct mtk_pmic_thermal *mt)
+++{
+++	s32 degc_cali, o_slope, o_slope_sign;
+++	unsigned int cfg, vts;
+++	int ret, i;
+++
+++	ret = regmap_read(mt->regmap, MT6359_AUXADC_DIG_3_ELR8, &cfg);
+++	if (ret)
+++		return ret;
+++
+++	if (FIELD_GET(MT6359_CALIB_ADC_CALI_EN_MASK, cfg)) {
+++		degc_cali = FIELD_GET(MT6359_CALIB_DEGC_CALI_MASK, cfg);
+++		o_slope_sign = FIELD_GET(MT6359_CALIB_O_SLOPE_SIGN_MASK, cfg);
+++		o_slope = FIELD_GET(MT6359_CALIB_ID_MASK, cfg) ?
+++			  FIELD_GET(MT6359_CALIB_O_SLOPE_MASK, cfg) : 0;
+++	} else {
+++		dev_info(mt->dev, "device not calibrated, using default values\n");
+++		degc_cali = MT6359_DEFAULT_DEGC_CALI;
+++		o_slope_sign = 0;
+++		o_slope = 0;
+++	}
+++
+++	if (degc_cali < 38 || degc_cali > 60)
+++		degc_cali = MT6359_FALLBACK_DEGC_CALI;
+++
+++	for (i = 0; i < mt->data->num_sensors; i++) {
+++		if (FIELD_GET(MT6359_CALIB_ADC_CALI_EN_MASK, cfg)) {
+++			ret = regmap_read(mt->regmap,
+++					  MT6359_AUXADC_DIG_3_ELR9 + 2 * i, &vts);
+++			if (ret)
+++				return ret;
+++			vts = FIELD_GET(MT6359_CALIB_VTS_MASK, vts);
+++		} else {
+++			vts = MT6359_DEFAULT_VTS;
+++		}
+++
+++		mtk_pmic_thermal_calc_mt6359(&mt->sensors[i],
+++					     mt6359_slope_factor[i], vts,
+++					     degc_cali, o_slope, o_slope_sign);
+++	}
+++
+++	return 0;
++ }
++ 
++ static int mtk_pmic_thermal_extract_efuse_mt6323(struct mtk_pmic_thermal *mt,
++@@ -200,6 +309,9 @@ static int mtk_pmic_thermal_get_calib_data(struct device *dev,
++ 	size_t len;
++ 	int ret;
++ 
+++	if (mt->data->read_calib)
+++		return mt->data->read_calib(mt);
+++
++ 	cell = nvmem_cell_get(dev, NULL);
++ 	if (IS_ERR(cell))
++ 		return PTR_ERR(cell);
++@@ -273,6 +385,8 @@ static int mtk_pmic_thermal_probe(struct platform_device *pdev)
++ 
++ 	mt->dev = dev;
++ 	mt->data = device_get_match_data(dev);
+++	if (!mt->data)
+++		return -ENODEV;
++ 
++ 	ret = mtk_pmic_thermal_get_calib_data(dev, mt);
++ 	if (ret)
++@@ -292,13 +406,29 @@ static const char *const mt6323_adc_channels[] = { "vts" };
++ static const struct mtk_thermal_data mt6323_thermal_data = {
++ 	.sensors = mt6323_adc_channels,
++ 	.num_sensors = ARRAY_SIZE(mt6323_adc_channels),
+++	.temp_min = MT6323_TEMP_MIN,
+++	.temp_max = MT6323_TEMP_MAX,
++ 	.extract_efuse = mtk_pmic_thermal_extract_efuse_mt6323,
++ 	.precalc = mtk_pmic_thermal_precalc_mt6323,
++ };
++ 
+++static const char *const mt6359_adc_channels[] = {
+++	"chip", "vcore", "vproc", "vgpu"
+++};
+++
+++static const struct mtk_thermal_data mt6359_thermal_data = {
+++	.sensors = mt6359_adc_channels,
+++	.num_sensors = ARRAY_SIZE(mt6359_adc_channels),
+++	.temp_min = MT6359_TEMP_MIN,
+++	.temp_max = MT6359_TEMP_MAX,
+++	.read_calib = mtk_pmic_thermal_read_calib_mt6359,
+++};
+++
++ static const struct of_device_id mtk_pmic_thermal_of_match[] = {
++ 	{ .compatible = "mediatek,mt6323-thermal",
++ 	  .data = &mt6323_thermal_data },
+++	{ .compatible = "mediatek,mt6359-thermal",
+++	  .data = &mt6359_thermal_data },
++ 	{ /* sentinel */ },
++ };
++ MODULE_DEVICE_TABLE(of, mtk_pmic_thermal_of_match);
++@@ -314,3 +444,4 @@ module_platform_driver(mtk_pmic_thermal_driver);
++ 
++ MODULE_DESCRIPTION("MediaTek PMIC thermal driver");
++ MODULE_LICENSE("GPL");
+++MODULE_IMPORT_NS("IIO_CONSUMER");
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0213-arm64-dts-mediatek-begonia-add-MT6359-PMIC-thermal-z.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0213-arm64-dts-mediatek-begonia-add-MT6359-PMIC-thermal-z.patch
+new file mode 100644
+index 0000000000..3bd6496d88
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0213-arm64-dts-mediatek-begonia-add-MT6359-PMIC-thermal-z.patch
+@@ -0,0 +1,105 @@
++From ff7687029deaa93641453eb59b374ccae307a583 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Sat, 5 Dec 2026 07:52:00 +0800
++Subject: [PATCH 213/214] arm64: dts: mediatek: begonia: add MT6359 PMIC
++ thermal zones
++MIME-Version: 1.0
++Content-Type: text/plain; charset=UTF-8
++Content-Transfer-Encoding: 8bit
++
++Describe the MT6359 PMIC temperature sensors (chip, vcore, vproc,
++vgpu) and add a monitoring zone with a 105 °C hot trip for each, like
++the vendor mtk_ts_pmic / mtk_ts_6359v* zones.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mt6785-xiaomi-begonia-common.dtsi         | 66 +++++++++++++++++++
++ 1 file changed, 66 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 3c54991b84..d74054a62d 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -1150,6 +1150,16 @@ &pmic {
++ 	interrupts-extended = <&pio 193 IRQ_TYPE_LEVEL_HIGH>;
++ 
++ 	/* parameters from the vendor xiaomi-mt6785-common.dtsi */
+++	pmic_temp: thermal {
+++		compatible = "mediatek,mt6359-thermal";
+++		io-channels = <&pmic_adc MT6359_AUXADC_CHIP_TEMP>,
+++			      <&pmic_adc MT6359_AUXADC_VCORE_TEMP>,
+++			      <&pmic_adc MT6359_AUXADC_VPROC_TEMP>,
+++			      <&pmic_adc MT6359_AUXADC_VGPU_TEMP>;
+++		io-channel-names = "chip", "vcore", "vproc", "vgpu";
+++		#thermal-sensor-cells = <1>;
+++	};
+++
++ 	accdet: accdet {
++ 		compatible = "mediatek,mt6359-accdet";
++ 		mediatek,mic-vol = <8>;
++@@ -1352,6 +1362,62 @@ connsys-hot {
++ 		};
++ 	};
++ 
+++	pmic-thermal {
+++		polling-delay = <5000>;
+++		polling-delay-passive = <0>;
+++		thermal-sensors = <&pmic_temp 0>;
+++
+++		trips {
+++			pmic-hot {
+++				temperature = <105000>;
+++				hysteresis = <5000>;
+++				type = "hot";
+++			};
+++		};
+++	};
+++
+++	pmic-vcore-thermal {
+++		polling-delay = <5000>;
+++		polling-delay-passive = <0>;
+++		thermal-sensors = <&pmic_temp 1>;
+++
+++		trips {
+++			pmic-vcore-hot {
+++				temperature = <105000>;
+++				hysteresis = <5000>;
+++				type = "hot";
+++			};
+++		};
+++	};
+++
+++	pmic-vproc-thermal {
+++		polling-delay = <5000>;
+++		polling-delay-passive = <0>;
+++		thermal-sensors = <&pmic_temp 2>;
+++
+++		trips {
+++			pmic-vproc-hot {
+++				temperature = <105000>;
+++				hysteresis = <5000>;
+++				type = "hot";
+++			};
+++		};
+++	};
+++
+++	pmic-vgpu-thermal {
+++		polling-delay = <5000>;
+++		polling-delay-passive = <0>;
+++		thermal-sensors = <&pmic_temp 3>;
+++
+++		trips {
+++			pmic-vgpu-hot {
+++				temperature = <105000>;
+++				hysteresis = <5000>;
+++				type = "hot";
+++			};
+++		};
+++	};
+++
++ 	charger-thermal {
++ 		polling-delay = <5000>;
++ 		polling-delay-passive = <0>;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0214-arm64-dts-mediatek-begonia-enable-I2C8.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0214-arm64-dts-mediatek-begonia-enable-I2C8.patch
+new file mode 100644
+index 0000000000..ee30b689a4
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0214-arm64-dts-mediatek-begonia-enable-I2C8.patch
+@@ -0,0 +1,59 @@
++From 21c677960db23fa7ec36f99c0e158052403dd1d1 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Sat, 5 Dec 2026 07:55:07 +0800
++Subject: [PATCH 214/214] arm64: dts: mediatek: begonia: enable I2C8
++
++The vendor device tree puts the secondary charger (SMB1351, 0x1d) on
++I2C8. The bootloader already muxes GPIO154/155 to SDA8/SCL8 (mode 1,
++read back from pinctrl debugfs). Enable the bus so the chip can be
++probed; no upstream SMB1351 driver exists (checked mainline
++drivers/power/supply: only smb347 for SMB345/347/358, qcom_smbb for
++PMIC chargers).
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mt6785-xiaomi-begonia-common.dtsi         | 21 +++++++++++++++++++
++ 1 file changed, 21 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index d74054a62d..68b8588214 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -485,6 +485,19 @@ nfc@28 {
++ };
++ 
++ /* vendor mt6785.dts "Begonia Audio SmartPA" */
+++/*
+++ * Vendor: secondary charger SMB1351 at 0x1d (qcom,smb1351-charger). No
+++ * upstream driver yet; enable the bus so the chip can be identified.
+++ */
+++&i2c8 {
+++	clock-frequency = <400000>;
+++
+++	pinctrl-names = "default";
+++	pinctrl-0 = <&i2c8_pins>;
+++
+++	status = "okay";
+++};
+++
++ &i2c6 {
++ 	clock-frequency = <400000>;
++ 
++@@ -1006,6 +1019,14 @@ pins-bus {
++ 		};
++ 	};
++ 
+++	i2c8_pins: i2c8-pins {
+++		pins-bus {
+++			pinmux = <PINMUX_GPIO155__FUNC_SCL8>,
+++				 <PINMUX_GPIO154__FUNC_SDA8>;
+++			bias-pull-up;
+++		};
+++	};
+++
++ 	i2c6_pins: i2c6-pins {
++ 		pins-bus {
++ 			pinmux = <PINMUX_GPIO45__FUNC_SCL6>,
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index bac8174bf6..cad998e073 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.3.7
+-pkgrel=18
++pkgrel=19
+ pkgdesc="Linux stable with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -251,6 +251,11 @@ source="
+ 	0207-arm64-dts-mediatek-begonia-board-charger-and-CONNSYS.patch
+ 	0208-iio-magnetometer-ak8975-AK09918-has-no-fuse-ROM.patch
+ 	0209-arm64-dts-mediatek-begonia-raise-the-proximity-near-.patch
++	0210-ASoC-mediatek-mt6359-accdet-make-headset-key-detecti.patch
++	0211-thermal-mediatek-add-PMIC-thermal-support.patch
++	0212-thermal-mediatek-pmic-add-MT6359-support.patch
++	0213-arm64-dts-mediatek-begonia-add-MT6359-PMIC-thermal-z.patch
++	0214-arm64-dts-mediatek-begonia-enable-I2C8.patch
+ "
+ builddir="$srcdir/linux-$pkgver"
+ 
+@@ -286,7 +291,7 @@ package() {
+ sha512sums="
+ 059559fee90cab22a85530deb5c336633be7f710691bf242e05082d48820b8e56c9335cf2e0c87dbadf5fd562fd0c0a2aa2f539931129dc4437e53bf56ace0d6  linux-7.3.7.tar.xz
+ 4b777c3faa8a201413ee501906b4bddec007ff24f491a68d3fd915b51ea2dceb9b07fb7b6e26e577129822547f49d9c7f48c580004080404a495f08e568afbde  mt6785-conn-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
+-3c96f018cd15f9bcf529e7bd70f2ea8cc0442bb8155d34d56456384eb07d2c03d0f67d20845cb93c0354ee90c32967c8358570fd85c03d050f56ce4f334ca616  config-postmarketos-mediatek-mt6785.aarch64
++66aa4a100abc06ff4ce965fd6f39ac939767e2d3a882481f0ee5434f5b9341ed8fde93a122e1295bc7ee940787ec929e42a5c48335e4bea65dba58573a716271  config-postmarketos-mediatek-mt6785.aarch64
+ 211a3f0e1d4542ff68357ccc0996787359b9f48ef3ac5155096e1b46565bd38ffaa55abfcb14e6707de57dcabedfec0acc386acd354d887aec35478809cf4955  0001-dt-bindings-arm-mediatek-Add-MT6785-Xiaomi-Redmi-Not.patch
+ d92534d234955e47aced49ca2fb4058923b50e564d8045916b9096589e584014943e26acbac3fa39ccf9a6afd5cddc4d3adb8b553150a3b0a829a647207566c5  0002-dt-bindings-interrupt-controller-mediatek-mt6577-sys.patch
+ d4f618a4e4afafdae24e9f19d030841d8eab8424c32b6afa2c9837559df964bd53c818cad3f52494b8547caca4dd7127ebf31d743ae0d54dc4072ab9ec193f20  0003-dt-bindings-timer-mediatek-Add-support-for-MT6785.patch
+@@ -496,4 +501,9 @@ bfbe87a9390056783cecafe3964ef3e23ec37d5f67c44bdce14b4d53c3839d5a4a8eb127b615a83c
+ 98074fb7b712712f24a5e33dd07be5e5e0dc9ce1d0064a9878d830f56e6316d811465a3664f613ce6d45f752894269b5348ba4358430bc127dda84d92cb3909d  0207-arm64-dts-mediatek-begonia-board-charger-and-CONNSYS.patch
+ 9a3a3c6e6a9c19867da0730d1e17824b77ac106f5c43ee36f8a3ba4afabde1e4ed8fbc46d6ad0067611c313a1446c00826ad68a0f96ab89fd06b83837997b3c6  0208-iio-magnetometer-ak8975-AK09918-has-no-fuse-ROM.patch
+ 545fb6675b88c43ce5484374437d595321d5eb62322a802ade935d00444da698c3f2eb33670bde1452d58a1656b80932ff0f038ee0d29fea0e1d1bae72f33016  0209-arm64-dts-mediatek-begonia-raise-the-proximity-near-.patch
++450cfc458ad2329a861b65841b6d66704a486401d78df32e795f2a35502aa3d723f013b5cd41e04458693950efbb71684447d46cfc8c81c1e6262d0441cad73c  0210-ASoC-mediatek-mt6359-accdet-make-headset-key-detecti.patch
++2ad4d5c0688c86c9202d73fc8fe4f09b26dd5f9763700e5568bd2e2f7c356d7f7e7ea72274dde0fa1de89a57a4099e1f5fb7843f9b8314c650ef9b10cd23e111  0211-thermal-mediatek-add-PMIC-thermal-support.patch
++a07e0f6f677f920266a56604149630bb0f9ac1dfa8632749c1584566d256585bda0da4469c3508e9ce34b2fed938fd407654851d794358db1382e5810cc9c3b0  0212-thermal-mediatek-pmic-add-MT6359-support.patch
++f0275da1a0359d2caf552430d90b906713bc1bf86d79cc6c64487c6607b8bb98ccfebca44d418c3cf23b4607ad7fb90f729debdf4ca3ab44bc6a78da4e93c5e3  0213-arm64-dts-mediatek-begonia-add-MT6359-PMIC-thermal-z.patch
++50277b20f9c05e73790539ca5050acddc5533b910e8a92be17e81f3feb411641d66338ca7a273ed441bcd241a3e1d007b7f654ec2053f5d421da43f4570ff309  0214-arm64-dts-mediatek-begonia-enable-I2C8.patch
+ "
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config b/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config
+index adb6f66477..c2fb854096 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/begonia.config
+@@ -27,3 +27,4 @@ CONFIG_USB_NET_CDC_EEM=m
+ CONFIG_USB_SERIAL_CH341=m
+ CONFIG_USB_SERIAL_PL2303=m
+ CONFIG_SENSORS_NTC_THERMISTOR=m
++CONFIG_MTK_PMIC_THERMAL=m
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64 b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+index 29f068e0b4..8df49955c8 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/config-postmarketos-mediatek-mt6785.aarch64
+@@ -10107,3 +10107,4 @@ CONFIG_MEMTEST=y
+ CONFIG_IO_URING_ZCRX=y
+ CONFIG_IO_URING_BPF=y
+ CONFIG_IO_URING_BPF_OPS=y
++CONFIG_MTK_PMIC_THERMAL=m
+-- 
+2.43.0
+

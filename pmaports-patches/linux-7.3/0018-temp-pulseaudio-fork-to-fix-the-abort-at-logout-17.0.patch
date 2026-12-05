@@ -1,0 +1,950 @@
+From 67635625f595f9a1733d25ac9f816e82d43f26ed Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 08:25:25 +0800
+Subject: [PATCH 18/19] temp/pulseaudio: fork to fix the abort at logout
+ (17.0-r99)
+
+pa_upower_backend_free() frees the backend without removing its D-Bus
+filter and signal matches, so a later UPower signal runs filter_cb() on
+freed memory and pulseaudio aborts in bluez5-util.c:2207 on every
+logout/shutdown. Remove the matches and the filter before freeing.
+
+Upstream sources checked: PulseAudio 17.0 and master upower.c (same
+code), Alpine community/pulseaudio 17.0-r10 (no fix). Fork of the Alpine
+APKBUILD; webrtc-audio-processing-1-dev added to the static makedepends
+(pmbootstrap does not evaluate the CARCH case); !check because two shm
+tests cannot run in the pmbootstrap chroot.
+
+Tested on begonia: 3 start/stop cycles with module-bluetooth-discover
+and upowerd running, no new core dump.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...-remove-the-D-Bus-filter-and-matches.patch |  45 +++
+ temp/pulseaudio/51-pulseaudio.conf            |   6 +
+ temp/pulseaudio/APKBUILD                      | 273 ++++++++++++++++++
+ temp/pulseaudio/alsa-ucm-assert-1.patch       |  95 ++++++
+ temp/pulseaudio/alsa-ucm-assert-2.patch       |  64 ++++
+ temp/pulseaudio/link-libintl.patch            |  30 ++
+ temp/pulseaudio/pulseaudio.confd              |   7 +
+ temp/pulseaudio/pulseaudio.initd              |  77 +++++
+ temp/pulseaudio/pulseaudio.post-install       |  11 +
+ temp/pulseaudio/qt6.patch                     | 103 +++++++
+ temp/pulseaudio/remove-once-test.patch        |  16 +
+ temp/pulseaudio/volume-tests-fix.patch        | 100 +++++++
+ 12 files changed, 827 insertions(+)
+ create mode 100644 temp/pulseaudio/0001-bluetooth-upower-remove-the-D-Bus-filter-and-matches.patch
+ create mode 100644 temp/pulseaudio/51-pulseaudio.conf
+ create mode 100644 temp/pulseaudio/APKBUILD
+ create mode 100644 temp/pulseaudio/alsa-ucm-assert-1.patch
+ create mode 100644 temp/pulseaudio/alsa-ucm-assert-2.patch
+ create mode 100644 temp/pulseaudio/link-libintl.patch
+ create mode 100644 temp/pulseaudio/pulseaudio.confd
+ create mode 100644 temp/pulseaudio/pulseaudio.initd
+ create mode 100644 temp/pulseaudio/pulseaudio.post-install
+ create mode 100644 temp/pulseaudio/qt6.patch
+ create mode 100644 temp/pulseaudio/remove-once-test.patch
+ create mode 100644 temp/pulseaudio/volume-tests-fix.patch
+
+diff --git a/temp/pulseaudio/0001-bluetooth-upower-remove-the-D-Bus-filter-and-matches.patch b/temp/pulseaudio/0001-bluetooth-upower-remove-the-D-Bus-filter-and-matches.patch
+new file mode 100644
+index 0000000000..2408a44a86
+--- /dev/null
++++ b/temp/pulseaudio/0001-bluetooth-upower-remove-the-D-Bus-filter-and-matches.patch
+@@ -0,0 +1,45 @@
++From 45604013f1108692ef25e082ab31525e2a2fe203 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Sat, 5 Dec 2026 07:42:57 +0800
++Subject: [PATCH] bluetooth: upower: remove the D-Bus filter and matches on
++ free
++
++pa_upower_backend_free() frees the backend but leaves its filter
++function and signal matches on the shared system bus connection. A
++UPower NameOwnerChanged or PropertiesChanged signal that arrives while
++the daemon shuts down then runs filter_cb() on the freed backend and
++fires a hook on the freed discovery object:
++
++  Assertion pa_atomic_load(&(y)->_ref) > 0 failed at
++  bluez5-util.c:2207, function pa_bluetooth_discovery_hook()
++
++Remove the matches and the filter, as the constructor does on its error
++paths.
++---
++ src/modules/bluetooth/upower.c | 10 ++++++++++
++ 1 file changed, 10 insertions(+)
++
++diff --git a/src/modules/bluetooth/upower.c b/src/modules/bluetooth/upower.c
++index eb60d0c..4accf44 100644
++--- a/src/modules/bluetooth/upower.c
+++++ b/src/modules/bluetooth/upower.c
++@@ -293,6 +293,16 @@ void pa_upower_backend_free(pa_upower_backend *backend) {
++ 
++     pa_dbus_free_pending_list(&backend->pending);
++ 
+++    /* The bus connection is shared and outlives this backend: stop
+++     * delivering UPower signals to it before freeing it. */
+++    pa_dbus_remove_matches(pa_dbus_connection_get(backend->connection),
+++            "type='signal',sender='" DBUS_SERVICE_DBUS "',interface='" DBUS_INTERFACE_DBUS "',member='NameOwnerChanged',"
+++            "arg0='" UPOWER_SERVICE "'",
+++            "type='signal',sender='" UPOWER_SERVICE "',interface='" DBUS_INTERFACE_PROPERTIES "',member='PropertiesChanged'",
+++            NULL);
+++
+++    dbus_connection_remove_filter(pa_dbus_connection_get(backend->connection), filter_cb, backend);
+++
++     pa_dbus_connection_unref(backend->connection);
++ 
++     pa_xfree(backend);
++-- 
++2.43.0
++
+diff --git a/temp/pulseaudio/51-pulseaudio.conf b/temp/pulseaudio/51-pulseaudio.conf
+new file mode 100644
+index 0000000000..986473afe2
+--- /dev/null
++++ b/temp/pulseaudio/51-pulseaudio.conf
+@@ -0,0 +1,6 @@
++wireplumber.profiles = {
++  main = {
++    hardware.audio = disabled
++    hardware.bluetooth = disabled
++  }
++}
+diff --git a/temp/pulseaudio/APKBUILD b/temp/pulseaudio/APKBUILD
+new file mode 100644
+index 0000000000..5ca2dd3f3d
+--- /dev/null
++++ b/temp/pulseaudio/APKBUILD
+@@ -0,0 +1,273 @@
++# Forked from Alpine to fix a use-after-free of the UPower backend that
++# aborts pulseaudio on every logout (bluez5-util.c:2207). Drop when the
++# fix is in an Alpine release.
++# Contributor: Leo <thinkabit.ukim@gmail.com>
++# Contributor: Pedro Filipe <xpecex@outlook.com>
++# Contributor: Sören Tempel <soeren+alpine@soeren-tempel.net>
++# Contributor: Carlo Landmeter <clandmeter@alpinelinux.org>
++# Contributor: Antoine Fontaine <antoine.fontaine@epfl.ch>
++# Contributor: Krassy Boykinov <kboykinov@teamcentrixx.com>
++# Contributor: Pablo Correa Gomez <pabloyoyoista@postmarketos.org>
++maintainer="Achill Gilgenast <achill@achill.org>"
++pkgname=pulseaudio
++pkgver=17.0
++pkgrel=99
++pkgdesc="featureful, general-purpose sound server"
++provider_priority=10
++url="https://www.freedesktop.org/wiki/Software/PulseAudio/"
++arch="all"
++# memblock-test and srbchannel-test need a writable /dev/shm, which the
++# pmbootstrap build chroot lacks; the other 49 tests pass and Alpine CI runs them.
++options="!check"
++license="LGPL-2.1-or-later"
++# webrtc-audio-processing-1-dev is listed here as well as in the CARCH case
++# below, because pmbootstrap does not evaluate that case.
++makedepends="
++	webrtc-audio-processing-1-dev
++	meson
++	tdb-dev
++	alsa-lib-dev
++	libasyncns-dev
++	dbus-dev
++	glib-dev
++	gtk+3.0-dev
++	orc-dev
++	orc-compiler
++	libsndfile-dev
++	soxr-dev
++	libx11-dev
++	libxcb-dev
++	libice-dev
++	libsm-dev
++	libxtst-dev
++	avahi-dev
++	sbc-dev
++	fftw-dev
++	jack-dev
++	openssl-dev>3
++	speexdsp-dev
++	eudev-dev
++	libcap-dev
++	bluez-dev
++	check-dev
++	libtool
++	perl
++	perl-xml-parser
++	m4
++	gstreamer-dev
++	gst-plugins-base-dev
++	"
++depends_openrc="alsa-utils alsa-utils-openrc"
++subpackages="
++	$pkgname-dbg
++	$pkgname-dev
++	$pkgname-doc
++	$pkgname-bluez
++	libpulse-mainloop-glib:_libpulse_mainloop_glib
++	$pkgname-alsa
++	$pkgname-utils-x11:utils_x11
++	$pkgname-utils
++	$pkgname-jack
++	$pkgname-zeroconf
++	$pkgname-openrc
++	$pkgname-bash-completion
++	$pkgname-zsh-completion
++	$pkgname-lang
++	$pkgname-equalizer
++	$pkgname-wireplumber
++	libpulse:_libpulse
++	"
++install="pulseaudio.post-install"
++source="https://www.freedesktop.org/software/pulseaudio/releases/pulseaudio-$pkgver.tar.xz
++	51-pulseaudio.conf
++	link-libintl.patch
++	remove-once-test.patch
++	volume-tests-fix.patch
++	alsa-ucm-assert-1.patch
++	alsa-ucm-assert-2.patch
++	qt6.patch
++	0001-bluetooth-upower-remove-the-D-Bus-filter-and-matches.patch
++	$pkgname.initd
++	$pkgname.confd
++	"
++
++case "$CARCH" in
++	s390x)
++		_webrtc_aec="disabled" # webrtc-audio-processing-1 not available
++		;;
++	*)
++		makedepends="$makedepends webrtc-audio-processing-1-dev"
++		_webrtc_aec="enabled"
++		;;
++esac
++
++prepare() {
++	default_prepare
++
++	sed "s|sysconfdir, 'dbus-1'|datadir, 'dbus-1'|" \
++		-i src/daemon/meson.build
++}
++
++build() {
++	abuild-meson \
++		-Db_lto=true \
++		-Dgcov=false \
++		-Dman=true \
++		-Dtests="$(want_check && echo true || echo false)" \
++		-Dsystem_user=pulse \
++		-Dsystem_group=pulse \
++		-Ddatabase=tdb \
++		-Dalsa=enabled \
++		-Dasyncns=enabled \
++		-Davahi=enabled \
++		-Dbluez5=enabled \
++		-Ddbus=enabled \
++		-Dfftw=enabled \
++		-Dglib=enabled \
++		-Dgsettings=enabled \
++		-Dgtk=enabled \
++		-Dhal-compat=false \
++		-Dipv6=true \
++		-Djack=enabled \
++		-Dlirc=disabled \
++		-Dopenssl=enabled \
++		-Dorc=enabled \
++		-Dsamplerate=disabled \
++		-Dsoxr=enabled \
++		-Dspeex=enabled \
++		-Dsystemd=disabled \
++		-Dudev=enabled \
++		-Dx11=enabled \
++		-Dudevrulesdir=/usr/lib/udev/rules.d \
++		-Dgstreamer=enabled \
++		-Dwebrtc-aec="$_webrtc_aec" \
++		-Ddoxygen=false \
++		-Dstream-restore-clear-old-devices=true \
++		. output
++	meson compile -C output
++}
++
++check() {
++	XDG_RUNTIME_DIR="$(mktemp -d)" \
++	meson test --print-errorlogs -C output
++}
++
++package() {
++	DESTDIR="$pkgdir" meson install --no-rebuild -C output
++
++	install -Dm755 "$srcdir"/$pkgname.initd "$pkgdir"/etc/init.d/$pkgname
++	install -Dm644 "$srcdir"/$pkgname.confd "$pkgdir"/etc/conf.d/$pkgname
++
++	# Assumes that any volume adjustment is intended by the user, who can control
++	# each app's volume. Misbehaving clients can trigger earsplitting volume
++	# jumps. App volumes can diverge wildly and cause apps without their own
++	# volume control to fall below sink volume; a sink-only volume control will
++	# suddenly be unable to make such an app loud enough.
++	sed '/flat-volumes/iflat-volumes = no' -i "$pkgdir"/etc/pulse/daemon.conf
++
++	# Disable cork-request module, can result in e.g. media players unpausing
++	# when there's a Skype call incoming
++	sed 's|/usr/bin/pactl load-module module-x11-cork-request|#&|' \
++		-i "$pkgdir"/usr/bin/start-pulseaudio-x11
++
++	# Required by qpaeq
++	sed '/Load several protocols/aload-module module-dbus-protocol' \
++		-i "$pkgdir"/etc/pulse/default.pa
++}
++
++openrc() {
++	replaces="$pkgname-system" # Backward compatibility
++	default_openrc
++}
++
++_libpulse() {
++	pkgdesc="Pulseaudio libraries"
++	replaces="$pkgname-libs"
++
++	amove usr/lib/pulseaudio/libpulse*
++	amove usr/lib/libpulse.so.0*
++	amove usr/lib/libpulse-simple.so.0*
++	amove etc/pulse/client.conf
++}
++
++_libpulse_mainloop_glib() {
++	pkgdesc="Pulseaudio mainloop-glib library"
++
++	amove usr/lib/libpulse-mainloop-glib.so.*
++}
++
++bluez() {
++	pkgdesc="Pulseaudio Bluetooth support"
++	install_if="$pkgname=$pkgver-r$pkgrel bluez"
++	provider_priority=10  # highest (other provider is pipewire-pulse)
++
++	amove usr/lib/pulseaudio/modules/*bluez*.so
++	amove usr/lib/pulseaudio/modules/*bluetooth*.so
++}
++
++alsa() {
++	pkgdesc="Pulseaudio ALSA support"
++	install_if="$pkgname=$pkgver-r$pkgrel alsa-lib"
++
++	amove usr/lib/pulseaudio/modules/*alsa*.so
++}
++
++utils() {
++	pkgdesc="Pulseaudio utilities"
++
++	amove usr/bin/pa*
++}
++
++# Ordered in the subpackage listing before -utils so -utils can use globbing
++utils_x11() {
++	pkgdesc="Pulseaudio utilities (x11)"
++	install_if="$pkgname-utils=$pkgver-r$pkgrel xorg-server"
++
++	amove usr/bin/pax11publish
++	amove usr/bin/start-pulseaudio-x11
++}
++
++jack() {
++	pkgdesc="Pulseaudio JACK support"
++
++	amove usr/lib/pulseaudio/modules/*jack*.so
++}
++
++zeroconf() {
++	pkgdesc="Pulseaudio Zeroconf support"
++	depends="avahi"
++
++	amove usr/lib/pulseaudio/modules/*avahi*.so
++	amove usr/lib/pulseaudio/modules/*zeroconf*.so
++	amove usr/lib/pulseaudio/modules/*raop*.so
++}
++
++equalizer() {
++	pkgdesc="Equalizer for $pkgname"
++	depends="pulseaudio=$pkgver-r$pkgrel py3-qt6 py3-dbus"
++
++	amove usr/bin/qpaeq
++	amove usr/lib/pulseaudio/modules/module-equalizer-sink.so
++}
++
++wireplumber() {
++	pkgdesc="Wireplumber config to avoid it taking over audio"
++	install_if="$pkgname=$pkgver-r$pkgrel wireplumber"
++
++	install -Dm644 "$srcdir"/51-pulseaudio.conf \
++		-t "$subpkgdir"/usr/share/wireplumber/wireplumber.conf.d
++}
++
++sha512sums="
++be0aec46204d9c9188a796fbe41b4cf6f0f5e6b16fa08ce359b8f0f51253f0ade364b89448bbf5faa2af7e59deb6c72194734c3233944250dcfd4f31968a5e97  pulseaudio-17.0.tar.xz
++ebb7700018cf64fe6dcb747365cd2fb816deb6e06e7368af779284b51b1f0749e24f8e70b0b72fa6bff4178a02af934f728c3b115c8c1f77aa1a3490879af731  51-pulseaudio.conf
++2c31c5bc592e748248215f8f62f85687cfec230b05f65441e6dafa5fa77d4967e97636209b2011a4501ed1337ecd880b264baa175586fc85183a980846cb8146  link-libintl.patch
++c1223cf42538d91f31dbcb1a167537a1d3b6e8a3bf1b454cdebf95c25ca6f3b444848e9d546f092988851f71fe2c9dd9c4a781a58795e2f57d98563963a4630a  remove-once-test.patch
++835b7b6273bf23a71d2ca21500fe734fc44f4011c1625c1e55ec4addb690249cd0d6188617ff996d0a79e69c995f574f5e3d32dd929805721d1bba9dcefa41a9  volume-tests-fix.patch
++3bd3fd600042e851c54b0d1299803552cdc61dbded2122afeafa649958262b9739dff229100cd306cadb6b5dfe979153312d6758dc1f4bd261f39742a501c533  alsa-ucm-assert-1.patch
++5871cb4a3ed4a9232462a8d8f77a610fc8ff6aef3e7a85fa19e4e8c27383beb8be063c1c587cdafa9bd8e37eb6d6cd7d81c80c133b086386689850f8d2d8c97f  alsa-ucm-assert-2.patch
++6c1de3d866aad8b537dea49a14fe3b8a1d55dda25ea459007489997633ca88f3d366fa4767e3fd0de436088d3db9fc4c720d8fd3a0bea479003f48c4da5979cb  qt6.patch
++f2045d8c42061579516fe6efc28ac105e937b58e3344288630b9b690b401310e4a786a143a2c7d13f9dfa769a36df50a2e2bb7b57bc54e5dd8da059f896e98fd  0001-bluetooth-upower-remove-the-D-Bus-filter-and-matches.patch
++a2cc31f830f35bdfb0e32eea663d2f86997acef6343154fcea295ae10058ba06561014ac81c81d658619e59bd679e7a6b00d3a4f35dc2f4a737397551d95ab78  pulseaudio.initd
++75b54581591519d63a3362b155c0f9b0501a60763ab394693a456c44d0216138cf3a40bdd0f7442028663bc045e9ffee286f8f8eaf2ee3bb17379b43615fee0e  pulseaudio.confd
++"
+diff --git a/temp/pulseaudio/alsa-ucm-assert-1.patch b/temp/pulseaudio/alsa-ucm-assert-1.patch
+new file mode 100644
+index 0000000000..6e1bd33899
+--- /dev/null
++++ b/temp/pulseaudio/alsa-ucm-assert-1.patch
+@@ -0,0 +1,95 @@
++From f5cacd94abcc47003bd88ad7ca1450de649ffb15 Mon Sep 17 00:00:00 2001
++From: Alper Nebi Yasak <alpernebiyasak@gmail.com>
++Date: Thu, 30 Nov 2023 20:17:22 +0300
++Subject: [PATCH] alsa-ucm: Check UCM verb before working with device status
++
++Some versions of the ALSA libraries run into a segmentation fault when
++we query a UCM device/modifier status without first setting a UCM verb.
++It's not a reasonable thing to do anyway, so check for this case and
++return an error. Also do the check in other helpers.
++
++Signed-off-by: Alper Nebi Yasak <alpernebiyasak@gmail.com>
++Part-of: <https://gitlab.freedesktop.org/pulseaudio/pulseaudio/-/merge_requests/801>
++---
++ src/modules/alsa/alsa-ucm.c | 30 ++++++++++++++++++++++++++++++
++ 1 file changed, 30 insertions(+)
++
++diff --git a/src/modules/alsa/alsa-ucm.c b/src/modules/alsa/alsa-ucm.c
++index bb9438f79..7f5136249 100644
++--- a/src/modules/alsa/alsa-ucm.c
+++++ b/src/modules/alsa/alsa-ucm.c
++@@ -624,6 +624,11 @@ static long ucm_device_status(pa_alsa_ucm_config *ucm, pa_alsa_ucm_device *dev)
++     char *devstatus;
++     long status = 0;
++ 
+++    if (!ucm->active_verb) {
+++        pa_log_error("Failed to get status for UCM device %s: no UCM verb set", dev_name);
+++        return -1;
+++    }
+++
++     devstatus = pa_sprintf_malloc("_devstatus/%s", dev_name);
++     if (snd_use_case_geti(ucm->ucm_mgr, devstatus, &status) < 0) {
++         pa_log_debug("Failed to get status for UCM device %s", dev_name);
++@@ -637,6 +642,11 @@ static long ucm_device_status(pa_alsa_ucm_config *ucm, pa_alsa_ucm_device *dev)
++ static int ucm_device_disable(pa_alsa_ucm_config *ucm, pa_alsa_ucm_device *dev) {
++     const char *dev_name = pa_proplist_gets(dev->proplist, PA_ALSA_PROP_UCM_NAME);
++ 
+++    if (!ucm->active_verb) {
+++        pa_log_error("Failed to disable UCM device %s: no UCM verb set", dev_name);
+++        return -1;
+++    }
+++
++     /* If any of dev's conflicting devices is enabled, trying to disable
++      * dev gives an error despite the fact that it's already disabled.
++      * Check that dev is enabled to avoid this error. */
++@@ -657,6 +667,11 @@ static int ucm_device_disable(pa_alsa_ucm_config *ucm, pa_alsa_ucm_device *dev)
++ static int ucm_device_enable(pa_alsa_ucm_config *ucm, pa_alsa_ucm_device *dev) {
++     const char *dev_name = pa_proplist_gets(dev->proplist, PA_ALSA_PROP_UCM_NAME);
++ 
+++    if (!ucm->active_verb) {
+++        pa_log_error("Failed to enable UCM device %s: no UCM verb set", dev_name);
+++        return -1;
+++    }
+++
++     /* We don't need to enable devices that are already enabled */
++     if (ucm_device_status(ucm, dev) > 0) {
++         pa_log_debug("UCM device %s is already enabled", dev_name);
++@@ -707,6 +722,11 @@ static long ucm_modifier_status(pa_alsa_ucm_config *ucm, pa_alsa_ucm_modifier *m
++     char *modstatus;
++     long status = 0;
++ 
+++    if (!ucm->active_verb) {
+++        pa_log_error("Failed to get status for UCM modifier %s: no UCM verb set", mod_name);
+++        return -1;
+++    }
+++
++     modstatus = pa_sprintf_malloc("_modstatus/%s", mod_name);
++     if (snd_use_case_geti(ucm->ucm_mgr, modstatus, &status) < 0) {
++         pa_log_debug("Failed to get status for UCM modifier %s", mod_name);
++@@ -720,6 +740,11 @@ static long ucm_modifier_status(pa_alsa_ucm_config *ucm, pa_alsa_ucm_modifier *m
++ static int ucm_modifier_disable(pa_alsa_ucm_config *ucm, pa_alsa_ucm_modifier *mod) {
++     const char *mod_name = pa_proplist_gets(mod->proplist, PA_ALSA_PROP_UCM_NAME);
++ 
+++    if (!ucm->active_verb) {
+++        pa_log_error("Failed to disable UCM modifier %s: no UCM verb set", mod_name);
+++        return -1;
+++    }
+++
++     /* We don't need to disable modifiers that are already disabled */
++     if (ucm_modifier_status(ucm, mod) == 0) {
++         pa_log_debug("UCM modifier %s is already disabled", mod_name);
++@@ -738,6 +763,11 @@ static int ucm_modifier_disable(pa_alsa_ucm_config *ucm, pa_alsa_ucm_modifier *m
++ static int ucm_modifier_enable(pa_alsa_ucm_config *ucm, pa_alsa_ucm_modifier *mod) {
++     const char *mod_name = pa_proplist_gets(mod->proplist, PA_ALSA_PROP_UCM_NAME);
++ 
+++    if (!ucm->active_verb) {
+++        pa_log_error("Failed to disable UCM modifier %s: no UCM verb set", mod_name);
+++        return -1;
+++    }
+++
++     /* We don't need to enable modifiers that are already enabled */
++     if (ucm_modifier_status(ucm, mod) > 0) {
++         pa_log_debug("UCM modifier %s is already enabled", mod_name);
++-- 
++GitLab
++
+diff --git a/temp/pulseaudio/alsa-ucm-assert-2.patch b/temp/pulseaudio/alsa-ucm-assert-2.patch
+new file mode 100644
+index 0000000000..3fd2adc0cf
+--- /dev/null
++++ b/temp/pulseaudio/alsa-ucm-assert-2.patch
+@@ -0,0 +1,64 @@
++From ed3d4f0837f670e5e5afb1afa5bcfc8ff05d3407 Mon Sep 17 00:00:00 2001
++From: Alper Nebi Yasak <alpernebiyasak@gmail.com>
++Date: Fri, 1 Dec 2023 13:28:05 +0300
++Subject: [PATCH] alsa-ucm: Replace port device UCM context assertion with an
++ error
++
++The pa_alsa_ucm_set_port() function is passed both a mapping context and
++a device port, and both of these refer to their respective UCM device.
++While switching over to having one port per mapping per UCM device, I
++expected both of these to be the same device struct, so added an assert
++checking so.
++
++This assertion gets triggered when we have multiple UCM verbs declaring
++the same UCM device name. The root cause here is that the ports' UCM
++device references are set once while creating the ports for the card, so
++they happen to be those of a specific verb and may not match those from
++a different UCM verb's profiles' mappings.
++
++Solving the root cause necessitates a larger refactor. What we actually
++assume here is that name of the UCM device is same for both the port and
++the UCM context, which ends up always true in practice. For now, replace
++the assert with a check and error.
++
++Signed-off-by: Alper Nebi Yasak <alpernebiyasak@gmail.com>
++Part-of: <https://gitlab.freedesktop.org/pulseaudio/pulseaudio/-/merge_requests/802>
++---
++ src/modules/alsa/alsa-ucm.c | 14 ++++++++++++--
++ 1 file changed, 12 insertions(+), 2 deletions(-)
++
++diff --git a/src/modules/alsa/alsa-ucm.c b/src/modules/alsa/alsa-ucm.c
++index 7f5136249..018c01739 100644
++--- a/src/modules/alsa/alsa-ucm.c
+++++ b/src/modules/alsa/alsa-ucm.c
++@@ -1581,6 +1581,7 @@ int pa_alsa_ucm_set_port(pa_alsa_ucm_mapping_context *context, pa_device_port *p
++     pa_alsa_ucm_config *ucm;
++     pa_alsa_ucm_device *dev;
++     pa_alsa_ucm_port_data *data;
+++    const char *dev_name, *ucm_dev_name;
++ 
++     pa_assert(context && context->ucm);
++ 
++@@ -1588,8 +1589,17 @@ int pa_alsa_ucm_set_port(pa_alsa_ucm_mapping_context *context, pa_device_port *p
++     pa_assert(ucm->ucm_mgr);
++ 
++     data = PA_DEVICE_PORT_DATA(port);
++-    dev = context->ucm_device;
++-    pa_assert(dev == data->device);
+++    dev = data->device;
+++    pa_assert(dev);
+++
+++    if (context->ucm_device) {
+++        dev_name = pa_proplist_gets(dev->proplist, PA_ALSA_PROP_UCM_NAME);
+++        ucm_dev_name = pa_proplist_gets(context->ucm_device->proplist, PA_ALSA_PROP_UCM_NAME);
+++        if (!pa_streq(dev_name, ucm_dev_name)) {
+++            pa_log_error("Failed to set port %s with wrong UCM context: %s", dev_name, ucm_dev_name);
+++            return -1;
+++        }
+++    }
++ 
++     return ucm_device_enable(ucm, dev);
++ }
++-- 
++GitLab
++
+diff --git a/temp/pulseaudio/link-libintl.patch b/temp/pulseaudio/link-libintl.patch
+new file mode 100644
+index 0000000000..7dbbb3ecd4
+--- /dev/null
++++ b/temp/pulseaudio/link-libintl.patch
+@@ -0,0 +1,30 @@
++diff --git a/meson.build b/meson.build
++index 658eeee..349752e 100644
++--- a/meson.build
+++++ b/meson.build
++@@ -307,6 +307,12 @@ else
++   libintl_dep = cc.find_library('intl')
++ endif
++ 
+++if cc.has_function('libintl_dgettext')
+++  libintl_dep = []
+++else
+++  libintl_dep = cc.find_library('intl')
+++endif
+++
++ # Symbols
++ 
++ if cc.has_header_symbol('signal.h', 'SIGXCPU')
++diff --git a/src/pulse/meson.build b/src/pulse/meson.build
++index aaebff5..3f68ac3 100644
++--- a/src/pulse/meson.build
+++++ b/src/pulse/meson.build
++@@ -84,7 +84,7 @@ libpulse = shared_library('pulse',
++   dependencies : [libm_dep, thread_dep, libpulsecommon_dep, dbus_dep, dl_dep, iconv_dep, libintl_dep],
++   implicit_include_directories : false)
++ 
++-libpulse_dep = declare_dependency(link_with: libpulse)
+++libpulse_dep = declare_dependency(link_with: libpulse, dependencies: libintl_dep)
++ 
++ install_headers(
++   libpulse_headers, 'simple.h',
+diff --git a/temp/pulseaudio/pulseaudio.confd b/temp/pulseaudio/pulseaudio.confd
+new file mode 100644
+index 0000000000..1d31d342a0
+--- /dev/null
++++ b/temp/pulseaudio/pulseaudio.confd
+@@ -0,0 +1,7 @@
++# Config file for /etc/init.d/pulseaudio
++# $Header: /var/cvsroot/gentoo-x86/media-sound/pulseaudio/files/pulseaudio.conf.d,v 1.6 2006/07/29 15:34:18 flameeyes Exp $
++
++# For more see "pulseaudio -h".
++
++# Startup options
++PA_OPTS="--log-target=syslog --disallow-module-loading=1"
+diff --git a/temp/pulseaudio/pulseaudio.initd b/temp/pulseaudio/pulseaudio.initd
+new file mode 100644
+index 0000000000..a3d96b2aed
+--- /dev/null
++++ b/temp/pulseaudio/pulseaudio.initd
+@@ -0,0 +1,77 @@
++#!/sbin/openrc-run
++# Copyright 1999-2011 Gentoo Foundation
++# Distributed under the terms of the GNU General Public License v2
++# $Header: /var/cvsroot/gentoo-x86/media-sound/pulseaudio/files/pulseaudio.init.d-5,v 1.1 2011/03/27 16:58:49 ssuominen Exp $
++
++depend() {
++	need localmount
++	use net
++
++	local script="/etc/pulse/system.pa"
++
++	for opt in ${PA_OPTS}; do
++		case "$opt" in
++			--file=*)	script="${opt#*=}" ;;
++			-F*)		script="${opt#-F}" ;;
++		esac
++	done
++
++	config "$script"
++
++	local needs="$(get_options need)"
++	if [ -n "${needs}" ]; then
++		need ${needs}
++		return
++	fi
++
++#ifdef UDEV
++	if grep -E -q '^[[:space:]]*load-module[[:space:]]+module-udev-detect' "$script"; then
++	    needs="${needs} udev"
++	fi
++#endif
++
++#ifdef AVAHI
++	if grep -E -q '^[[:space:]]*load-module[[:space:]]+module-zeroconf-publish' "$script"; then
++	    needs="${needs} avahi-daemon"
++	fi
++#endif
++
++#ifdef BLUETOOTH
++	if grep -E -q '^[[:space:]]*load-module[[:space:]]+module-bt-proximity' "$script"; then
++	    needs="${needs} bluetooth"
++	fi
++#endif
++
++#ifdef ALSA
++	if grep -E -q '^[[:space:]]*load-module[[:space:]]+module-alsa-(sink|source)' "$script" || 
++	    grep -E -q '^[[:space:]]*load-module[[:space:]]+module-(udev-)?detect' "$script" ||
++	    grep -E -q '^[[:space:]]*add-autoload-source[[:space:]]+(input|output)[[:space:]]+module-alsa-(sink|source)' "$script"; then
++	    needs="${needs} alsa" # in Alpine install alsa-utils to provide /etc/init.d/alsa (not alsasound as in Gentoo).
++	fi
++#endif
++
++	need "${needs}"
++	save_options need "${needs}"
++}
++
++start() {
++	if [ -z "${PULSEAUDIO_SHOULD_NOT_GO_SYSTEMWIDE}" ]; then
++		eerror "Please don't use system wide PulseAudio unless you read the"
++		eerror "documentation available at http://www.freedesktop.org/wiki/Software/PulseAudio/Documentation/User/SystemWide/"
++		eerror ""
++		eerror "When you're done, please set the variable PULSEAUDIO_SHOULD_NOT_GO_SYSTEMWIDE in"
++		eerror "/etc/conf.d/pulseaudio . Please remember that upstream does not support this mode"
++		eerror "when used for standard desktop configurations."
++		return 1
++	fi
++	ebegin "Starting pulseaudio"
++	PA_ALL_OPTS="${PA_OPTS} --fail=1 --daemonize=1 --system"
++	start-stop-daemon --start --exec /usr/bin/pulseaudio -- ${PA_ALL_OPTS}
++	eend $?
++}
++
++stop() {
++	ebegin "Stopping pulseaudio"
++	start-stop-daemon --stop --quiet --exec /usr/bin/pulseaudio --pidfile /var/run/pulse/pid
++	eend $?
++}
+diff --git a/temp/pulseaudio/pulseaudio.post-install b/temp/pulseaudio/pulseaudio.post-install
+new file mode 100644
+index 0000000000..2464e7515a
+--- /dev/null
++++ b/temp/pulseaudio/pulseaudio.post-install
+@@ -0,0 +1,11 @@
++#!/bin/sh
++# Alpine Linux post-install script for socklog
++# Copyright 2019 Leo (thinkabit.ukim@gmail.com)
++# Distributed under the terms of the GNU General Public License, v2 or later
++
++addgroup -S pulse-access 2>/dev/null
++addgroup -S pulse 2>/dev/null
++
++adduser -S -D -H -h /var/run/pulse -g "PulseAudio daemon" -G pulse pulse 2>/dev/null
++adduser pulse audio 2>/dev/null
++
+diff --git a/temp/pulseaudio/qt6.patch b/temp/pulseaudio/qt6.patch
+new file mode 100644
+index 0000000000..f30d5866ee
+--- /dev/null
++++ b/temp/pulseaudio/qt6.patch
+@@ -0,0 +1,103 @@
++From f34e5f7da10cedbb19ade8085b4e51645476ceaf Mon Sep 17 00:00:00 2001
++From: "Igor V. Kovalenko" <igor.v.kovalenko@gmail.com>
++Date: Thu, 27 Mar 2025 21:27:23 +0300
++Subject: [PATCH] qpaeq: port to PyQt6
++
++Part-of: <https://gitlab.freedesktop.org/pulseaudio/pulseaudio/-/merge_requests/844>
++---
++ src/utils/qpaeq | 30 +++++++++++++++---------------
++ 1 file changed, 15 insertions(+), 15 deletions(-)
++
++diff --git a/src/utils/qpaeq b/src/utils/qpaeq
++index 7e01d873f..53b0f461a 100755
++--- a/src/utils/qpaeq
+++++ b/src/utils/qpaeq
++@@ -18,8 +18,8 @@
++ 
++ import os,math,sys
++ try:
++-    from PyQt5 import QtWidgets,QtCore
++-    import dbus.mainloop.pyqt5
+++    from PyQt6 import QtWidgets,QtCore
+++    import dbus.mainloop.pyqt6
++     import dbus
++ except ImportError as e:
++     sys.stderr.write('There was an error importing needed libraries\n'
++@@ -86,7 +86,7 @@ class QPaeq(QtWidgets.QWidget):
++         self.main_layout=QtWidgets.QVBoxLayout()
++         self.setLayout(self.main_layout)
++         toprow_layout=QtWidgets.QHBoxLayout()
++-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed)
+++        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Fixed)
++         sizePolicy.setHorizontalStretch(0)
++         sizePolicy.setVerticalStretch(0)
++         #sizePolicy.setHeightForWidth(self.profile_box.sizePolicy().hasHeightForWidth())
++@@ -95,7 +95,7 @@ class QPaeq(QtWidgets.QWidget):
++         self.sink_box = QtWidgets.QComboBox()
++         self.sink_box.setSizePolicy(sizePolicy)
++         self.sink_box.setDuplicatesEnabled(False)
++-        self.sink_box.setInsertPolicy(QtWidgets.QComboBox.InsertAlphabetically)
+++        self.sink_box.setInsertPolicy(QtWidgets.QComboBox.InsertPolicy.InsertAlphabetically)
++         #self.sink_box.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
++         toprow_layout.addWidget(self.sink_box)
++ 
++@@ -107,21 +107,21 @@ class QPaeq(QtWidgets.QWidget):
++         toprow_layout.addWidget(QtWidgets.QLabel('Preset'))
++         self.profile_box = QtWidgets.QComboBox()
++         self.profile_box.setSizePolicy(sizePolicy)
++-        self.profile_box.setInsertPolicy(QtWidgets.QComboBox.InsertAlphabetically)
+++        self.profile_box.setInsertPolicy(QtWidgets.QComboBox.InsertPolicy.InsertAlphabetically)
++         #self.profile_box.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToContents)
++         toprow_layout.addWidget(self.profile_box)
++ 
++-        large_icon_size=self.style().pixelMetric(QtWidgets.QStyle.PM_LargeIconSize)
+++        large_icon_size=self.style().pixelMetric(QtWidgets.QStyle.PixelMetric.PM_LargeIconSize)
++         large_icon_size=QtCore.QSize(large_icon_size,large_icon_size)
++         save_profile=QtWidgets.QToolButton()
++-        save_profile.setIcon(self.style().standardIcon(QtWidgets.QStyle.SP_DriveFDIcon))
+++        save_profile.setIcon(self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_DriveFDIcon))
++         save_profile.setIconSize(large_icon_size)
++-        save_profile.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
+++        save_profile.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonIconOnly)
++         save_profile.clicked.connect(self.save_profile)
++         remove_profile=QtWidgets.QToolButton()
++-        remove_profile.setIcon(self.style().standardIcon(QtWidgets.QStyle.SP_TrashIcon))
+++        remove_profile.setIcon(self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_TrashIcon))
++         remove_profile.setIconSize(large_icon_size)
++-        remove_profile.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
+++        remove_profile.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonIconOnly)
++         remove_profile.clicked.connect(self.remove_profile)
++         toprow_layout.addWidget(save_profile)
++         toprow_layout.addWidget(remove_profile)
++@@ -370,11 +370,11 @@ class SliderArraySub(QtWidgets.QWidget):
++         qt=QtCore.Qt
++         #self.layout().setHorizontalSpacing(1)
++         def add_slider(slider,label, c):
++-            self.layout().addWidget(slider,0,c,qt.AlignHCenter)
++-            self.layout().addWidget(label,1,c,qt.AlignHCenter)
+++            self.layout().addWidget(slider,0,c,qt.AlignmentFlag.AlignHCenter)
+++            self.layout().addWidget(label,1,c,qt.AlignmentFlag.AlignHCenter)
++             self.layout().setColumnMinimumWidth(c,max(label.sizeHint().width(),slider.sizeHint().width()))
++         def create_slider(slider_label):
++-            slider=QtWidgets.QSlider(QtCore.Qt.Vertical,self)
+++            slider=QtWidgets.QSlider(QtCore.Qt.Orientation.Vertical,self)
++             label=SliderLabel(slider_label,filter_state,self)
++             slider.setRange(-1000,2000)
++             slider.setSingleStep(1)
++@@ -564,11 +564,11 @@ def subdivide(xs, t_points):
++     return left+right
++ 
++ def main():
++-    dbus.mainloop.pyqt5.DBusQtMainLoop(set_as_default=True)
+++    dbus.mainloop.pyqt6.DBusQtMainLoop(set_as_default=True)
++     app=QtWidgets.QApplication(sys.argv)
++     qpaeq_main=QPaeq()
++     qpaeq_main.show()
++-    sys.exit(app.exec_())
+++    sys.exit(app.exec())
++ 
++ if __name__=='__main__':
++     main()
++-- 
++GitLab
++
+diff --git a/temp/pulseaudio/remove-once-test.patch b/temp/pulseaudio/remove-once-test.patch
+new file mode 100644
+index 0000000000..757bcbeb5b
+--- /dev/null
++++ b/temp/pulseaudio/remove-once-test.patch
+@@ -0,0 +1,16 @@
++--- a/src/tests/meson.build
+++++ b/src/tests/meson.build
++@@ -111,13 +111,6 @@
++     ]
++   endif
++ 
++-  if host_machine.system() != 'darwin'
++-    default_tests += [
++-      [ 'once-test', 'once-test.c',
++-        [ check_dep, thread_dep, libpulse_dep, libpulsecommon_dep, libpulsecore_dep, libatomic_ops_dep ] ],
++-    ]
++-  endif
++-
++   if alsa_dep.found()
++     default_tests += [
++       [ 'alsa-mixer-path-test', 'alsa-mixer-path-test.c',
+diff --git a/temp/pulseaudio/volume-tests-fix.patch b/temp/pulseaudio/volume-tests-fix.patch
+new file mode 100644
+index 0000000000..e16e60fc1f
+--- /dev/null
++++ b/temp/pulseaudio/volume-tests-fix.patch
+@@ -0,0 +1,100 @@
++commit b56e8c609
++Author: Arun Raghavan <arun@asymptotic.io>
++Date:   Fri Mar 22 09:31:48 2024 -0400
++
++    tests: Don't run volume tests with impossible alignments
++    
++    This worked so far somehow, but we were sending in some samples at
++    unrealistic alignments (given that pa_memblockq will be frame-aligned,
++    and we expect all operations to occur per-frame as well).
++    
++    Fixes: https://gitlab.freedesktop.org/pulseaudio/pulseaudio/-/issues/3803
++    Part-of: <https://gitlab.freedesktop.org/pulseaudio/pulseaudio/-/merge_requests/812>
++
++diff --git a/src/tests/cpu-volume-test.c b/src/tests/cpu-volume-test.c
++index 5de8c8304..a779fcce3 100644
++--- a/src/tests/cpu-volume-test.c
+++++ b/src/tests/cpu-volume-test.c
++@@ -43,6 +43,7 @@ static void run_volume_test(
++         int channels,
++         bool correct,
++         bool perf) {
+++    fail_unless(align % channels == 0);
++ 
++     PA_DECLARE_ALIGNED(8, int16_t, s[SAMPLES]) = { 0 };
++     PA_DECLARE_ALIGNED(8, int16_t, s_ref[SAMPLES]) = { 0 };
++@@ -56,8 +57,6 @@ static void run_volume_test(
++     samples_ref = s_ref + (8 - align);
++     samples_orig = s_orig + (8 - align);
++     nsamples = SAMPLES - (8 - align);
++-    if (nsamples % channels)
++-        nsamples -= nsamples % channels;
++     size = nsamples * sizeof(int16_t);
++ 
++     pa_random(samples, size);
++@@ -119,12 +118,12 @@ START_TEST (svolume_mmx_test) {
++ 
++     pa_log_debug("Checking MMX svolume");
++     for (i = 1; i <= 3; i++) {
++-        for (j = 0; j < 7; j++)
++-            run_volume_test(mmx_func, orig_func, j, i, true, false);
+++        for (j = 0; j <= 7; j += i)
+++            run_volume_test(mmx_func, orig_func, j, i, true, j == 0);
++     }
++     run_volume_test(mmx_func, orig_func, 7, 1, true, true);
++-    run_volume_test(mmx_func, orig_func, 7, 2, true, true);
++-    run_volume_test(mmx_func, orig_func, 7, 3, true, true);
+++    run_volume_test(mmx_func, orig_func, 6, 2, true, true);
+++    run_volume_test(mmx_func, orig_func, 6, 3, true, true);
++ }
++ END_TEST
++ 
++@@ -146,12 +145,12 @@ START_TEST (svolume_sse_test) {
++ 
++     pa_log_debug("Checking SSE2 svolume");
++     for (i = 1; i <= 3; i++) {
++-        for (j = 0; j < 7; j++)
++-            run_volume_test(sse_func, orig_func, j, i, true, false);
+++        for (j = 0; j < 7; j += i)
+++            run_volume_test(sse_func, orig_func, j, i, true, j == 0);
++     }
++     run_volume_test(sse_func, orig_func, 7, 1, true, true);
++-    run_volume_test(sse_func, orig_func, 7, 2, true, true);
++-    run_volume_test(sse_func, orig_func, 7, 3, true, true);
+++    run_volume_test(sse_func, orig_func, 6, 2, true, true);
+++    run_volume_test(sse_func, orig_func, 6, 3, true, true);
++ }
++ END_TEST
++ #endif /* defined (__i386__) || defined (__amd64__) */
++@@ -175,12 +174,12 @@ START_TEST (svolume_arm_test) {
++ 
++     pa_log_debug("Checking ARM svolume");
++     for (i = 1; i <= 3; i++) {
++-        for (j = 0; j < 7; j++)
++-            run_volume_test(arm_func, orig_func, j, i, true, false);
+++        for (j = 0; j < 7; j += i)
+++            run_volume_test(arm_func, orig_func, j, i, true, j == 0);
++     }
++     run_volume_test(arm_func, orig_func, 7, 1, true, true);
++-    run_volume_test(arm_func, orig_func, 7, 2, true, true);
++-    run_volume_test(arm_func, orig_func, 7, 3, true, true);
+++    run_volume_test(arm_func, orig_func, 6, 2, true, true);
+++    run_volume_test(arm_func, orig_func, 6, 3, true, true);
++ }
++ END_TEST
++ #endif /* defined (__arm__) && defined (__linux__) */
++@@ -207,11 +206,11 @@ START_TEST (svolume_orc_test) {
++ 
++     pa_log_debug("Checking Orc svolume");
++     for (i = 1; i <= 2; i++) {
++-        for (j = 0; j < 7; j++)
++-            run_volume_test(orc_func, orig_func, j, i, true, false);
+++        for (j = 0; j < 7; j += i)
+++            run_volume_test(orc_func, orig_func, j, i, true, j == 0);
++     }
++     run_volume_test(orc_func, orig_func, 7, 1, true, true);
++-    run_volume_test(orc_func, orig_func, 7, 2, true, true);
+++    run_volume_test(orc_func, orig_func, 6, 2, true, true);
++ }
++ END_TEST
++ 
+-- 
+2.43.0
+

@@ -1,0 +1,150 @@
+From 2d24d9d4d77d73ea007d89e03ba5bb3933a59983 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 08:25:25 +0800
+Subject: [PATCH 19/19] temp/onboard: backport the GIL fix for udev events
+ (1.4.4.5-r99)
+
+onboard segfaults (SIGSEGV in Py_BuildValue from on_udev_event) on any
+udev input event with Python 3.14, e.g. when a Bluetooth keyboard
+connects. Backport upstream onboard-osk/onboard 41c4def990 "osk_udev:
+hold the GIL in the udev monitor callback" (2026-11-17, unreleased).
+
+Tested on begonia: onboard on the X display survives three
+`udevadm trigger --subsystem-match=input` rounds.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ temp/onboard/0001-osk_udev-hold-the-GIL.patch | 48 ++++++++++++++
+ temp/onboard/APKBUILD                         | 65 +++++++++++++++++++
+ 2 files changed, 113 insertions(+)
+ create mode 100644 temp/onboard/0001-osk_udev-hold-the-GIL.patch
+ create mode 100644 temp/onboard/APKBUILD
+
+diff --git a/temp/onboard/0001-osk_udev-hold-the-GIL.patch b/temp/onboard/0001-osk_udev-hold-the-GIL.patch
+new file mode 100644
+index 0000000000..fcbe3c0dff
+--- /dev/null
++++ b/temp/onboard/0001-osk_udev-hold-the-GIL.patch
+@@ -0,0 +1,48 @@
++From 41c4def990baccced7788204362b8add9e4eabe5 Mon Sep 17 00:00:00 2001
++From: Uwe Niethammer <68241100+dr-ni@users.noreply.github.com>
++Date: Tue, 17 Nov 2026 20:11:13 +0100
++Subject: [PATCH] osk_udev: hold the GIL in the udev monitor callback
++
++on_udev_event() is dispatched by the GLib main loop while PyGObject has
++released the GIL in Gtk.main(), but called Py_BuildValue() and
++osk_util_idle_call() (Py_INCREF) without acquiring it. With Python 3.14
++this segfaults on the first udev input event, e.g. onboard-settings
++exiting with SIGSEGV (exit 139) right after entering the main loop.
++
++Acquire the GIL around the Python C-API calls, print a failed
++Py_BuildValue instead of leaving the error set, and unref the received
++udev_device, which was leaked for every event.
++---
++ Onboard/osk/osk_udev.c | 12 ++++++++++++
++ 1 file changed, 12 insertions(+)
++
++diff --git a/Onboard/osk/osk_udev.c b/Onboard/osk/osk_udev.c
++index 738b67201..e1939fdc6 100644
++--- a/Onboard/osk/osk_udev.c
+++++ b/Onboard/osk/osk_udev.c
++@@ -184,6 +184,12 @@ on_udev_event(GIOChannel* source, GIOCondition condition, gpointer data)
++             udev_monitor_receive_device (this->input_monitor);
++         if (device)
++         {
+++            /* GLib dispatches this outside of any Python call, i.e. without
+++             * the GIL (PyGObject releases it in Gtk.main()). Touching the
+++             * Python C-API here without it crashes, reliably so with the
+++             * per-thread state checks of Python >= 3.12/3.14. */
+++            PyGILState_STATE state = PyGILState_Ensure();
+++
++             const char* path = udev_device_get_devpath(device);
++             PyObject* arglist = Py_BuildValue("(s)", path ? path : "");
++             if (arglist)
++@@ -191,6 +197,12 @@ on_udev_event(GIOChannel* source, GIOCondition condition, gpointer data)
++                 osk_util_idle_call(this->event_handler, arglist);
++                 Py_DECREF(arglist);
++             }
+++            else
+++                PyErr_Print();
+++
+++            PyGILState_Release(state);
+++
+++            udev_device_unref(device);
++         }
++     }
++ 
+diff --git a/temp/onboard/APKBUILD b/temp/onboard/APKBUILD
+new file mode 100644
+index 0000000000..8c885903ad
+--- /dev/null
++++ b/temp/onboard/APKBUILD
+@@ -0,0 +1,65 @@
++# Forked from Alpine to backport the upstream fix for a SIGSEGV on every
++# udev input event with Python 3.14 (onboard-osk/onboard 41c4def990,
++# "osk_udev: hold the GIL in the udev monitor callback"), e.g. when a
++# Bluetooth keyboard connects. Drop when a release contains it.
++# Contributor: Danct12 <danct12@disroot.org>
++maintainer="Jakko <jahau@rocketmail.com>"
++pkgname=onboard
++_pkgver=1.4.4-5
++pkgver=${_pkgver/-/.}
++pkgrel=99
++pkgdesc="On-screen keyboard useful on tablet PCs or for mobility impaired users"
++url="https://github.com/onboard-osk/onboard"
++license="GPL-3.0-only"
++arch="all"
++depends="
++	gsettings-desktop-schemas
++	hunspell
++	iso-codes
++	librsvg
++	ncurses
++	py3-cairo
++	py3-dbus
++	py3-gobject3
++	python3
++	"
++makedepends="
++	bash
++	bash-dev
++	dconf-dev
++	eudev-dev
++	gtk+3.0-dev
++	hunspell-dev
++	intltool
++	libcanberra-dev
++	libxkbfile-dev
++	py3-distutils-extra
++	py3-gpep517
++	py3-setuptools
++	py3-wheel
++	python3-dev
++	"
++source="$pkgname-$_pkgver.tar.gz::https://github.com/onboard-osk/onboard/archive/refs/tags/v$_pkgver.tar.gz
++	0001-osk_udev-hold-the-GIL.patch
++	"
++builddir="$srcdir/$pkgname-$_pkgver"
++options="!check" # cannot open display
++subpackages="$pkgname-doc $pkgname-lang $pkgname-pyc"
++
++build() {
++	# replaces musl patch in files "lm.cpp" and "lm_dynamic.cpp"
++	export CXXFLAGS="$CXXFLAGS -D__FreeBSD__"
++
++	gpep517 build-wheel \
++		--wheel-dir .dist \
++		--output-fd 3 3>&1 >&2
++}
++
++package() {
++	python3 -m installer -d "$pkgdir" .dist/*.whl
++}
++
++sha512sums="
++136948be48988fc169fccd382733cda4d2275f240e02c71abeb7308226a49e3ac994870919703d7eb7fe73692cff7467f646963514eee644b7582c1f73a0db48  onboard-1.4.4-5.tar.gz
++f8468ba669f1c3ed052a1e2eede4be8553e25bda05ff8f2c790324d130abda1785dd048572553904bb637fb749e5602bfed262412a293541a010813eeb04ad4d  0001-osk_udev-hold-the-GIL.patch
++"
+-- 
+2.43.0
+
