@@ -1,0 +1,95 @@
+From 502bd7a51ae03c066d01036b57d4c8fc15533e41 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Mon, 7 Dec 2026 01:12:36 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: 7.3.7-r21, brighter boot
+ screen
+
+- 0218: begonia: raise the LM36274 default-brightness from 800 to 1503
+  (80% of the 1879 maximum). The chip runs in exponential mode, so 800
+  was about 4% of full-scale current: the screen stayed very dim from
+  the backlight probe in the initramfs until systemd-backlight restored
+  the saved level. 1503 was picked on the phone (70% and 80% tried).
+
+Upstream searched: no other in-tree DT uses ti,lm36274-backlight; the
+800 value comes from the mt6785-mainline begonia backlight commit.
+pmOS has no initramfs brightness option, so the DT default is the only
+level in effect before systemd-backlight.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-begonia-raise-the-default-backlig.patch | 35 +++++++++++++++++++
+ .../APKBUILD                                  |  4 ++-
+ 2 files changed, 38 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0218-arm64-dts-mediatek-begonia-raise-the-default-backlig.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0218-arm64-dts-mediatek-begonia-raise-the-default-backlig.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0218-arm64-dts-mediatek-begonia-raise-the-default-backlig.patch
+new file mode 100644
+index 0000000000..b2ebf36b63
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0218-arm64-dts-mediatek-begonia-raise-the-default-backlig.patch
+@@ -0,0 +1,35 @@
++From caec6aa7dca233f10866ac66e71a629d0ca8f9f8 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Sun, 6 Dec 2026 22:51:50 +0800
++Subject: [PATCH] arm64: dts: mediatek: begonia: raise the default backlight
++ brightness
++
++The LM36274 runs in exponential mode, where code 800 is only about 4%
++of the full-scale current. That level is what the screen shows from the
++backlight driver probe in the initramfs until systemd-backlight restores
++the saved value several seconds later, so every boot starts with a very
++dim screen. Use 1503, 80% of the 1879 maximum, which is what an 80%
++brightness slider position gives.
++
++Upstream: no other in-tree DT uses ti,lm36274-backlight; the 800 value
++comes from the mt6785-mainline begonia backlight commit.
++---
++ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 8b42ab664e..19aa006985 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -422,7 +422,7 @@ backlight: backlight {
++ 			compatible = "ti,lm36274-backlight";
++ 
++ 			led {
++-				default-brightness = <800>;
+++				default-brightness = <1503>;
++ 				led-sources = <0 1 2>;
++ 				max-brightness = <1879>;
++ 				ti,exponential-mode;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index fe5aab2c78..7a52cb38b0 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.3.7
+-pkgrel=20
++pkgrel=21
+ pkgdesc="Linux stable with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -259,6 +259,7 @@ source="
+ 	0215-dt-bindings-mfd-mediatek-mt6397-allow-system-power-c.patch
+ 	0216-mfd-mt6397-power-off-MT6359-through-the-power-hold.patch
+ 	0217-arm64-dts-mediatek-begonia-let-the-MT6359-power-off-.patch
++	0218-arm64-dts-mediatek-begonia-raise-the-default-backlig.patch
+ "
+ builddir="$srcdir/linux-$pkgver"
+ 
+@@ -512,4 +513,5 @@ f0275da1a0359d2caf552430d90b906713bc1bf86d79cc6c64487c6607b8bb98ccfebca44d418c3c
+ b827d509c181e5b0dbb1496474d89f35b9262d793b5f0ac97d5c7faf786b964568e6ed1b3c5d655e6740046ff0f297af62994feffbf774bc36192b1119ca08dc  0215-dt-bindings-mfd-mediatek-mt6397-allow-system-power-c.patch
+ 1eb49b382f13e3e46f6f5b628bcf4ab8b58e1e014bdb6e4ef1088e577f0f8a7ec51ec220655441d9951262f24ed11617e78a1e1de08947869c6b4bc44d5ca297  0216-mfd-mt6397-power-off-MT6359-through-the-power-hold.patch
+ c19c8b921542ff34dbf3a1de2ce343ebce5582ba7262f1650da84fb1c92f548bf92ee6ca74c32702835b183bca3c85c263aa2cc1eb4f22139a6e1d81574f282e  0217-arm64-dts-mediatek-begonia-let-the-MT6359-power-off-.patch
++e9d2c879f901e18787dfd33fa019e6f0ccd2c0ddedf7cf7e643bfe5145ed07aebf61b2cac2742f99df962646fab8677f38f1fe65931ff21d5d11837ca20e4fe9  0218-arm64-dts-mediatek-begonia-raise-the-default-backlig.patch
+ "
+-- 
+2.43.0
+
