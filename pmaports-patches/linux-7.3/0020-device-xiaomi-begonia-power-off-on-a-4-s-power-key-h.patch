@@ -1,0 +1,84 @@
+From 1044b87e77475a777dbdfecd3fd91fcf5da8843f Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sun, 6 Dec 2026 13:00:21 +0800
+Subject: [PATCH] device-xiaomi-begonia: power off on a 4 s power key hold
+ (7-r18)
+
+Holding the power key did nothing on the console and Xfce UIs: keyd
+grabs the key for console-power-key, so logind never sees a long press
+(postmarketos-base-systemd also sets HandlePowerKey=ignore).
+
+Use keyd's own timeout() action instead of a new daemon: released within
+4 s it runs console-power-key as before (now on release instead of
+press); held for 4 s it runs poweroff. The behaviour matches the Z01R
+port's power key (HOLD_SECONDS = 4, /sbin/poweroff).
+
+Upstream searched:
+- keyd 2.6.0 docs/keyd.scdoc and src/keyboard.c: timeout(<action 1>,
+  <timeout>, <action 2>) runs action 2 once the key is held for the
+  timeout, action 1 when it is released earlier; command() nests as
+  an action (src/config.c ARG_DESCRIPTOR). Validated with keyd check.
+- pmaports main/ and device/: no console UI long-press poweroff handling.
+- Z01R pmaports device-asus-z01r z01r-power-key.py: same 4 s poweroff,
+  but a separate Python evdev daemon; not reused because begonia already
+  routes the key through keyd.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD            | 7 ++++---
+ device/testing/device-xiaomi-begonia/keyd-power-key.conf | 7 ++++++-
+ 2 files changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 1d76c25dbb..c598ddf70c 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=17
++pkgrel=18
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -130,7 +130,8 @@ x11() {
+ buffyboard() {
+ 	# Power key and unblank handling for the framebuffer console UI. keyd
+ 	# grabs the power key, so the script also switches an X session's
+-	# monitor through DPMS when Xorg owns the active VT.
++	# monitor through DPMS when Xorg owns the active VT. Holding the key
++	# for 4 s powers off (keyd timeout()).
+ 	pkgdesc="Xiaomi Redmi Note 8 Pro: power key for the buffyboard console"
+ 	install_if="$pkgname postmarketos-ui-buffyboard"
+ 	depends="keyd"
+@@ -171,7 +172,7 @@ ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5
+ d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+ 231967b65bda4e98ef3ba737a4a00975a1c40b74c21d1d9274ce0959a6e71f329b008ee94e927c001c096e9fc812eb563b34e9a4ce17cfef91c163fea80e3768  kernel-cmdline.conf
+-a0a1fb1c034e4ffd58ba8e90ae3ae689276f3b11096e399c7017f4197f39ae3e6e976e849013094b734f86fb144529824b3a373f186efcdb8a386d8d043d5a04  keyd-power-key.conf
++545a2cc143cc464bc47b6e298a24941372acfa2040a8425dea2d85c25b265d8a0ecaa69abde19ad1550430ea153e4076f11e4f319859cae74349ba0073857941  keyd-power-key.conf
+ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+ 85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
+ dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+diff --git a/device/testing/device-xiaomi-begonia/keyd-power-key.conf b/device/testing/device-xiaomi-begonia/keyd-power-key.conf
+index 725ec7cdf5..5433f353e9 100644
+--- a/device/testing/device-xiaomi-begonia/keyd-power-key.conf
++++ b/device/testing/device-xiaomi-begonia/keyd-power-key.conf
+@@ -1,7 +1,12 @@
+ # mtk-pmic-keys (power) and gpio-keys (volume) both report 0001:0001;
+ # volume keys pass through unchanged.
++#
++# Power key: released within 4 s, switch the display (console-power-key);
++# held for 4 s, power off.
++# keyd timeout(): action 1 on release before the timeout, action 2 once
++# the key has been held for the whole timeout.
+ [ids]
+ 0001:0001
+ 
+ [main]
+-power = command(/usr/libexec/console-power-key)
++power = timeout(command(/usr/libexec/console-power-key), 4000, command(poweroff))
+-- 
+2.43.0
+
