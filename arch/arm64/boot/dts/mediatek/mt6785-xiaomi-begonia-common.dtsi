@@ -1169,6 +1169,8 @@
 
 &pmic {
 	interrupts-extended = <&pio 193 IRQ_TYPE_LEVEL_HIGH>;
+	/* TF-A does not implement PSCI SYSTEM_OFF on this board */
+	system-power-controller;
 
 	/* parameters from the vendor xiaomi-mt6785-common.dtsi */
 	pmic_temp: thermal {
