@@ -4,12 +4,14 @@
  * Author: Flora Fu, MediaTek
  */
 
+#include <linux/delay.h>
 #include <linux/interrupt.h>
 #include <linux/ioport.h>
 #include <linux/irqdomain.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/reboot.h>
 #include <linux/regmap.h>
 #include <linux/mfd/core.h>
 #include <linux/mfd/mt6323/core.h>
@@ -292,12 +294,15 @@ static const struct mfd_cell mt6397_devs[] = {
 	}
 };
 
+#define MT6397_PWRHOLD		BIT(0)
+
 struct chip_data {
 	u32 cid_addr;
 	u32 cid_shift;
 	const struct mfd_cell *cells;
 	int cell_size;
 	int (*irq_init)(struct mt6397_chip *chip);
+	u32 pwrhold_addr;
 };
 
 static const struct chip_data mt6323_core = {
@@ -346,6 +351,7 @@ static const struct chip_data mt6359_core = {
 	.cells = mt6359_devs,
 	.cell_size = ARRAY_SIZE(mt6359_devs),
 	.irq_init = mt6358_irq_init,
+	.pwrhold_addr = MT6359_PPCCTL0,
 };
 
 static const struct chip_data mt6397_core = {
@@ -355,6 +361,28 @@ static const struct chip_data mt6397_core = {
 	.cell_size = ARRAY_SIZE(mt6397_devs),
 	.irq_init = mt6397_irq_init,
 };
+
+/*
+ * Release the PMIC power hold. Platforms whose TF-A implements PSCI
+ * SYSTEM_OFF do the same from firmware; this is for boards whose firmware
+ * does not, and is enabled with "system-power-controller".
+ */
+static int mt6397_power_off(struct sys_off_data *data)
+{
+	struct mt6397_chip *pmic = data->cb_data;
+	const struct chip_data *pmic_core = of_device_get_match_data(pmic->dev);
+	int ret;
+
+	ret = regmap_update_bits(pmic->regmap, pmic_core->pwrhold_addr,
+				 MT6397_PWRHOLD, 0);
+	if (ret)
+		dev_err(pmic->dev, "failed to release power hold: %d\n", ret);
+
+	/* The PMIC turns off almost at once; it stays on with VBUS present. */
+	mdelay(1000);
+
+	return NOTIFY_DONE;
+}
 
 static int mt6397_probe(struct platform_device *pdev)
 {
@@ -390,6 +418,17 @@ static int mt6397_probe(struct platform_device *pdev)
 	pmic->chip_id = (id >> pmic_core->cid_shift) & 0xff;
 
 	platform_set_drvdata(pdev, pmic);
+
+	if (pmic_core->pwrhold_addr &&
+	    of_device_is_system_power_controller(pdev->dev.of_node)) {
+		ret = devm_register_sys_off_handler(&pdev->dev,
+						    SYS_OFF_MODE_POWER_OFF,
+						    SYS_OFF_PRIO_HIGH,
+						    mt6397_power_off, pmic);
+		if (ret)
+			return dev_err_probe(&pdev->dev, ret,
+					     "failed to register power-off handler\n");
+	}
 
 	pmic->irq = platform_get_irq(pdev, 0);
 	if (pmic->irq <= 0)
