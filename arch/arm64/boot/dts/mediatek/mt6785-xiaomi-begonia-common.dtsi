@@ -422,7 +422,7 @@
 			compatible = "ti,lm36274-backlight";
 
 			led {
-				default-brightness = <800>;
+				default-brightness = <1503>;
 				led-sources = <0 1 2>;
 				max-brightness = <1879>;
 				ti,exponential-mode;
