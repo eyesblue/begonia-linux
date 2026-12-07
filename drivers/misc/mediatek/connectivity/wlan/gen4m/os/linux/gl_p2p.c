@@ -587,7 +587,9 @@ const struct net_device_ops p2p_netdev_ops = {
 	.ndo_set_mac_address = p2pSetMACAddress,
 	.ndo_set_rx_mode = p2pSetMulticastList,
 	.ndo_get_stats = p2pGetStats,
+#if KERNEL_VERSION(7, 4, 0) > LINUX_VERSION_CODE
 	.ndo_do_ioctl = p2pDoIOCTL,
+#endif
 	.ndo_start_xmit = p2pHardStartXmit,
 	/* .ndo_select_queue       = p2pSelectQueue, */
 	.ndo_select_queue = wlanSelectQueue,

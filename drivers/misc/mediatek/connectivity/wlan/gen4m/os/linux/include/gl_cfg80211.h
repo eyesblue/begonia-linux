@@ -534,7 +534,12 @@ int mtk_cfg_add_key(struct wiphy *wiphy,
 		    int link_id,
 #endif
 		    u8 key_index,
-		    bool pairwise, const u8 *mac_addr,
+		    #if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
+		    enum nl80211_key_type type,
+#else
+		    bool pairwise,
+#endif
+		    const u8 *mac_addr,
 		    struct key_params *params);
 int mtk_cfg_get_key(struct wiphy *wiphy,
 		    MTK_CFG_NDEV_PARAM,
@@ -542,7 +547,12 @@ int mtk_cfg_get_key(struct wiphy *wiphy,
 		    int link_id,
 #endif
 		    u8 key_index,
-		    bool pairwise, const u8 *mac_addr, void *cookie,
+		    #if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
+		    enum nl80211_key_type type,
+#else
+		    bool pairwise,
+#endif
+		    const u8 *mac_addr, void *cookie,
 		    void (*callback)(void *cookie, struct key_params *));
 int mtk_cfg_del_key(struct wiphy *wiphy,
 		    MTK_CFG_NDEV_PARAM,
@@ -550,7 +560,12 @@ int mtk_cfg_del_key(struct wiphy *wiphy,
 		    int link_id,
 #endif
 		    u8 key_index,
-		    bool pairwise, const u8 *mac_addr);
+		    #if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
+		    enum nl80211_key_type type,
+#else
+		    bool pairwise,
+#endif
+		    const u8 *mac_addr);
 int mtk_cfg_set_default_key(struct wiphy *wiphy,
 			    struct net_device *ndev,
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
