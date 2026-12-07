@@ -75,9 +75,22 @@
   核心用 CMD13 確認卡片是否還在（`_mmc_detect_card_removed`），逾時即判定移除（`mmc0: card aaaa removed`）。
   卡片沒有掛載過。上游 v7.4-rc5 與 ulfh/mmc `next`（2026-11-30）的 `msdc_track_cmd_data()` 都同樣以 `dev_warn` 記錄，
   7.3 也相同；lore 無法自動查詢，是否有人提過補丁尚未確認。**使用者決定維持上游行為，不擴充 0190。**
-- 觀察（未確認是否退化）：後段 Mac→手機 ping 平均 43 ms、最高約 220 ms，有一次 ssh 在 KEX 階段被重置；
-  開機初期是 1.5～28 ms。7.3 沒有同條件的延遲基準，可能是 Wi-Fi 省電或環境因素，需要長時間觀察再判斷。
-- 尚未測：長時間 Wi-Fi 與 AP 換群組金鑰、接著充電器時關機（預期依 docs/25 會自行開機）。
+- Wi-Fi 延遲：後段 ping 平均約 40～50 ms、最高約 110 ms，是 Wi-Fi 省電（power_save on，DTIM 緩衝）造成：
+  同一時間 `iw dev wlan0 set power_save off` 後 30 次平均 1.9 ms、最高 3.3 ms，測完已恢復 on。不是 7.4 退化。
+
+### Wi-Fi 長時間與換鑰（2026-12-07 20:44～12-08 05:44 台灣時間，未重開，`local/logs/rekey74/`）
+
+- 方法同 docs/14 的 rekey73：Mac 每約 23 秒送廣播 ping、`ff02::1` ping6、單播 ping（加記 RTT），共 1434 輪；
+  有線網卡（擴充座 eth0）先以 `nmcli dev disconnect` 斷開，確保回覆走 Wi-Fi；每約 8 分鐘 ssh 一次。
+- wpa_supplicant 記錄換鑰 9 次（13:05:27～21:05:27 UTC，每小時一次），之後 22:05、23:05 也正常；全程沒有斷線
+  （NetworkManager 只有開機那次 activated），`Drop BC replay` 0 筆，ssh 0 次失敗，uptime 連續。
+- 單播 0 次失敗；廣播 4 次、`ff02::1` 4 次單輪沒回應（16:28～20:49 UTC 間零星），都不在換鑰附近、下一輪即恢復，
+  與 7.3（`ff02::1` 7 次）相同性質，判斷為省電模式下群播緩衝的偶發漏包。
+- 單播 RTT：中位數 17 ms、p90 47 ms、p99 75 ms、最高 98 ms（省電模式，見上）。
+- kernel 錯誤由 3 增為 5：`wmt_dev_rx_timeout: gRxCount != 0 (1), reset it!` 兩次（開機後約 2.2 h、8.1 h），
+  docs/15 已列為既有訊息（7.1 時期就有，原因未查），不是 7.4 新問題。
+- 結論：7.4 的 Wi-Fi 長時間連線與換鑰正常。
+- 尚未測：接著充電器時關機（預期依 docs/25 會自行開機）。
 
 ## 五、回到 7.3 的方法
 
