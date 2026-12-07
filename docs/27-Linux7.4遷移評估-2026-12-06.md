@@ -64,3 +64,28 @@ docs/18 記錄當時選 7.3 而不選 7.4 的決定。這份只評估，沒有�
 3. 7.4 若宣布為 LTS，之後只追 7.4.y；若不是，再評估要不要停在 7.4 或繼續追新版。
 
 不建議現在就把手機換成 rc：手機已穩定，而 rc 期間的回歸要分清楚是上游還是我們的問題，成本高。
+
+## 五、準備結果（2026-12-07）
+
+使用者同意「先準備」。VM 端已完成，手機仍跑 7.3.7-r21。
+
+- 空間整理：`wt-71` 以 `git worktree remove` 移除，分支 `begonia-7.1-battery-v2` 保留；
+  `out71` 刪除前已封存 config、System.map、HEAD 資訊與 SHA256SUMS 到 `~/nura/eval/archive-71/`。
+  目前兩個 kernel 工作樹：`wt-73`（begonia-7.3）、`wt-74`（begonia-7.4）。
+- `begonia-7.4`：基於 v7.4-rc5，220 個提交（7.3 的 218 個＋0218 開機亮度＋gen4m 7.4 修正 04b2312f78）。DTS 與 begonia-7.3 相同。
+- 衝突處理（皆保留上游 7.4 的新寫法，再補回我們的功能）：
+  - `lm36274_bl.c`、`generic-adc-battery.c`：改用 7.4 的 `devm_kzalloc_obj(s)`。
+  - `rtc-mt6397.c`：保留上游 nvmem spare 位元組，再加上我們的 reboot-mode（RTC_PDN1 bit 13，與 nvmem 不重疊）。
+  - `mtk_wdt.c`：併入 7.4 重構，DDR reserve 與 panic notifier 保留，start/stop 改讀改寫以保住 DDR_RESERVE 位元。
+  - `stk3310.c`：配合 7.4 新增 stk36c61 的 `chan->address` 寫法。
+  - `drivers/misc/Makefile`、`mediatek,mt6397.yaml`：兩邊都保留。
+- 設定：pmaports config 經 `olddefconfig`，少了 19 個選項，主要是 C binder 已移除（7.4 只剩 Rust binder）、
+  `VIDEO_MAX96712` 等；打包前要再檢查。
+- 編譯：`Image.gz modules dtbs` 完成，0 個錯誤、0 個警告、modpost 無警告，1205 個模組；
+  vendor 的 btif、wmt_drv、btmtk_wmt、wlan_gen4m 都編得出來。
+  只有 gen4m 要改（04b2312f78）：cfg80211 金鑰 ops 的 `bool pairwise` 改為 `enum nl80211_key_type`
+  （照 mac80211 寫法換算），以及 `ndo_do_ioctl` 移除（7.3 上只剩 ieee802154 呼叫，gen4m 的 hook 本來就不會被叫到）。
+  兩處都以 `KERNEL_VERSION(7, 4, 0)` 區隔，不影響 7.3。
+- VM 注意：VM 實際只看到 2 GiB RAM，產生 BTF 時被 OOM 殺掉；已加 swap（共 8 GiB，寫入 fstab）並開 linger。
+
+尚未做：未上機（依建議等 7.4 正式版）、未打包、binder 與 19 個消失選項的檢查。
