@@ -69,7 +69,7 @@
 | 關機 | 拔掉所有線，`systemctl poweroff` | 通過：正常收尾後斷電，使用者確認全黑，長按電源鍵開回 7.4 |
 | 開錯槽 | SD 卡留在卡托開機 | 通過：根目錄仍是 UFS `sdc46` 上的 loop0p2。SD 卡為 Android 合併儲存（android_meta／android_expand），沒有 pmOS UUID |
 
-| USB-C 擴充座 | VIA Labs hub＋讀卡機＋RTL8153 網卡＋Logitech 滑鼠＋Sony 隨身碟 | 通過：經擴充座充電；eth0 自動連線（100 Mbps）、ping 閘道 0% 遺失；兩個儲存裝置各約 34 MB/s；滑鼠移動有事件（按鍵與滾輪未錄到） |
+| USB-C 擴充座 | VIA Labs hub＋讀卡機＋RTL8153 網卡＋Logitech 滑鼠＋Sony 隨身碟 | 通過：經擴充座充電；eth0 自動連線（100 Mbps）、ping 閘道 0% 遺失；兩個儲存裝置各約 34 MB/s；滑鼠移動、左右中鍵與滾輪都有事件（補測） |
 
 - 帶卡拔卡托時 `mtk-msdc … msdc_track_cmd_data: cmd=13 … host->error=0x00000002` 出現 4 次：卡托開關觸發後，
   核心用 CMD13 確認卡片是否還在（`_mmc_detect_card_removed`），逾時即判定移除（`mmc0: card aaaa removed`）。
