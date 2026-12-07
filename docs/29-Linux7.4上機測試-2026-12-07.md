@@ -69,6 +69,12 @@
 | 關機 | 拔掉所有線，`systemctl poweroff` | 通過：正常收尾後斷電，使用者確認全黑，長按電源鍵開回 7.4 |
 | 開錯槽 | SD 卡留在卡托開機 | 通過：根目錄仍是 UFS `sdc46` 上的 loop0p2。SD 卡為 Android 合併儲存（android_meta／android_expand），沒有 pmOS UUID |
 
+| USB-C 擴充座 | VIA Labs hub＋讀卡機＋RTL8153 網卡＋Logitech 滑鼠＋Sony 隨身碟 | 通過：經擴充座充電；eth0 自動連線（100 Mbps）、ping 閘道 0% 遺失；兩個儲存裝置各約 34 MB/s；滑鼠移動有事件（按鍵與滾輪未錄到） |
+
+- 帶卡拔卡托時 `mtk-msdc … msdc_track_cmd_data: cmd=13 … host->error=0x00000002` 出現 4 次：卡托開關觸發後，
+  核心用 CMD13 確認卡片是否還在（`_mmc_detect_card_removed`），逾時即判定移除（`mmc0: card aaaa removed`）。
+  卡片沒有掛載過。上游 v7.4-rc5 與 ulfh/mmc `next`（2026-11-30）的 `msdc_track_cmd_data()` 都同樣以 `dev_warn` 記錄，
+  7.3 也相同；lore 無法自動查詢，是否有人提過補丁尚未確認。**使用者決定維持上游行為，不擴充 0190。**
 - 觀察（未確認是否退化）：後段 Mac→手機 ping 平均 43 ms、最高約 220 ms，有一次 ssh 在 KEX 階段被重置；
   開機初期是 1.5～28 ms。7.3 沒有同條件的延遲基準，可能是 Wi-Fi 省電或環境因素，需要長時間觀察再判斷。
 - 尚未測：長時間 Wi-Fi 與 AP 換群組金鑰、接著充電器時關機（預期依 docs/25 會自行開機）。
