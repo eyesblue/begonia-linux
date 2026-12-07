@@ -52,7 +52,26 @@
 | 溫度區 | 19 個 | 19 個 |
 | binder | `/dev/binder`（C） | binderfs（Rust） |
 
-- 尚未測：觸控與 Xfce 自動旋轉（需使用者在場）、喇叭／耳機實際聲音、長時間 Wi-Fi 與換鑰、熄屏與 s2idle、關機與關機充電、USB OTG、SD 卡。
+- 穩定度：開機後每分鐘 ssh 讀 uptime，28 分鐘連續遞增，沒有自行重開。
+
+### 使用者在場測試（同日 20:00 前後）
+
+| 項目 | 方法 | 結果 |
+|---|---|---|
+| 觸控 | `evtest` 錄 2 分鐘，使用者點四角、中央、滑動、多指 | 通過：61 次觸碰、最多 5 指（slot 0–4），X 0–1079、Y 75–2310 |
+| 喇叭 | PulseAudio，sink 60%，-20 dBFS 1 kHz／500 Hz／2 kHz（docs/19 方式） | 通過：使用者確認三段清楚（兩輪） |
+| 耳機 | 插入自動切到 Headphones 埠，sink 30%，三段音＋左右聲道 | 通過：左右正確；拔出後自動切回 Speaker |
+| 熄屏／亮屏 | 電源鍵短按 ×3 | 通過：畫面正常，無 kernel 訊息，亮度維持 1503 |
+| s2idle | `rtcwake -m freeze -s 15` ×3 | 3/3 成功、`suspend_stats` fail 0；約 1.2 s 被 Wi-Fi 喚醒，與 7.3 相同（docs/14） |
+| Xfce 自動旋轉 | 登入 Xfce，四個方向＋點擊 | 通過：畫面跟轉、觸控對齊 |
+| USB OTG | Sony 隨身碟、Genesys 讀卡機 | 通過：唯讀掛載讀檔，38／30 MB/s |
+| SD 卡槽 | 內部卡托插 32 GB SDHC | 通過：卡偵測中斷 2 次，UHS-I SDR104（1.8 V、192 MHz），直讀 80 MB/s（7.3：77.6） |
+| 關機 | 拔掉所有線，`systemctl poweroff` | 通過：正常收尾後斷電，使用者確認全黑，長按電源鍵開回 7.4 |
+| 開錯槽 | SD 卡留在卡托開機 | 通過：根目錄仍是 UFS `sdc46` 上的 loop0p2。SD 卡為 Android 合併儲存（android_meta／android_expand），沒有 pmOS UUID |
+
+- 觀察（未確認是否退化）：後段 Mac→手機 ping 平均 43 ms、最高約 220 ms，有一次 ssh 在 KEX 階段被重置；
+  開機初期是 1.5～28 ms。7.3 沒有同條件的延遲基準，可能是 Wi-Fi 省電或環境因素，需要長時間觀察再判斷。
+- 尚未測：長時間 Wi-Fi 與 AP 換群組金鑰、接著充電器時關機（預期依 docs/25 會自行開機）。
 
 ## 五、回到 7.3 的方法
 
