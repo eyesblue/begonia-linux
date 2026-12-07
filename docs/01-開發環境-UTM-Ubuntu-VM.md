@@ -9,7 +9,7 @@
 | UTM 名稱 | `RedmiNote8Pro-Nura`（UUID `3E7C8A51-BF74-48A6-BB90-BF4728080AA0`） |
 | VM 檔案位置 | `/Volumes/Internal-Storage/UTM/RedmiNote8Pro-Nura.utm`（UTM 以參照方式匯入，不在系統碟） |
 | 系統 | Ubuntu 24.04.5 LTS arm64（官方 cloud image，cloud-init NoCloud 自動安裝） |
-| 規格 | 4 vCPU、6 GiB RAM、120 GiB qcow2（動態配置）、無圖形顯示、序列埠 ptty |
+| 規格 | 4 vCPU、2 GiB RAM（UTM `MemorySize` 2048；2026-12-07 加 /swapfile，swap 共 8 GiB）、120 GiB qcow2（動態配置）、無圖形顯示、序列埠 ptty |
 | 網路 | UTM Shared，主機名稱 `redmi-nura`，DHCP（2026-11-30 取得 `192.168.64.4`） |
 | 登入 | `ssh dev@192.168.64.4`，僅允許 `~/.ssh/id_ed25519` 金鑰；`dev` 免密碼 sudo |
 
