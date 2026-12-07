@@ -2264,7 +2264,9 @@ static const struct net_device_ops wlan_netdev_ops = {
 	.ndo_stop = wlanStop,
 	.ndo_set_rx_mode = wlanSetMulticastList,
 	.ndo_get_stats = wlanGetStats,
+#if KERNEL_VERSION(7, 4, 0) > LINUX_VERSION_CODE
 	.ndo_do_ioctl = wlanDoIOCTL,
+#endif
 	.ndo_start_xmit = wlanHardStartXmit,
 	.ndo_init = wlanInit,
 	.ndo_uninit = wlanUninit,
