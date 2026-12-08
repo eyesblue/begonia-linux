@@ -1,0 +1,6 @@
+# The ALS part of the STK3332 proximity sensor (stk3310 driver, 0x47)
+# always reads 0 on begonia; the ambient light sensor is the separate
+# TSL2591 compatible chip at 0x39. Only use stk3310 for proximity, so
+# that iio-sensor-proxy does not pick it as the light sensor.
+
+SUBSYSTEM=="iio", ACTION!="remove", ATTR{name}=="stk3310", ENV{IIO_SENSOR_PROXY_TYPE}="iio-poll-proximity"

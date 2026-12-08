@@ -1,0 +1,12 @@
+[Unit]
+Description=Redraw buffyboard after the console is unblanked
+After=buffyboard.service
+Requires=buffyboard.service
+
+[Service]
+ExecStart=/usr/libexec/console-unblank-watch
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

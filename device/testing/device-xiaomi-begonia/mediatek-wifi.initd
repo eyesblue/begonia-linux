@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+
+description="MediaTek MT6785 internal Wi-Fi (WMT/gen4m)"
+
+depend() {
+	need localmount
+	after modules
+}
+
+start() {
+	ebegin "Starting MediaTek Wi-Fi"
+	/usr/libexec/mediatek-wifi start
+	eend $?
+}
+
+stop() {
+	ebegin "Stopping MediaTek Wi-Fi"
+	/usr/libexec/mediatek-wifi stop
+	eend $?
+}

@@ -2,21 +2,61 @@
 maintainer="Dinolek <git@dinolek.me>"
 pkgname=device-xiaomi-begonia
 pkgdesc="Xiaomi Redmi Note 8 Pro"
-pkgver=6
-pkgrel=0
+pkgver=7
+pkgrel=25
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck"
+install="$pkgname-openrc.post-install $pkgname-openrc.post-upgrade"
 depends="
+	alsa-ucm-conf
+	bootmac
+	firmware-xiaomi-begonia-connectivity
 	firmware-xiaomi-begonia-touchscreen
-	linux-postmarketos-mediatek-mt6785
+	linux-firmware-rtl_nic
 	mesa-vulkan-panfrost
 	mkbootimg
 	postmarketos-base
 "
 makedepends="android-tools devicepkg-dev dtc"
-source="deviceinfo kernel-cmdline.conf modules-initfs"
+subpackages="
+	$pkgname-openrc
+	$pkgname-kernel-csot:kernel_csot
+	$pkgname-kernel-tianma:kernel_tianma
+	$pkgname-x11
+	$pkgname-xfce4:xfce4
+	$pkgname-buffyboard:buffyboard
+"
+source="
+	60-begonia-usb-runtime-pm.rules
+	80-device-xiaomi-begonia.preset
+	99-begonia-iio-sensor-proxy.rules
+	NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
+	NetworkManager-conf.d-wifi-powersave.conf
+	console-power-key
+	console-unblank-watch
+	console-unblank-watch.service
+	deviceinfo
+	initfs-hook.sh
+	kernel-cmdline.conf
+	keyd-power-key.conf
+	mediatek-wifi.initd
+	mediatek-wifi.service
+	mediatek-wifi.sh
+	modules-initfs
+	modules-load.conf
+	reboot-bootloader
+	x11-autorotate
+	x11-autorotate.desktop
+	systemd-begonia-watchdog.conf
+	sysctl-begonia-recovery.conf
+	ucm2/HiFi.conf
+	ucm2/init.conf
+	ucm2/mt6785-begonia.conf
+	xorg.conf.d/11-modesetting.conf
+	xorg.conf.d/13-panfrost-swapped-dri-nodes.conf
+"
 
 build() {
 	devicepkg_build $startdir $pkgname
@@ -28,15 +68,149 @@ build() {
 }
 
 package() {
+	# Cannot be top-level since this is provided by subpackages of this package
+	depends="$depends $pkgname-kernel-any"
+
 	devicepkg_package $startdir $pkgname
 
 	mkdir -p "$pkgdir/boot"
 	install -Dm644 "$builddir/empty.dtbo" \
 		"$pkgdir/boot/"
+
+	# Internal Wi-Fi bring-up, shared by OpenRC (moved to -openrc) and systemd
+	install -Dm755 "$srcdir/mediatek-wifi.sh" \
+		"$pkgdir/usr/libexec/mediatek-wifi"
+	install -Dm755 "$srcdir/mediatek-wifi.initd" \
+		"$pkgdir/etc/init.d/mediatek-wifi"
+	install -Dm644 "$srcdir/mediatek-wifi.service" \
+		"$pkgdir/usr/lib/systemd/system/mediatek-wifi.service"
+	install -Dm644 "$srcdir/NetworkManager-conf.d-mediatek-wifi-unmanaged.conf" \
+		"$pkgdir/usr/lib/NetworkManager/conf.d/mediatek-wifi-unmanaged.conf"
+	install -Dm644 "$srcdir/NetworkManager-conf.d-wifi-powersave.conf" \
+		"$pkgdir/usr/lib/NetworkManager/conf.d/60-begonia-wifi-powersave.conf"
+	install -Dm644 "$srcdir/80-device-xiaomi-begonia.preset" \
+		-t "$pkgdir/usr/lib/systemd/system-preset/"
+
+	# Hardware watchdog through systemd (mtk_wdt), like device-google-gru
+	install -Dm644 "$srcdir"/systemd-begonia-watchdog.conf \
+		"$pkgdir"/usr/lib/systemd/system.conf.d/90-begonia-watchdog.conf
+
+	# Reboot instead of running on after an oops (unattended use)
+	install -Dm644 "$srcdir"/sysctl-begonia-recovery.conf \
+		"$pkgdir"/usr/lib/sysctl.d/90-begonia-recovery.conf
+
+	# Runtime PM for the USB controllers, left to user space by the drivers
+	install -Dm644 "$srcdir"/60-begonia-usb-runtime-pm.rules \
+		-t "$pkgdir"/usr/lib/udev/rules.d/
+
+	# Light from the TSL2591 compatible chip only, stk3310 for proximity
+	install -Dm644 "$srcdir"/99-begonia-iio-sensor-proxy.rules \
+		-t "$pkgdir"/usr/lib/udev/rules.d/
+
+	# Reboot into fastboot: the rtc reboot-mode node stores "bootloader"
+	install -Dm755 "$srcdir"/reboot-bootloader -t "$pkgdir"/usr/bin/
+
+	# ALSA UCM for the mt6785-mt6359 card (speaker on TFA9874, rest on MT6359)
+	install -Dm644 -t "$pkgdir"/usr/share/alsa/ucm2/MediaTek/mt6785-begonia/ \
+		"$srcdir"/HiFi.conf \
+		"$srcdir"/init.conf \
+		"$srcdir"/mt6785-begonia.conf
+	mkdir -p "$pkgdir"/usr/share/alsa/ucm2/conf.d/mt6785-mt6359/
+	ln -s ../../MediaTek/mt6785-begonia/mt6785-begonia.conf \
+		"$pkgdir"/usr/share/alsa/ucm2/conf.d/mt6785-mt6359/mt6785-mt6359.conf
+}
+
+openrc() {
+	default_openrc
+	mkdir -p "$subpkgdir"
+}
+
+x11() {
+	# With simpledrm holding the LK splash, mediatek-drm is card1 and panfrost
+	# card0; same files as soc-mediatek-mt8183.
+	install_if="$pkgname xorg-server"
+
+	install -Dm644 "$srcdir"/11-modesetting.conf \
+		-t "$subpkgdir"/usr/share/X11/xorg.conf.d
+	install -Dm644 "$srcdir"/13-panfrost-swapped-dri-nodes.conf \
+		-t "$subpkgdir"/usr/share/X11/xorg.conf.d
+}
+
+xfce4() {
+	# Automatic rotation for the Xfce X11 session. Xfce has none of its own;
+	# rot8 reads raw IIO sysfs without the DT mount-matrix and polls, so this
+	# follows iio-sensor-proxy like GNOME/Phosh do. Same approach as the
+	# asus-z01r board profile (z01r-xfce-autorotate/touch-rotation).
+	pkgdesc="Xiaomi Redmi Note 8 Pro: automatic screen rotation for Xfce"
+	install_if="$pkgname postmarketos-ui-xfce4"
+	depends="iio-sensor-proxy python3 xev xinput xrandr"
+
+	install -Dm755 "$srcdir"/x11-autorotate \
+		"$subpkgdir"/usr/libexec/begonia-x11-autorotate
+	install -Dm644 "$srcdir"/x11-autorotate.desktop \
+		"$subpkgdir"/etc/xdg/autostart/begonia-x11-autorotate.desktop
+}
+
+buffyboard() {
+	# Power key and unblank handling for the framebuffer console UI. keyd
+	# grabs the power key, so the script also switches an X session's
+	# monitor through DPMS when Xorg owns the active VT. Holding the key
+	# for 4 s powers off (keyd timeout()).
+	pkgdesc="Xiaomi Redmi Note 8 Pro: power key for the buffyboard console"
+	install_if="$pkgname postmarketos-ui-buffyboard"
+	depends="keyd"
+
+	install -Dm755 "$srcdir"/console-power-key \
+		"$srcdir"/console-unblank-watch \
+		-t "$subpkgdir"/usr/libexec/
+	install -Dm644 "$srcdir"/console-unblank-watch.service \
+		-t "$subpkgdir"/usr/lib/systemd/system/
+	install -Dm644 "$srcdir"/keyd-power-key.conf \
+		"$subpkgdir"/etc/keyd/begonia-power-key.conf
+}
+
+kernel_csot() {
+	pkgdesc="Kernel for devices with CSOT panel"
+	depends="linux-postmarketos-mediatek-mt6785"
+	provides="$pkgname-kernel-any"
+	provider_priority=2
+	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
+}
+
+kernel_tianma() {
+	pkgdesc="Kernel for devices with Tianma panel"
+	depends="linux-postmarketos-mediatek-mt6785"
+	provides="$pkgname-kernel-any"
+	provider_priority=1
+	devicepkg_subpackage_kernel $startdir $pkgname $subpkgname
 }
 
 sha512sums="
-fd1e2f16accb71086e49311966e9fb41f9c626bfea6e9dc8b649cc0a4cb7935a0ac2fc23da6c5ff7effff0dc33ab3aa7bdcf036be8d56888609bf5bc6c05d6cf  deviceinfo
-d89b08ef9888faae6cb96a378421669e6119023307a3b5a109e18b7f9e2c70e1f8b240ba8f9b9d22d319fa28e416565d06074d34382f482c9b037b7ab3f4861c  kernel-cmdline.conf
-fb17475e434aa5c1c7ee3103ef3dc5bd1d663184764d770f5c4944a2ea1901fc5351296ca5dc8e3dc3bf74aac1718f49b932f8be0b39add770c5851c708482b8  modules-initfs
+2f040005a712337d0dd7fa54f219aa61105cb96a6ddb51d1236a44cb33a69ebb2949da006d6bfb2ffad1e9407b8f1f9d09fcf5ed84481ad7a928011412472d63  60-begonia-usb-runtime-pm.rules
+c2f37c920d941901c7d08ad5b8652527df0cba03be333dec58c4ee1677b49ed504a28874e1a33f57efcb2556479ac93d88bf14e9b57e787c6361b2199d07b734  80-device-xiaomi-begonia.preset
+ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5ccfc01ce4717de0f10b468a9cf0a12102607f292d68cc846  99-begonia-iio-sensor-proxy.rules
+4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
+448a8ee31a5b443db5c6f18b56ec0df379deba3cc24d0b080e4c7d290712586c3e19e3a650610dcfe5d75da7f5f3c84c3fbfdf0e4750db6d3272a791f0abda62  NetworkManager-conf.d-wifi-powersave.conf
+2678a422007e2427009d95d98c8a19e8dc28dbd27a139297f30d677f5f7905fc90ccd012f0e96c5a0057180b7805bd09776c68b8c4e101397891ecfbd8a245ea  console-power-key
+3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
+d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
+e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+41519ad96758e3544666397b10bad10b62cdf7976fe74f25cc47d01af77d7d37dcc2e2b0ac6ec378752bdfafce13dfba395d98e1f1950106eb03c7db1f61bc4d  initfs-hook.sh
+231967b65bda4e98ef3ba737a4a00975a1c40b74c21d1d9274ce0959a6e71f329b008ee94e927c001c096e9fc812eb563b34e9a4ce17cfef91c163fea80e3768  kernel-cmdline.conf
+545a2cc143cc464bc47b6e298a24941372acfa2040a8425dea2d85c25b265d8a0ecaa69abde19ad1550430ea153e4076f11e4f319859cae74349ba0073857941  keyd-power-key.conf
+cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
+dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+8e2a3470d0893fbb3511ad208801ab2d8dd92943d7259dd828097a3fded690564da466ca1fa7c3c02b678d74df6ef5143ec6a91908511c8d024307813f7a35d4  modules-initfs
+778f8b535d99a2b9fa8a55cbfe50bcb2012ba52f64e9be4b0609bebaf26f6fc3f3ebdf878c32b3a342508e26b5cf2057d922e4150b242e9a0d04b1f0a8a1a360  modules-load.conf
+97f1de0ad0aa9b73705835dc707706963c6e48aea27cf7b67f483a73b9ce61cd1fa0bc3cbab15a97858982b51e5672d647aac8adbc209a40b3dd732fde62320f  reboot-bootloader
+da29acf9c3fa8e0003c6082b3dfab11c98ceb1522672f7af9494cf4e324b12a949354fda571e5c9a921540569ebbcf237e91018dc956166d1b2322551a1dece0  x11-autorotate
+3a0d43afe356b4f235467d4423c4f3ddb88632f8ebf3a02fd296ce1d5767efaaad99b10ef450e750eab77a6d979c092020dd52c06bdada81375b5dff6936b3e7  x11-autorotate.desktop
+a21fc69bc090bc408548996530ac9f643fb3695613bd941a28d5f2019fb58afb303b62dc4816ccb5e89731a1fdd0cb0faa8f3697b529b13c28639545b8f7b541  systemd-begonia-watchdog.conf
+2f4ef7c8b1630e3b1d50d1010da2f5fa31f4a13095412d3620d17c7c207ed9f53c23cd1b8e7ce54cd2d786e6741a193afa6102312ca645f555fd5a80ff73caaa  sysctl-begonia-recovery.conf
+64b41e71a7010df4ffffb420326a413ef1aa70486274e29206a417635ba1057136eeb8fa209c7e98a26702520e6acf8575fde15e658556ee66c2987fcce05b74  HiFi.conf
+1724862cb25cf03e6420a42861ddd94846ed3130f8fefc931e0cbbeda90846eceb7e38a3798b10ca4799eb244440f98e7df443c790f39faa34d67d7e24ef5054  init.conf
+bea12bce1ef924288ad1413f5e74fd91d7e6ee82725d05dc8f705e8ab01143dd18cd2533f29466915d7ddb4d27a7cb1a2c331ea29884b64faba0e284437e28b6  mt6785-begonia.conf
+a0b1a1b2a08250d6069d283f574736ec9863c8fad882bc44ed3b61a026813d6ef39d0bd44b7fb57adb596e57f8366c905b468aef20d950fae732fef245e2e563  11-modesetting.conf
+67e94b4afa16450b74ea966eaf56b71ae7a7d2bf56e06e4e9c1b51fde588475c3500090a8e48238b144d3ee688497302f2a1275c4bb3488cf3d2ae1faf345139  13-panfrost-swapped-dri-nodes.conf
 "

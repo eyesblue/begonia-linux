@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Automatic screen rotation
+Comment=Rotate the panel and touchscreen from the accelerometer
+Exec=/usr/libexec/begonia-x11-autorotate DSI-1 spi1.0
+OnlyShowIn=XFCE;

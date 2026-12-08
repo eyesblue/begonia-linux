@@ -1,0 +1,76 @@
+#!/usr/bin/python3
+# Rotate the built-in panel of an X11 session from the iio-sensor-proxy
+# accelerometer orientation and keep the touchscreen mapped to it.
+# Usage: x11-autorotate OUTPUT TOUCHSCREEN
+# Based on the asus-z01r z01r-xfce-autorotate.py and
+# z01r-xfce-touch-rotation.py (same approach, merged into one process).
+import os
+import re
+import selectors
+import signal
+import subprocess
+import sys
+
+ROTATIONS = {
+    "normal": "normal",
+    "left-up": "left",
+    "right-up": "right",
+    "bottom-up": "inverted",
+}
+ORIENTATION = re.compile(r"(?:orientation changed: |orientation: )([a-z-]+)")
+
+
+def run(*cmd):
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   check=False)
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit("usage: x11-autorotate OUTPUT TOUCHSCREEN")
+    output, touch = sys.argv[1], sys.argv[2]
+    if os.environ.get("XDG_SESSION_TYPE") != "x11" or not os.environ.get("DISPLAY"):
+        return
+
+    def stop(_signum, _frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
+
+    env = {**os.environ, "LC_ALL": "C"}
+    # RandR may disable the output during a mode or rotation change, and other
+    # tools (display settings) can rotate too: remap on every screen change.
+    procs = [
+        subprocess.Popen(["monitor-sensor", "--accel"], env=env,
+                         stdout=subprocess.PIPE, text=True),
+        subprocess.Popen(["xev", "-root", "-event", "randr"], env=env,
+                         stdout=subprocess.PIPE, text=True),
+    ]
+    sel = selectors.DefaultSelector()
+    for p in procs:
+        sel.register(p.stdout, selectors.EVENT_READ, p)
+    current = None
+    run("xinput", "map-to-output", touch, output)
+    try:
+        while True:
+            for key, _ in sel.select():
+                line = key.fileobj.readline()
+                if not line:
+                    return
+                if key.data is procs[0]:
+                    match = ORIENTATION.search(line)
+                    rotation = ROTATIONS.get(match[1]) if match else None
+                    if rotation and rotation != current:
+                        current = rotation
+                        run("xrandr", "--output", output, "--rotate", rotation)
+                elif line.startswith("RRScreenChangeNotify event,"):
+                    run("xinput", "map-to-output", touch, output)
+    finally:
+        for p in procs:
+            if p.poll() is None:
+                p.terminate()
+
+
+if __name__ == "__main__":
+    main()

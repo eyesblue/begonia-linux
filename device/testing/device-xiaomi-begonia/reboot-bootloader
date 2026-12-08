@@ -1,0 +1,7 @@
+#!/bin/sh
+# Reboot into the bootloader (fastboot mode); LK reads the reboot reason
+# that the rtc reboot-mode node stores for "bootloader".
+if [ "$(id -u)" = 0 ]; then
+	exec systemctl --reboot-argument=bootloader reboot
+fi
+exec sudo systemctl --reboot-argument=bootloader reboot
