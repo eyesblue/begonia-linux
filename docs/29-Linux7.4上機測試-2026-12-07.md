@@ -198,3 +198,21 @@
   - boot -4 共出現 3 次，每次內容相同，都緊接在螢幕切換或關機之後。
   - 用 DPMS 和 fb0 blank 各試 5 次與 3 次都沒有重現。
   - 推測原因：`nvt_ts_start()` 先 `enable_irq()`，之後才放開 reset 並上傳韌體，可能讀到韌體開機期間的資料。需要在場觸控重現。
+
+### 觸控中斷順序修正（kernel 7.4_rc5-r2，2026-12-08）
+
+- 修正：`0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch`，`nvt_ts_start()` 改成韌體上傳完成（驅動會輪詢開機狀態）後才 `enable_irq()`；上傳失敗的錯誤路徑也不再需要 `disable_irq()`。
+- 上游搜尋：
+  - Linux v7.4-rc5 `novatek-nvt-ts.c`：只有 I2C、韌體在 flash，沒有上傳步驟。
+  - mt6785-mainline（kalpak main）：SPI 與韌體上傳支援來自這裡，中斷順序相同，沒有更新的修正。
+  - 原廠 nt36xxx：resume 時韌體起來後才開中斷。
+- 建置：pmaports `begonia-7.4` 3870ec1a27，repo `pmaports-patches/linux-7.4/0027-…`。核心 commit 也 cherry-pick 到 VM 的 `wt-73`。
+- 換裝前 boot 備份：`local/backups/boot-7.4rc5-r1-d25-20261208.img`（sha256 `c1d1abd9…`，與手機分割區一致）。
+- 實機 r2：
+  - 開機 `running`，warn＋err 20 行，與 r1 相同。
+  - 觸控 `spi1.0` 正常註冊。
+  - DPMS（`xset dpms force off/on`）關開 5 次：每次 SPI 中斷 +73，表示觸控韌體有重新上傳；沒有出現 `slot N` 警告。
+- 注意：`/sys/class/graphics/fb0/blank` 關開不會觸發觸控重新啟動（SPI 中斷數不變）。前面 r1 用 fb0 blank 做的 3 次重現測試其實沒有測到這條路徑。
+- 待在場：
+  - 螢幕關開期間及之後實際觸控，確認觸控正常、沒有警告。
+  - 這組警告原本就是偶發，要長時間使用觀察才能確認根治。

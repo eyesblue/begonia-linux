@@ -1,0 +1,121 @@
+From 3870ec1a273345d818bbed7145dea71a5d091f70 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 8 Dec 2026 16:32:35 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: 7.4_rc5-r2, touch IRQ
+ after firmware boot
+
+- 0222 Input: novatek-nvt-ts - enable the interrupt after the firmware
+  has booted
+  nvt_ts_start() enabled the interrupt before releasing reset and
+  uploading the firmware, so the handler could read boot data from the
+  touch buffer and log bursts of "slot N out of range" / "unknown
+  state" when the panel is prepared again. The stock nt36xxx driver
+  enables the interrupt only after the firmware is up.
+
+Upstream searched: Linux v7.4-rc5 novatek-nvt-ts.c (I2C, firmware in
+flash, no upload step); mt6785-mainline (kalpak main), which carries the
+SPI/upload support and has the same ordering; stock nt36xxx resume.
+
+Tested on begonia: boots, system running, warn+err unchanged (20);
+5 DPMS off/on cycles each re-uploaded the firmware (SPI IRQ +73) with
+no "slot" warnings. Touch input during the cycle still to be checked
+in person.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...t-ts-enable-the-interrupt-after-the-.patch | 55 +++++++++++++++++++
+ .../APKBUILD                                  |  4 +-
+ 2 files changed, 58 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch
+new file mode 100644
+index 0000000000..f3ef941d81
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch
+@@ -0,0 +1,55 @@
++From 2e72ab23c005efbdad3116a8ab2d9ec4d35f23b5 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 8 Dec 2026 15:52:19 +0800
++Subject: [PATCH] Input: novatek-nvt-ts - enable the interrupt after the
++ firmware has booted
++
++nvt_ts_start() enabled the interrupt before releasing reset and
++uploading the firmware. On the SPI NT36672A of the Redmi Note 8 Pro the
++handler can then run while the uploaded firmware starts and read boot
++data from the touch buffer, logging a burst of "slot N out of range"
++and "slot N unknown state" warnings when the panel is prepared again.
++
++Enable the interrupt only after the firmware upload, which polls for the
++boot status, has completed. Without firmware upload (I2C) nothing
++changes apart from enable_irq() following the reset release.
++
++Upstream novatek-nvt-ts.c (I2C, firmware in flash) has no upload step;
++the SPI and upload support is out of tree (mt6785-mainline).
++---
++ drivers/input/touchscreen/novatek-nvt-ts-core.c | 9 +++++++--
++ 1 file changed, 7 insertions(+), 2 deletions(-)
++
++diff --git a/drivers/input/touchscreen/novatek-nvt-ts-core.c b/drivers/input/touchscreen/novatek-nvt-ts-core.c
++index 696f422d18..554b10a0d3 100644
++--- a/drivers/input/touchscreen/novatek-nvt-ts-core.c
+++++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
++@@ -107,18 +107,23 @@ static int nvt_ts_start(struct input_dev *dev)
++ 		return ret;
++ 	}
++ 
++-	enable_irq(data->irq);
++ 	gpiod_set_value_cansleep(data->reset_gpio, 0);
++ 
+++	/*
+++	 * Keep the interrupt off until the uploaded firmware has booted:
+++	 * the controller toggles its interrupt line while it starts, and
+++	 * the touch buffer then holds boot data, not touch reports.
+++	 */
++ 	ret = nvt_ts_upload_firmware(data);
++ 	if (ret) {
++ 		dev_err(data->dev, "failed to upload firmware: %d\n", ret);
++-		disable_irq(data->irq);
++ 		gpiod_set_value_cansleep(data->reset_gpio, 1);
++ 		regulator_bulk_disable(ARRAY_SIZE(data->regulators), data->regulators);
++ 		return ret;
++ 	}
++ 
+++	enable_irq(data->irq);
+++
++ 	return 0;
++ }
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 701ae2d952..abb508c381 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4_rc5
+-pkgrel=1
++pkgrel=2
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -268,6 +268,7 @@ source="
+ 	0219-begonia-wifi-gen4m-build-on-Linux-7.4.patch
+ 	0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch
+ 	0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch
++	0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -525,4 +526,5 @@ cc793e1c467173364045d33ec3a624395dd174d2af2f9b1a729ff1107b00ff51d4f6aa8e8c653a06
+ 60c7460e0486c97ff23997b129de43ca18e90cd7d92ab6258aef2962227b1ea45aee25c7356510d51000728b2a0f18fd41bc2ed4812cad4ff3d987ca65b40a81  0219-begonia-wifi-gen4m-build-on-Linux-7.4.patch
+ 31c471a4d6c4cb2f3b9e60c5dcd867097d2b869e969c41857b2675249d4954b0f1448620844f43a6625aa9e25d1c4c42b05d591ca14cd2fab9e448e5cfbfd832  0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch
+ 66cfbed751f3ab9830d0efc70974346efbe3bb7507751ccbd1b379458aef030e05f5535a6efb68d8853fa0410ee0f6650ad44a70169be87d452d2b8ef7530a71  0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch
++14bf1093cbe531b335c8322a4d9e96041833ff53a388696287b1e999af55fffd6e9a9e90394b6f40b8fae8b2a7a5bf39816c95a8bf439776701f8609b567ce0a  0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch
+ "
+-- 
+2.43.0
+
