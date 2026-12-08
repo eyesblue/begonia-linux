@@ -1,0 +1,45 @@
+From 45604013f1108692ef25e082ab31525e2a2fe203 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 07:42:57 +0800
+Subject: [PATCH] bluetooth: upower: remove the D-Bus filter and matches on
+ free
+
+pa_upower_backend_free() frees the backend but leaves its filter
+function and signal matches on the shared system bus connection. A
+UPower NameOwnerChanged or PropertiesChanged signal that arrives while
+the daemon shuts down then runs filter_cb() on the freed backend and
+fires a hook on the freed discovery object:
+
+  Assertion pa_atomic_load(&(y)->_ref) > 0 failed at
+  bluez5-util.c:2207, function pa_bluetooth_discovery_hook()
+
+Remove the matches and the filter, as the constructor does on its error
+paths.
+---
+ src/modules/bluetooth/upower.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/modules/bluetooth/upower.c b/src/modules/bluetooth/upower.c
+index eb60d0c..4accf44 100644
+--- a/src/modules/bluetooth/upower.c
++++ b/src/modules/bluetooth/upower.c
+@@ -293,6 +293,16 @@ void pa_upower_backend_free(pa_upower_backend *backend) {
+ 
+     pa_dbus_free_pending_list(&backend->pending);
+ 
++    /* The bus connection is shared and outlives this backend: stop
++     * delivering UPower signals to it before freeing it. */
++    pa_dbus_remove_matches(pa_dbus_connection_get(backend->connection),
++            "type='signal',sender='" DBUS_SERVICE_DBUS "',interface='" DBUS_INTERFACE_DBUS "',member='NameOwnerChanged',"
++            "arg0='" UPOWER_SERVICE "'",
++            "type='signal',sender='" UPOWER_SERVICE "',interface='" DBUS_INTERFACE_PROPERTIES "',member='PropertiesChanged'",
++            NULL);
++
++    dbus_connection_remove_filter(pa_dbus_connection_get(backend->connection), filter_cb, backend);
++
+     pa_dbus_connection_unref(backend->connection);
+ 
+     pa_xfree(backend);
+-- 
+2.43.0
+
