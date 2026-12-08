@@ -4,7 +4,7 @@ maintainer="Achill Gilgenast <achill@achill.org>"
 pkgname=networkmanager
 _pkgver=1.58.0
 pkgver=9999$_pkgver
-pkgrel=2
+pkgrel=3
 pkgdesc="Network Management daemon"
 url="https://wiki.gnome.org/Projects/NetworkManager"
 # armhf: pmb#2618
@@ -83,6 +83,7 @@ source="$pkgname-$_pkgver.tar.gz::https://github.com/NetworkManager/NetworkManag
 	$pkgname.conf
 	$pkgname.rules
 	2469.patch
+	nm-initrd-generator-posix-sh.patch
 	"
 builddir="$srcdir/NetworkManager-$_pkgver"
 
@@ -248,4 +249,5 @@ sha512sums="
 0f79016bf717dea43830962f524deae8d1cedc274376e40bd912ebe63208c5b1c3b7a5aa14379da19020c587dbd5588df2f0066ca1540070a226983a43e4159b  networkmanager.conf
 9820ed2ead0af689644842de57657bb10330a1eaff0e85b21ae9913f55e399e47d8b41b0a12956f30de80272b4424c6e55f33acbc88e156879003a260bf576f6  networkmanager.rules
 cea8057ffec270eb25a37f00c142c76f69da062a8ab5fb40691ed14f85056c0d0b4a45adf900ddac25b518cb7e2a60c5c990c5860d9a8743d02713eee6facf28  2469.patch
+0932ec6b252fe740923ab022ef807a9904319dbe91defc883dfe169cd89994cf9ce7d4e2b80e26e40ac34d9b9d32e0ac539984f7fd3612fbf46d0cc8764c1952  nm-initrd-generator-posix-sh.patch
 "
