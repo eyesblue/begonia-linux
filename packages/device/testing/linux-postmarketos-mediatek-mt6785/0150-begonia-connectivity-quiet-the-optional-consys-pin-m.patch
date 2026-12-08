@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 22:38:24 +0800
+Subject: [PATCH 150/219] begonia: connectivity: quiet the optional consys pin
+ messages
+
+The consys node has no pinctrl on begonia: its only use is the GPS LNA
+pin, and GPS is not supported. The SoC (CONNSYS) variant also has no
+host I2S or GPS sync pin, and the stubs for them warn on every Wi-Fi or
+Bluetooth power-up. None of this is an error; log the missing pinctrl
+once at info level and the rest at debug level.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 2603cbcc67aa18c3582603e08a076416f400a95e)
+---
+ .../common/common_main/platform/mtk_wcn_consys_hw.c         | 2 +-
+ .../common/common_main/platform/wmt_plat_alps.c             | 6 +++---
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
+index d659780e48..a5936f13b3 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
+@@ -417,7 +417,7 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
+ 
+ 	consys_pinctrl = devm_pinctrl_get(&pdev->dev);
+ 	if (IS_ERR(consys_pinctrl)) {
+-		WMT_PLAT_PR_ERR("cannot find consys pinctrl.\n");
++		WMT_PLAT_PR_INFO("no consys pinctrl (GPS LNA pin unused)\n");
+ 		consys_pinctrl = NULL;
+ 	}
+ 
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
+index 8a057249d0..7a3bcb99cc 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
+@@ -1282,7 +1282,7 @@ static INT32 wmt_plat_cmb_i2s_ctrl(ENUM_PIN_STATE state)
+ 
+ static INT32 wmt_plat_soc_i2s_ctrl(ENUM_PIN_STATE state)
+ {
+-	WMT_PLAT_PR_WARN("host i2s pin not defined!!!\n");
++	WMT_PLAT_PR_DBG("host i2s pin not defined\n");
+ 
+ 	return 0;
+ }
+@@ -1331,7 +1331,7 @@ static INT32 wmt_plat_cmb_gps_sync_ctrl(ENUM_PIN_STATE state)
+ 
+ static INT32 wmt_plat_soc_gps_sync_ctrl(ENUM_PIN_STATE state)
+ {
+-	WMT_PLAT_PR_WARN("host gps sync pin not defined!!!\n");
++	WMT_PLAT_PR_DBG("host gps sync pin not defined\n");
+ 
+ 	return 0;
+ }
+@@ -1379,7 +1379,7 @@ static INT32 wmt_plat_soc_gps_lna_ctrl(ENUM_PIN_STATE state)
+ 	WMT_PLAT_PR_DBG("ENTER++\n");
+ 	consys_pinctrl = mtk_wcn_consys_get_pinctrl();
+ 	if (!consys_pinctrl) {
+-		WMT_PLAT_PR_ERR("get consys pinctrl fail\n");
++		WMT_PLAT_PR_DBG("no consys pinctrl for the GPS LNA pin\n");
+ 		return 0;
+ 	}
+ 
+-- 
+2.43.0
+

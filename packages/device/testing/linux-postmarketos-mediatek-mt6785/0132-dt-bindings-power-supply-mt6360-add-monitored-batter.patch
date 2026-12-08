@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 10:13:40 +0800
+Subject: [PATCH 132/219] dt-bindings: power: supply: mt6360: add
+ monitored-battery
+
+The charger now programs its constant charge current/voltage and the
+charge termination current from a simple-battery node, like bq256xx and
+other chargers. Document the property; begonia uses it and dtbs_check
+reported it as unexpected.
+
+Upstream: mainline mt6360_charger.yaml has no monitored-battery; the
+property itself is the standard one from power-supply bindings.
+
+(cherry picked from commit 3335619d9cf2e6eb8ad841c35476b07af956e4be)
+---
+ .../devicetree/bindings/power/supply/mt6360_charger.yaml    | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
+index 3e86890192..f425e1f575 100644
+--- a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
++++ b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
+@@ -17,6 +17,12 @@ properties:
+   compatible:
+     const: mediatek,mt6360-chg
+ 
++  monitored-battery:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description:
++      Phandle to a simple-battery node. Its constant charge current/voltage
++      and charge termination current are programmed into the charger.
++
+   richtek,vinovp-microvolt:
+     description: Maximum CHGIN regulation voltage in uV.
+     enum: [ 5500000, 6500000, 11000000, 14500000 ]
+-- 
+2.43.0
+

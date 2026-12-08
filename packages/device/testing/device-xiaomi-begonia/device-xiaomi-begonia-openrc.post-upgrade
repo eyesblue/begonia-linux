@@ -1,0 +1,3 @@
+#!/bin/sh
+rc-update -q add mediatek-wifi default
+exit 0

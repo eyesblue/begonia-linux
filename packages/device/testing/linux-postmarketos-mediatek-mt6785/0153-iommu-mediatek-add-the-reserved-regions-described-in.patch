@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 04:48:09 +0800
+Subject: [PATCH 153/219] iommu/mediatek: add the reserved regions described in
+ the device tree
+
+mtk_iommu_get_resv_regions() only reports the driver's own IOVA
+holes, so reserved-memory regions with "iommu-addresses" (the generic
+binding handled by of_iommu_get_resv_regions()) are ignored on MediaTek.
+Call iommu_dma_get_resv_regions() as apple-dart, arm-smmu, arm-smmu-v3
+and virtio-iommu do, so that e.g. a framebuffer the bootloader keeps
+scanning out can be identity-mapped for the display until the display
+driver takes over.
+
+The core installs IOMMU_RESV_DIRECT regions before the first device is
+attached to the default domain, but this driver only allocates the
+domain's page table at attach time, so map/iova_to_phys dereferenced a
+NULL io_pgtable (oops in mtk_iommu_iova_to_phys() from
+iommu_create_device_direct_mappings() during mtk_iommu_probe()). Return
+an error from map (and nothing from unmap/iova_to_phys) until the page
+table exists; iommu_setup_default_domain() then installs the direct
+mappings again after attaching, as it does for other drivers that
+cannot map before attach.
+
+On the Redmi Note 8 Pro (MT6785) LK leaves OVL0/OVL0_2L reading the
+boot splash; once the IOMMU translates, about ten
+"fault type=0x5 ... larb=0 port=3" are logged at every boot.
+
+Upstream searched: linux-next drivers/iommu (no MediaTek change),
+"iommu: Support mappings/reservations in reserved-memory regions"
+(Thierry Reding, merged for Tegra), the "Drivers are supposed to allow
+mappings to be installed in a domain before device attachment" retry in
+iommu_setup_default_domain().
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit a0601c6759a9999738cdc29ee97ad129d8a60088)
+---
+ drivers/iommu/mtk_iommu.c | 22 +++++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
+index 93e78d4673..a0d512497c 100644
+--- a/drivers/iommu/mtk_iommu.c
++++ b/drivers/iommu/mtk_iommu.c
+@@ -35,6 +35,8 @@
+ 
+ #include <dt-bindings/memory/mtk-memory-port.h>
+ 
++#include "dma-iommu.h"
++
+ #define REG_MMU_PT_BASE_ADDR			0x000
+ 
+ #define REG_MMU_INVALIDATE			0x020
+@@ -815,6 +817,14 @@ static int mtk_iommu_map(struct iommu_domain *domain, unsigned long iova,
+ {
+ 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
+ 
++	/*
++	 * The page table is set up when the first device is attached. The
++	 * core installs IOMMU_RESV_DIRECT regions before attaching and retries
++	 * after attaching when that fails, so fail instead of crashing.
++	 */
++	if (!dom->iop)
++		return -ENODEV;
++
+ 	/* The "4GB mode" M4U physically can not use the lower remap of Dram. */
+ 	if (dom->bank->parent_data->enable_4GB)
+ 		paddr |= BIT_ULL(32);
+@@ -829,6 +839,9 @@ static size_t mtk_iommu_unmap(struct iommu_domain *domain,
+ {
+ 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
+ 
++	if (!dom->iop)
++		return 0;
++
+ 	iommu_iotlb_gather_add_range(gather, iova, pgsize * pgcount);
+ 	return dom->iop->unmap_pages(dom->iop, iova, pgsize, pgcount, gather);
+ }
+@@ -865,6 +878,9 @@ static phys_addr_t mtk_iommu_iova_to_phys(struct iommu_domain *domain,
+ 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
+ 	phys_addr_t pa;
+ 
++	if (!dom->iop)
++		return 0;
++
+ 	pa = dom->iop->iova_to_phys(dom->iop, iova);
+ 	if (IS_ENABLED(CONFIG_PHYS_ADDR_T_64BIT) &&
+ 	    dom->bank->parent_data->enable_4GB &&
+@@ -1035,7 +1051,7 @@ static void mtk_iommu_get_resv_regions(struct device *dev,
+ 	int prot = IOMMU_WRITE | IOMMU_READ;
+ 
+ 	if ((int)regionid < 0)
+-		return;
++		goto dt_regions;
+ 	curdom = data->plat_data->iova_region + regionid;
+ 	for (i = 0; i < data->plat_data->iova_region_nr; i++) {
+ 		resv = data->plat_data->iova_region + i;
+@@ -1053,6 +1069,10 @@ static void mtk_iommu_get_resv_regions(struct device *dev,
+ 
+ 		list_add_tail(&region->list, head);
+ 	}
++
++dt_regions:
++	/* Regions described in the device tree, e.g. a bootloader framebuffer */
++	iommu_dma_get_resv_regions(dev, head);
+ }
+ 
+ static const struct iommu_ops mtk_iommu_ops = {
+-- 
+2.43.0
+

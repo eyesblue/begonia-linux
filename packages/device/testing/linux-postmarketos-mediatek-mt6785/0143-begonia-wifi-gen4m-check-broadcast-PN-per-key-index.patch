@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 20:34:49 +0800
+Subject: [PATCH 143/219] begonia: wifi: gen4m: check broadcast PN per key
+ index
+
+qmHandleRxReplay() checked every group-addressed frame against the PN
+record of the most recently installed group key, whatever key index
+the frame carried. On a group rekey the AP keeps transmitting with the
+old key for a while, so the first such frame seeds the new key's
+record with the old key's PN. Once the AP switches to the new key, whose
+PN starts again from zero, every broadcast and multicast frame is
+dropped as a replay ("Drop BC replay packet!"). ARP requests and IPv6
+neighbour solicitations no longer reach the host, so other machines
+cannot reach the phone until it talks to them first; this matched the
+"unreachable after idling" reports, which each followed the AP's hourly
+GTK rekey.
+
+Keep the PN per key index, as mac80211 does (ieee80211_key rx_pn,
+checked against the frame's own key index); nicCmdEventSetAddKey()
+already resets the record of the index being installed.
+
+Upstream searched: mainline mt76/mac80211 (per-key RX PN), other gen4m
+copies indexed on the web (mt7668-wifi-mod only moves the call site);
+no gen4m fix found. Not confirmed whether newer MediaTek gen4m drops
+fixed it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 7af4dc2661f42c0c9601cd4812e0a05c5c7f4c4b)
+---
+ .../connectivity/wlan/gen4m/nic/que_mgt.c         | 15 ++++++++-------
+ 1 file changed, 8 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c
+index 68bb17d862..6ee16b9929 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c
+@@ -8377,13 +8377,14 @@ u_int8_t qmHandleRxReplay(struct ADAPTER *prAdapter,
+ 
+ 	prDetRplyInfo = aisGetDetRplyInfo(prAdapter,
+ 		secGetBssIdxByRfb(prAdapter, prSwRfb));
+-	/* TODO : Need check fw rekey while fw rekey event. */
+-	if (ucKeyID != prDetRplyInfo->ucCurKeyId) {
+-		DBGLOG(QM, TRACE,
+-			"use last keyID while detect replay information.(0x%x->0x%x)\n",
+-			prDetRplyInfo->ucCurKeyId, ucKeyID);
+-		ucKeyID = prDetRplyInfo->ucCurKeyId;
+-	}
++	/*
++	 * Track the PN per key index, as mac80211 does. During a group
++	 * rekey the AP keeps sending with the old key for a while; checking
++	 * those frames against the new key's record seeds it with the old
++	 * key's (large) PN, and every frame under the new key, whose PN
++	 * starts again from zero, is then dropped as a replay: broadcast
++	 * and multicast (ARP, ND) stop until the new PN catches up.
++	 */
+ 
+ 	if (prDetRplyInfo->arReplayPNInfo[ucKeyID].fgFirstPkt) {
+ 		prDetRplyInfo->arReplayPNInfo[ucKeyID].fgFirstPkt = FALSE;
+-- 
+2.43.0
+

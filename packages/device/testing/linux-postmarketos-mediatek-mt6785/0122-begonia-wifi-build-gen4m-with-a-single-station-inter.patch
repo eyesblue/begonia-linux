@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 06:46:20 +0800
+Subject: [PATCH 122/219] begonia-wifi: build gen4m with a single station
+ interface
+
+With CFG_SUPPORT_DUAL_STA the driver registers a second station netdev
+(wlan1) next to wlan0. It only serves Android STA+STA concurrency, which
+nothing on Linux uses; NetworkManager would otherwise treat it as a
+second Wi-Fi adapter. Build one station interface (KAL_AIS_NUM = 1),
+the gen4m default, so the extra netdevs left are p2p0 and ap0, whose
+names do not depend on other Wi-Fi adapters.
+
+(cherry picked from commit ec450b64ec8017208c531be3e873ecf4b0542690)
+---
+ drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile b/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile
+index 7d141026fb..4a4550a08d 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile
+@@ -58,7 +58,7 @@ ccflags-y += -DCFG_WIFI_IP_SET=2
+ ccflags-y += -DCFG_BUILT_IN_DRIVER=0
+ ccflags-y += -DCONFIG_WLAN_DRV_BUILD_IN=0
+ ccflags-y += -DCFG_ENABLE_HOST_BUS_TIMEOUT=0
+-ccflags-y += -DCFG_SUPPORT_DUAL_STA=1
++ccflags-y += -DCFG_SUPPORT_DUAL_STA=0
+ ccflags-y += -DCFG_SUPPORT_CHNL_CONFLICT_REVISE=0
+ ccflags-y += -DCFG_SUPPORT_AEE=0
+ ccflags-y += -DBUILD_QA_DBG=0
+-- 
+2.43.0
+

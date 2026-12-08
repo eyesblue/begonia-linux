@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 11:06:52 +0800
+Subject: [PATCH 169/219] ASoC: mediatek: mt6359-accdet: Add compatible
+ property
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The MFD core already registers the "mt6359-accdet" cell with
+of_compatible "mediatek,mt6359-accdet" (upstream commit 1b9e922a8df9),
+but the platform driver is called "pmic-codec-accdet" and has no OF
+match table, so it never binds to that cell.
+
+Backport of patch 3/19 of "Get mt6359-accdet ready for usage in
+Devicetree" v4 by Nícolas F. R. A. Prado (Reviewed-by AngeloGioacchino
+Del Regno, not applied upstream as of 7.1), with the table made static
+as asked by the kernel test robot on v3.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 7726ab38b6cb09975bbda39495d3de7acfd54c31)
+---
+ sound/soc/codecs/mt6359-accdet.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/sound/soc/codecs/mt6359-accdet.c b/sound/soc/codecs/mt6359-accdet.c
+index 2ffff27248..6f2374b7b1 100644
+--- a/sound/soc/codecs/mt6359-accdet.c
++++ b/sound/soc/codecs/mt6359-accdet.c
+@@ -52,6 +52,12 @@
+ #define ACCDET_DIGITAL_FASTDISCHARGE	BIT(13)
+ #define ACCDET_AD_FASTDISCHRAGE		BIT(14)
+ 
++static const struct of_device_id accdet_of_match[] = {
++	{ .compatible = "mediatek,mt6359-accdet" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, accdet_of_match);
++
+ static struct platform_driver mt6359_accdet_driver;
+ static const struct snd_soc_component_driver mt6359_accdet_soc_driver;
+ 
+@@ -1048,6 +1054,7 @@ static int mt6359_accdet_probe(struct platform_device *pdev)
+ static struct platform_driver mt6359_accdet_driver = {
+ 	.driver = {
+ 		.name = "pmic-codec-accdet",
++		.of_match_table = accdet_of_match,
+ 	},
+ 	.probe = mt6359_accdet_probe,
+ };
+-- 
+2.43.0
+

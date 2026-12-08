@@ -1,0 +1,12 @@
+[Unit]
+Description=MediaTek MT6785 internal Wi-Fi (WMT/gen4m)
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/mediatek-wifi start
+ExecStop=/usr/libexec/mediatek-wifi stop
+
+[Install]
+WantedBy=multi-user.target

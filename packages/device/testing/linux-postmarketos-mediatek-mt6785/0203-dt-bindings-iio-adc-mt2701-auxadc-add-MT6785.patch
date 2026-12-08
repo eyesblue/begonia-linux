@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 07:38:32 +0800
+Subject: [PATCH 203/219] dt-bindings: iio: adc: mt2701-auxadc: add MT6785
+
+The MT6785 AUXADC is handled like the MT6765 one: the vendor kernel
+uses a "mediatek,mt6768-auxadc" match with the same settings as the
+upstream mt6765 data (sample data calibration, no global idle check).
+Add "mediatek,mt6785-auxadc" with "mediatek,mt6765-auxadc" as fallback.
+
+Upstream sources checked: Linux 7.3 mt6577_auxadc.c and this binding,
+the vendor MT6785 DT (auxadc@11001000) and its mt6577_auxadc.c.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../devicetree/bindings/iio/adc/mediatek,mt2701-auxadc.yaml   | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/iio/adc/mediatek,mt2701-auxadc.yaml b/Documentation/devicetree/bindings/iio/adc/mediatek,mt2701-auxadc.yaml
+index 750e1e837f..c37dcb5ae7 100644
+--- a/Documentation/devicetree/bindings/iio/adc/mediatek,mt2701-auxadc.yaml
++++ b/Documentation/devicetree/bindings/iio/adc/mediatek,mt2701-auxadc.yaml
+@@ -32,6 +32,10 @@ properties:
+           - enum:
+               - mediatek,mt7623-auxadc
+           - const: mediatek,mt2701-auxadc
++      - items:
++          - enum:
++              - mediatek,mt6785-auxadc
++          - const: mediatek,mt6765-auxadc
+       - items:
+           - enum:
+               - mediatek,mt7981-auxadc
+-- 
+2.43.0
+

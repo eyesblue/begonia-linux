@@ -1,0 +1,55 @@
+From 2e72ab23c005efbdad3116a8ab2d9ec4d35f23b5 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 8 Dec 2026 15:52:19 +0800
+Subject: [PATCH] Input: novatek-nvt-ts - enable the interrupt after the
+ firmware has booted
+
+nvt_ts_start() enabled the interrupt before releasing reset and
+uploading the firmware. On the SPI NT36672A of the Redmi Note 8 Pro the
+handler can then run while the uploaded firmware starts and read boot
+data from the touch buffer, logging a burst of "slot N out of range"
+and "slot N unknown state" warnings when the panel is prepared again.
+
+Enable the interrupt only after the firmware upload, which polls for the
+boot status, has completed. Without firmware upload (I2C) nothing
+changes apart from enable_irq() following the reset release.
+
+Upstream novatek-nvt-ts.c (I2C, firmware in flash) has no upload step;
+the SPI and upload support is out of tree (mt6785-mainline).
+---
+ drivers/input/touchscreen/novatek-nvt-ts-core.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/input/touchscreen/novatek-nvt-ts-core.c b/drivers/input/touchscreen/novatek-nvt-ts-core.c
+index 696f422d18..554b10a0d3 100644
+--- a/drivers/input/touchscreen/novatek-nvt-ts-core.c
++++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
+@@ -107,18 +107,23 @@ static int nvt_ts_start(struct input_dev *dev)
+ 		return ret;
+ 	}
+ 
+-	enable_irq(data->irq);
+ 	gpiod_set_value_cansleep(data->reset_gpio, 0);
+ 
++	/*
++	 * Keep the interrupt off until the uploaded firmware has booted:
++	 * the controller toggles its interrupt line while it starts, and
++	 * the touch buffer then holds boot data, not touch reports.
++	 */
+ 	ret = nvt_ts_upload_firmware(data);
+ 	if (ret) {
+ 		dev_err(data->dev, "failed to upload firmware: %d\n", ret);
+-		disable_irq(data->irq);
+ 		gpiod_set_value_cansleep(data->reset_gpio, 1);
+ 		regulator_bulk_disable(ARRAY_SIZE(data->regulators), data->regulators);
+ 		return ret;
+ 	}
+ 
++	enable_irq(data->irq);
++
+ 	return 0;
+ }
+ 
+-- 
+2.43.0
+

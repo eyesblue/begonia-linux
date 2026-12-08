@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 22:39:15 +0800
+Subject: [PATCH 151/219] begonia: connectivity: accept an explicit WMT
+ power-on when WMT is on
+
+mtk_wcn_wmt_func_ctrl() queues a separate WMT power-on before a Wi-Fi
+function-on when it sees WMT not yet FUNC_ON. When Bluetooth is being
+brought up at the same time (both are started at boot), WMT is FUNC_ON
+by the time the queued op runs, and opfunc_pwr_on() logs "already
+powered on", asserts and fails the op; Wi-Fi then comes up anyway.
+Ops run one at a time in the wmtd thread, so check there: if WMT is
+already FUNC_ON, the power-on has nothing to do and succeeds. The
+internal callers only power on when WMT is not FUNC_ON, so they are not
+affected.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 7412a457de5ed4988cb7a826a6d7934d6cce9607)
+---
+ .../connectivity/common/common_main/core/wmt_core.c   | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
+index 12edb8a647..3157331597 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
+@@ -1144,6 +1144,17 @@ static INT32 opfunc_pwr_on(P_WMT_OP pWmtOp)
+ 	ULONG ctrlPa2;
+ 	INT32 retry = WMT_PWRON_RTY_DFT;
+ 
++	/*
++	 * The explicit power-on that mtk_wcn_wmt_func_ctrl() queues before a
++	 * Wi-Fi function-on can run after another function (Bluetooth) has
++	 * already brought WMT up; that is not an error. The internal callers
++	 * only power on when WMT is not FUNC_ON.
++	 */
++	if (gMtkWmtCtx.eDrvStatus[WMTDRV_TYPE_WMT] == DRV_STS_FUNC_ON) {
++		WMT_DBG_FUNC("WMT-CORE: already on\n");
++		return 0;
++	}
++
+ 	if (gMtkWmtCtx.eDrvStatus[WMTDRV_TYPE_WMT] != DRV_STS_POWER_OFF) {
+ 		WMT_ERR_FUNC("WMT-CORE: already powered on, WMT DRV_STS_[0x%x]\n",
+ 			     gMtkWmtCtx.eDrvStatus[WMTDRV_TYPE_WMT]);
+-- 
+2.43.0
+

@@ -1,0 +1,189 @@
+# 版本時間線
+
+[回移植文件索引](README.md)
+
+依日期列出 kernel 套件 `linux-postmarketos-mediatek-mt6785`、裝置套件 `device-xiaomi-begonia` 與其他自訂套件每個版本（pkgrel）做了什麼、對應哪份文件。補丁編號都註明 kernel 系列（7.1／7.3／7.4 各自編號，見 [KERNEL-MIGRATION](KERNEL-MIGRATION.md) KMIG-06）。文件中找不到內容的版本標「紀錄缺漏」。日期以開發紀錄與 repo 提交日期為準（台灣時間）。
+
+## 現況一覽
+
+| 功能 | 狀態 | 相關補丁／套件 | 最後驗證 |
+| --- | --- | --- | --- |
+| 目前 kernel | ✅ 可用 | 7.4_rc5-r2（實機）；7.4_rc5-r3（發布版配方，只改 config，2026-12-08 建置中） | 2026-12-08 |
+| 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r25 | 2026-12-08 |
+| 韌體 | ✅ 可用 | `firmware-xiaomi-begonia` 20260618-r1 | 2026-12-08（r1 內容紀錄缺漏） |
+| 其他 | ✅ 可用 | buffybox 3.6.0-r2、postmarketos-ui-buffyboard 4-r2、networkmanager r3、temp/pulseaudio 17.0-r99、temp/onboard 1.4.4.5-r99 | 2026-12-08 |
+
+## 硬體與驅動
+
+（不適用；各硬體見子系統頁。）
+
+## 問題與解法
+
+本頁是時間線，不列問題項。下表每列為一個版本。
+
+### 2026-11-30：6.16 基礎、內建 Wi-Fi、重開進 fastboot
+
+| 日期 | 套件 | 版本 | 內容 | 文件 |
+| --- | --- | --- | --- | --- |
+| 11-30 | kernel | 6.16.4（Nura 原版） | mt6785-mainline/linux 6.16 分支；起點 | [docs/05](../05-Linux7.4移植評估-2026-11-30.md) |
+| — | kernel | 6.16.4-r1 | 紀錄缺漏 | — |
+| 11-30 | kernel | 6.16.4-r2 | 改用 minorum/linux `3a1ea769`（MR !2 內建 Wi-Fi）、clang `(void)` 補丁、WMT／gen4m／BTIF、`CFG80211_WEXT`、OTG 周邊 config | [docs/03](../03-WiFi與OTG最小整合-2026-11-30.md) |
+| 11-30 | firmware | 20260618-r0 | 來源改 firmware MR !1 `33aa9fe1`，新增 `-connectivity` 子套件 | [docs/03](../03-WiFi與OTG最小整合-2026-11-30.md) |
+| 11-30 | device | 6-r1 | 相依 connectivity 韌體；`mediatek-wifi` 服務（OpenRC＋systemd） | [docs/03](../03-WiFi與OTG最小整合-2026-11-30.md) |
+| 11-30 | device | 6-r2 | NetworkManager `[keyfile] unmanaged-devices`（無效） | [docs/03](../03-WiFi與OTG最小整合-2026-11-30.md) |
+| 11-30 | device | 6-r3 | NM `match-device`＋`managed=0` 排除 `wlan1`／`p2p0`／`ap0` | [docs/03](../03-WiFi與OTG最小整合-2026-11-30.md) |
+| 11-30 | kernel | 6.16.4-r3 | `rtc-mt6397` reboot-mode（`reboot bootloader` 進 fastboot） | [docs/04](../04-從Linux重開進fastboot調查-2026-11-30.md) |
+| 11-30 | — | — | 7.4-rc5 第一次評估（11 衝突、80 錯誤），決定不自行 rebase | [docs/05](../05-Linux7.4移植評估-2026-11-30.md) |
+
+### 2026-12-01：改用 7.1（Dinolek MR !8852）、電池、充電、藍牙、console
+
+| 日期 | 套件 | 版本 | 內容 | 文件 |
+| --- | --- | --- | --- | --- |
+| 12-01 | kernel | 7.1-r0～r2 | Dinolek 7.1（tag `7.1-r0` `811c3c80`）；r0～r2 無 Wi-Fi；r2 加 vmodem always-on（7.1 系列 0003），5h49m 無重置 | [docs/06](../06-Linux7.1移植與Wi-Fi-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r3／r4 | Wi-Fi（0004～0007）、reboot-mode（0002）、vmodem（0003）；OTG、fastboot 驗證；r4 為電量修改前的回退基準 | [docs/06](../06-Linux7.1移植與Wi-Fi-2026-12-01.md)、[docs/08](../08-電池電量-2026-12-01.md) |
+| 12-01 | device | 7-r1 | 以 `.wants` 連結啟用服務（只在測試機） | [docs/06](../06-Linux7.1移植與Wi-Fi-2026-12-01.md) |
+| 12-01 | device | 7-r2 | preset 啟用、簡化 `mediatek-wifi`、kernel 子套件 `-kernel-csot`／`-kernel-tianma` | [docs/06](../06-Linux7.1移植與Wi-Fi-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r5 | 電池電量：0008（AUXADC scale、VBAT 遮罩、IBAT）、0009（generic-adc-battery 接 helper）、0010（電池 DT）、`GENERIC_ADC_BATTERY=m` | [docs/08](../08-電池電量-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r6 | 充電：0011（mt6360 AICR／ICHG／CV）、0012（helper 看充電器 Full）；未裝機 | [docs/09](../09-充電電流-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r7 | 藍牙：0013 `btmtk_wmt`；未裝機 | [docs/10](../10-藍牙-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r8 | 0014（wmt_drv 卸載／錯誤路徑）、0015（consys syscore）、0016（mt6360 binding）、0017（rtc reboot-mode binding）；實機發現 ICHG 未套用、`rmmod wlan_gen4m` oops | [docs/11](../11-已知問題修正-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r9 | 0011 自行呼叫 `power_supply_get_battery_info()`，ICHG 1.8 A 生效 | [docs/09](../09-充電電流-2026-12-01.md)、[docs/11](../11-已知問題修正-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r10 | 0013 加 `HCI_QUIRK_BROKEN_LOCAL_EXT_FEATURES_PAGE_2`，BlueZ 可用 | [docs/10](../10-藍牙-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r11 | 0018（backport linux-next `dfadc8ba7d2d` mtk-smi larb） | [docs/11](../11-已知問題修正-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r12 | 0013 補 Supported Commands LE 位元，掃描／BLE 配對可用 | [docs/10](../10-藍牙-2026-12-01.md) |
+| — | kernel | 7.1-r13 | 紀錄缺漏 | — |
+| 12-01 | kernel | 7.1-r14 | 0013 視韌體預設位址為無效＋每次 open 重跑 setup；0019 WMT 初始化即註冊 BTIF | [docs/10](../10-藍牙-2026-12-01.md) |
+| 12-01 | device | 7-r3 | 試 `modules-load.conf` 載入 btmtk_wmt（失敗：CONN 斷電後無法上電） | [docs/10](../10-藍牙-2026-12-01.md)、[docs/11](../11-已知問題修正-2026-12-01.md) |
+| 12-01 | device | 7-r4 | 相依 `bootmac`；`mediatek-wifi` 在 Wi-Fi 打開後 `modprobe btmtk_wmt` | [docs/10](../10-藍牙-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r15～r17 | 0020（consys runtime PM、gen4m AXI runtime PM）、0021（CONN `KEEP_DEFAULT_OFF`）、0022（關 Wi-Fi 時中止掃描） | [docs/11](../11-已知問題修正-2026-12-01.md) |
+| 12-01 | device | 7-r5 | 藍牙改回 `modules-load.conf` | [docs/11](../11-已知問題修正-2026-12-01.md) |
+| 12-01 | buffybox | 3.6.0-r1 | 新增 `buffyboard-systemd` 子套件（含 `pkill` 補丁） | [docs/07](../07-console電源鍵熄屏字型-2026-12-01.md)、[docs/12](../12-自寫機制清查-2026-12-01.md) |
+| 12-01 | ui-buffyboard | 4-r1 | 移除 `PIDFile=`、安裝 getty drop-in、啟動 2 秒後送 SIGUSR1 | [docs/07](../07-console電源鍵熄屏字型-2026-12-01.md)、[docs/11](../11-已知問題修正-2026-12-01.md) |
+| 12-01 | ui-buffyboard | 4-r2 | 移除 getty drop-in 複本（改由 buffybox 子套件提供） | [docs/12](../12-自寫機制清查-2026-12-01.md) |
+| — | kernel | 7.1-r18 | 紀錄缺漏 | — |
+| 12-01 | kernel | 7.1-r19／r20 | LVTS 溫度：r19 zone 建立但 `-ENODATA`；r20 補命令表後換算時 NULL 解參考 | [docs/13](../13-硬體盤點-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r21 | LVTS 補 `.ops`，8 個 zone 正常；0008 改 backport 上游 `3032c3811a8b`，自有部分縮成新 0009（**7.1 補丁重排**）；核心字型 TER16x32；OTG 回歸通過 | [docs/12](../12-自寫機制清查-2026-12-01.md)、[docs/13](../13-硬體盤點-2026-12-01.md) |
+| — | device | 7-r6 | 紀錄缺漏 | — |
+| 12-01 | device | 7-r7 | OpenRC 移到 `-openrc` 子套件；cmdline `fbcon=font:TER16x32`、`consoleblank=300` | [docs/12](../12-自寫機制清查-2026-12-01.md) |
+| — | kernel | 7.1-r22 | 紀錄缺漏 | — |
+| 12-01 | kernel | 7.1-r23 | `PSTORE_RAM=y`、`PSTORE_CONSOLE=y` | [docs/13](../13-硬體盤點-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r24 | DDR reserve 實驗版（看門狗逾時會保留 DRAM） | [docs/13](../13-硬體盤點-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r25 | 0027 `mtk_wdt` DDR reserve（panic 後保留 pstore）；Wi-Fi 換鑰問題在此版重現 | [docs/13](../13-硬體盤點-2026-12-01.md)、[docs/14](../14-已知問題第二輪-2026-12-01.md) |
+| — | kernel | 7.1-r26 | 紀錄缺漏 | — |
+| 12-01 | kernel | 7.1-r27 | 0028 gen4m 依 key index 記錄廣播 PN（換鑰後外部連不進來的修正）、0029 ratelimit 包 pr_debug、0030 ti-lmu 固定編號（背光 `lm36274-backlight.0`）；`console-local` 移除 | [docs/07](../07-console電源鍵熄屏字型-2026-12-01.md)、[docs/14](../14-已知問題第二輪-2026-12-01.md)、[docs/15](../15-dmesg清查-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r28 | 驗證亮度還原；dmesg 清查來源（warn/err 223 行） | [docs/14](../14-已知問題第二輪-2026-12-01.md)、[docs/15](../15-dmesg清查-2026-12-01.md) |
+| 12-01 | device | 7-r8 | cmdline `fw_devlink.sync_state=timeout` | [docs/14](../14-已知問題第二輪-2026-12-01.md)、[docs/15](../15-dmesg清查-2026-12-01.md) |
+| 12-01 | kernel | 7.1-r29 | 0031 電源域加子系統時脈（ISP／VDEC／VENC 可關） | [docs/14](../14-已知問題第二輪-2026-12-01.md) |
+| 12-01 | buffybox | 3.6.0-r2 | 熄屏觸控只喚醒不打字 | [docs/14](../14-已知問題第二輪-2026-12-01.md)、[docs/16](../16-交接-2026-12-02.md) |
+
+### 2026-12-02：dmesg 清理、開機重置、音效（7.1-r30～r43）
+
+| 日期 | 套件 | 版本 | 內容 | 文件 |
+| --- | --- | --- | --- | --- |
+| 12-02 | kernel | 7.1-r30 | 0032～0037（WMT／gen4m 日誌等級、already powered on 競態）；warn/err 65 行；救援映像 `boot-7.1-r30-20261202` | [docs/15](../15-dmesg清查-2026-12-01.md) |
+| 12-02 | device | 7-r9 | cmdline `mem_sleep_default=s2idle`（deep 休眠醒不來） | [docs/14](../14-已知問題第二輪-2026-12-01.md) |
+| 12-02 | kernel | 7.1-r31／r32 | 測試版：lk-splash 放 `/reserved-memory`，無限重開（未提交） | [docs/15](../15-dmesg清查-2026-12-01.md) |
+| 12-02 | kernel | 7.1-r33 | 測試版：節點移根節點，`mtk_iommu_iova_to_phys()` oops（未提交） | [docs/15](../15-dmesg清查-2026-12-01.md) |
+| 12-02 | kernel | 7.1-r34 | 0038（iommu resv regions＋NULL 檢查）、0039（lk-splash DT）；iommu 錯誤 0 | [docs/15](../15-dmesg清查-2026-12-01.md) |
+| 12-02 | kernel | 7.1-r35 | 0040 vapu `regulator-always-on`；只測 5 輪漏掉 vsram_md | [docs/15](../15-dmesg清查-2026-12-01.md)、[docs/16](../16-交接-2026-12-02.md) |
+| 12-02 | kernel | 7.1-r36 | 0041 vsram_md `regulator-always-on`；10 次重開正常 | [docs/15](../15-dmesg清查-2026-12-01.md)、[docs/16](../16-交接-2026-12-02.md) |
+| 12-02 | kernel | 7.1-r37 | 0042 SD 卡偵測極性、0043 supply 接線（觸控、磁力計、面板） | [docs/17](../17-參考原廠補齊硬體-2026-12-02.md) |
+| 12-02 | kernel | 7.1-r38 | 0044～0046 MT6785 AFE、`mt6785-mt6359` 機器驅動、DT | [docs/17](../17-參考原廠補齊硬體-2026-12-02.md) |
+| 12-02 | kernel | 7.1-r39 | 0047 vaud18 常開 | [docs/17](../17-參考原廠補齊硬體-2026-12-02.md) |
+| 12-02 | kernel | 7.1-r40 | 0048、0049 accdet 耳機偵測；0050 vrf18 常開；0051～0053 TFA9874 喇叭功放 | [docs/17](../17-參考原廠補齊硬體-2026-12-02.md) |
+| 12-02 | kernel | 7.1-r41 | 開機自動載入音效；warn/err 38 行 | [docs/16](../16-交接-2026-12-02.md)、[docs/17](../17-參考原廠補齊硬體-2026-12-02.md) |
+| 12-02 | kernel | 7.1-r42 | vbif28 常開，MT6359 已無會被關的 LDO；23 輪 0 次重置 | [docs/16](../16-交接-2026-12-02.md)、[docs/17](../17-參考原廠補齊硬體-2026-12-02.md) |
+| 12-02 | kernel | 7.1-r43 | 0056 MT6359 mic-type DCC（麥克風錄音）；最後一個正式 7.1，也是 7.3 分支的起點（`2312ad87da`） | [docs/17](../17-參考原廠補齊硬體-2026-12-02.md) |
+| 12-02～03 | kernel | 7.1-r44～r48 | 自行重置除錯版（lockup 偵測、pseudo-NMI、補丁 9996～9998）；未提交，已清除 | [docs/17](../17-參考原廠補齊硬體-2026-12-02.md)、[docs/18](../18-Linux7.3-rebase-2026-12-03.md) |
+
+### 2026-12-03：rebase 到 7.3.7、7.1 停止維護
+
+| 日期 | 套件 | 版本 | 內容 | 文件 |
+| --- | --- | --- | --- | --- |
+| 12-03 | kernel | 7.3.7-r0 | rebase 到 v7.3.7，175 個補丁；UFS 1 lane、nt36672a `prepare_prev_first`、i2c5 括號 | [docs/18](../18-Linux7.3-rebase-2026-12-03.md) |
+| 12-03 | kernel | 7.3.7-r1 | 0176 移除看門狗 bark 中斷（閒置自行重置的根因） | [docs/18](../18-Linux7.3-rebase-2026-12-03.md) |
+| 12-03 | kernel | 7.3.7-r2 | 開 `BT_RFCOMM`、`BT_RFCOMM_TTY`、`BT_BNEP` | [docs/19](../19-音效UCM-2026-12-03.md) |
+| 12-03 | device | 7-r10 | ALSA UCM（`device-files/ucm-begonia/`）、相依 `alsa-ucm-conf` | [docs/19](../19-音效UCM-2026-12-03.md) |
+| 12-03 | kernel | 7.1 系列 | 停止維護（使用者決定） | [docs/18](../18-Linux7.3-rebase-2026-12-03.md) |
+
+### 2026-12-04：開機畫面交接、電池溫度、手動修正寫回
+
+| 日期 | 套件 | 版本 | 內容 | 文件 |
+| --- | --- | --- | --- | --- |
+| 12-04 | kernel | 7.3.7-r3 | 0177 SMI／GALS 時脈加入 MM 電源域（黑屏 0/100，但有交接閃爍）；未單獨提交 | [docs/20](../20-開機黑屏-2026-12-03.md) |
+| 12-04 | kernel | 7.3.7-r4 | `MTK_MMSYS=y`、`MTK_CMDQ=y`：無法開機（未提交） | [docs/20](../20-開機黑屏-2026-12-03.md) |
+| 12-04 | kernel | 7.3.7-r5 | 0178 simple-framebuffer＋`DRM_SIMPLEDRM=y`（黑屏與閃爍 0/100） | [docs/20](../20-開機黑屏-2026-12-03.md) |
+| 12-04 | device | 7-r11 | `-x11` 子套件（DRM 卡號互換後 Xorg 用 card1） | [docs/20](../20-開機黑屏-2026-12-03.md) |
+| 12-04 | kernel | 7.3.7-r6 | 電池溫度（BATON NTC 經 `generic-adc-thermal`） | [docs/14](../14-已知問題第二輪-2026-12-01.md) |
+| 12-04 | kernel | 7.3.7-r7 | 0180、0181 電池溫度 0～50 °C 外停止充電 | [docs/14](../14-已知問題第二輪-2026-12-01.md) |
+| 12-04 | kernel | 7.3.7-r8 | 0182 電池溫度 45 °C 降頻 | [docs/14](../14-已知問題第二輪-2026-12-01.md) |
+| 12-04 | device | 7-r12 | 手機手動修正寫回套件（watchdog、`reboot-bootloader`、`-buffyboard` 子套件） | [docs/12](../12-自寫機制清查-2026-12-01.md) |
+| 12-04 | kernel | 7.3.7-r9 | 第一版熄屏（0183／0184），第一次熄屏整機卡死 | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
+| — | kernel | 7.3.7-r10、r11 | 紀錄缺漏（推測為 r9→r12 的熄屏中間版本，未確認） | — |
+
+### 2026-12-05：熄屏省電、cpuidle、光感、周邊收尾
+
+| 日期 | 套件 | 版本 | 內容 | 文件 |
+| --- | --- | --- | --- | --- |
+| 12-05 | kernel | 7.3.7-r12 | 加入 0195／0196（DSI 中斷迴圈），DPMS 10 輪正常 | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
+| 12-05 | kernel | 7.3.7-r13 | r14／r15 失敗後的救援基準 | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
+| 12-05 | kernel | 7.3.7-r14 | 試載入位址 0x40200000＋`nokaslr`＋EL2 timer PPI 12：開不了機，退回 | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
+| 12-05 | kernel | 7.3.7-r15 | 只留載入位址＋`nokaslr`：開不了機；到場測試時的 r15＝r13 程式碼 | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
+| — | device | 7-r13～r15 | 紀錄缺漏（r14／r15 的載入位址改動應在 device 的 deviceinfo，對應 device 版本未記錄） | — |
+| 12-05 | kernel | 7.3.7-r16 | 0183～0200（熄屏關電源域、周邊省電、cpuidle、開機訊息、stk3310 data-ready、resolved core dump）、0192 GPU 只留 16 個 OPP；X DPMS vblank 逾時修正 | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md)、[docs/07](../07-console電源鍵熄屏字型-2026-12-01.md)、[docs/24](../24-周邊收尾-2026-12-05.md) |
+| 12-05 | device | 7-r16 | 載入位址改回 `0x00008000`、拿掉 `nokaslr` 與 `fw_devlink.sync_state=timeout`；USB runtime PM、Wi-Fi 省電設定 | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
+| 12-05 | networkmanager | r3 | nm-initrd-generator 改用 POSIX sh | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
+| 12-05 | kernel | 7.3.7-r17 | 0201、0202、`TSL2591=m`（光感改用 0x39 的 TSL2591 相容晶片） | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
+| 12-05 | device | 7-r17 | `99-begonia-iio-sensor-proxy.rules`（光感由 tsl2591 提供） | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
+| 12-05 | kernel | 7.3.7-r18 | 0203／0204 MT6785 AUXADC、0205 mt6360 TEMP_JC、0206 WMT 溫度、0207 五個 thermal zone、0208 AK09918 scale、0209 距離門檻 | [docs/24](../24-周邊收尾-2026-12-05.md) |
+| 12-05 | kernel | 7.3.7-r19 | 0210 accdet 按鍵、0211～0213 MT6359 PMIC 溫度、0214 開 I2C8（SMB1351） | [docs/24](../24-周邊收尾-2026-12-05.md) |
+| 12-05 | temp/pulseaudio | 17.0-r99 | 修登出時中止（UPower 後端 free）、makedepends、`!check` | [docs/24](../24-周邊收尾-2026-12-05.md) |
+| 12-05 | temp/onboard | 1.4.4.5-r99 | 帶入上游 `41c4def990`（udev 事件 GIL） | [docs/24](../24-周邊收尾-2026-12-05.md) |
+
+### 2026-12-06：真正關機、關機充電調查、Z01R 比對
+
+| 日期 | 套件 | 版本 | 內容 | 文件 |
+| --- | --- | --- | --- | --- |
+| 12-06 | device | 7-r18 | keyd 長按電源鍵 4 秒關機 | [docs/07](../07-console電源鍵熄屏字型-2026-12-01.md) |
+| 12-06 | kernel | 7.3.7-r20 | 0215～0217 MT6359 PWRHOLD，`poweroff` 真正斷電；KPOC、cluster-off 調查基準 | [docs/07](../07-console電源鍵熄屏字型-2026-12-01.md)、[docs/25](../25-關機充電調查-2026-12-06.md) |
+| 12-06 | device | 7-r19 | `-xfce4` 子套件（自動旋轉＋觸控對齊）、`90-begonia-recovery.conf`（`panic=10`、`panic_on_oops=1`） | [docs/26](../26-Z01R修正比對-2026-12-06.md) |
+| 12-06 | buffybox | 3.6.0-r3 | 試帶入 Z01R 補丁，**撤回**（維持 r2；殘留 apk 已移出本機套件庫，見 [BUILD-ENV](BUILD-ENV.md) ENV-07） | [docs/26](../26-Z01R修正比對-2026-12-06.md) |
+| 12-06 | — | — | 7.4 遷移評估：218 個提交模擬，8 處實際衝突 | [docs/27](../27-Linux7.4遷移評估-2026-12-06.md) |
+
+### 2026-12-07：開機亮度、7.4 上機
+
+| 日期 | 套件 | 版本 | 內容 | 文件 |
+| --- | --- | --- | --- | --- |
+| 12-07 | kernel | 7.3.7-r21 | 0218 預設亮度 800→1503；7.3 系列最後一版 | [docs/28](../28-開機亮度-2026-12-07.md) |
+| 12-07 | kernel（VM 分支） | `begonia-7.4` | v7.4-rc5＋220 提交（218＋0218＋gen4m `04b2312f78`），編譯 0 錯誤 | [docs/27](../27-Linux7.4遷移評估-2026-12-06.md) |
+| 12-07 | kernel | 7.4_rc5-r0 | 首個 7.4 套件：torvalds snapshot、0001～0219、Rust binder、1205 模組；回歸與在場測試全數通過 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
+
+### 2026-12-08：關機充電、7.4 修正、發布
+
+| 日期 | 套件 | 版本 | 內容 | 文件 |
+| --- | --- | --- | --- | --- |
+| 12-08 | device | 7-r20 | initramfs 關機充電 hook 初版（boot_mode 8 偵測到，但充電器 20 秒內未 probe） | [docs/25](../25-關機充電調查-2026-12-06.md) 第七節 |
+| 12-08 | device | 7-r21 | initramfs 加 `thermal-generic-adc`，充電器 1.06 s probe | [docs/25](../25-關機充電調查-2026-12-06.md) |
+| 12-08 | device | 7-r22 | 熄屏改只關背光 | [docs/25](../25-關機充電調查-2026-12-06.md) |
+| 12-08 | device | 7-r23 | 充電中 plymouth 電源鍵改 VoidSymbol | [docs/25](../25-關機充電調查-2026-12-06.md) |
+| 12-08 | device | 7-r24 | 繼續開機時還原 plymouth 設定 | [docs/25](../25-關機充電調查-2026-12-06.md) |
+| 12-08 | device | 7-r25 | initramfs 加 `mt6360_adc`、kmsg 改 info；r20～r25 合併為 pmaports `d0b144d46c`；在場測試通過 | [docs/25](../25-關機充電調查-2026-12-06.md) |
+| 12-08 | kernel | 7.4_rc5-r1 | 0220 磁力計 mount-matrix、0221 MT6359 dmic-mode | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
+| 12-08 | kernel | 7.4_rc5-r2 | 0222 novatek 觸控先等韌體開機再開中斷；在場測試通過 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
+| 12-08 | kernel | 7.4_rc5-r3 | config 補齊 `pmbootstrap kconfig check` 的 9 項（nftables netdev／fib、ISO9660、JOLIET、BLK_DEV_SR、lockdown LSM、LSM 字串），連帶開 `MODULE_SIG`（未強制）；實機驗證未記錄 | [KERNEL-MIGRATION](KERNEL-MIGRATION.md) KMIG-22 |
+| 12-08 | firmware | 20260618-r1 | 紀錄缺漏（發布分支 `db95731237`「update firmware」，內容未記錄） | — |
+| 12-08 | （發布） | — | VM pmaports `begonia-release`：8 個整理過的提交（firmware、kernel、device、buffybox、ui-buffyboard、networkmanager、temp/pulseaudio、temp/onboard）；README 發布說明 | [BUILD.md](../BUILD.md)、[RELEASE.md](../RELEASE.md) |
+
+## 試過但不採用的做法
+
+只出現在測試、沒有成為正式版的版本：7.1-r31～r33（lk-splash 位置）、7.1-r44～r48（除錯）、7.3.7-r3／r4（未單獨提交，併入 r5）、7.3.7-r14／r15（載入位址）、buffybox 3.6.0-r3（撤回）。原因見上表各列。
+
+## 未解決與待確認
+
+紀錄缺漏的版本：kernel 6.16.4-r1、7.1-r13、7.1-r18、7.1-r22、7.1-r26、7.3.7-r10、7.3.7-r11；device 7-r6、7-r13～r15；firmware 20260618-r1 的內容。日期只能推到「某天」，同一天內的順序以提交紀錄推定。7.4_rc5-r3 的上機結果尚未記錄。
+
+## 接手提示
+
+- 新版本發布時依 [RELEASE.md](../RELEASE.md) 在本頁加一列：日期、套件、版本、內容（含補丁系列與編號）、文件連結。
+- 想知道某個功能從哪一版開始有，先查本頁，再看子系統頁的「補丁／套件」欄。
+- repo `local/backups/` 的 boot 備份檔名對應這裡的版本（見 [BUILD-ENV](BUILD-ENV.md) ENV-24）。

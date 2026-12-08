@@ -1,0 +1,48 @@
+From 41c4def990baccced7788204362b8add9e4eabe5 Mon Sep 17 00:00:00 2001
+From: Uwe Niethammer <68241100+dr-ni@users.noreply.github.com>
+Date: Tue, 17 Nov 2026 20:11:13 +0100
+Subject: [PATCH] osk_udev: hold the GIL in the udev monitor callback
+
+on_udev_event() is dispatched by the GLib main loop while PyGObject has
+released the GIL in Gtk.main(), but called Py_BuildValue() and
+osk_util_idle_call() (Py_INCREF) without acquiring it. With Python 3.14
+this segfaults on the first udev input event, e.g. onboard-settings
+exiting with SIGSEGV (exit 139) right after entering the main loop.
+
+Acquire the GIL around the Python C-API calls, print a failed
+Py_BuildValue instead of leaving the error set, and unref the received
+udev_device, which was leaked for every event.
+---
+ Onboard/osk/osk_udev.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/Onboard/osk/osk_udev.c b/Onboard/osk/osk_udev.c
+index 738b67201..e1939fdc6 100644
+--- a/Onboard/osk/osk_udev.c
++++ b/Onboard/osk/osk_udev.c
+@@ -184,6 +184,12 @@ on_udev_event(GIOChannel* source, GIOCondition condition, gpointer data)
+             udev_monitor_receive_device (this->input_monitor);
+         if (device)
+         {
++            /* GLib dispatches this outside of any Python call, i.e. without
++             * the GIL (PyGObject releases it in Gtk.main()). Touching the
++             * Python C-API here without it crashes, reliably so with the
++             * per-thread state checks of Python >= 3.12/3.14. */
++            PyGILState_STATE state = PyGILState_Ensure();
++
+             const char* path = udev_device_get_devpath(device);
+             PyObject* arglist = Py_BuildValue("(s)", path ? path : "");
+             if (arglist)
+@@ -191,6 +197,12 @@ on_udev_event(GIOChannel* source, GIOCondition condition, gpointer data)
+                 osk_util_idle_call(this->event_handler, arglist);
+                 Py_DECREF(arglist);
+             }
++            else
++                PyErr_Print();
++
++            PyGILState_Release(state);
++
++            udev_device_unref(device);
+         }
+     }
+ 

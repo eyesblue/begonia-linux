@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 14:20:44 +0800
+Subject: [PATCH 138/219] begonia-wifi: abort a pending station scan when Wi-Fi
+ is powered off
+
+With a persistent wlan0, powering Wi-Fi off through WMT (/dev/wmtWifi)
+runs wlanRemove() but not wlanStop(), the only place that completed a
+pending cfg80211 scan. The next power on then dropped prScanRequest
+without telling cfg80211, which kept the scan as running and failed
+every later scan with -EBUSY, so Wi-Fi never reconnected.
+
+Complete the station scan as aborted in wlanRemove(), exactly as
+wlanStop() does. P2P scans are left to p2pStop() as before (the vendor
+note reports problems doing those here).
+
+(cherry picked from commit bbfe215992ea908db030161e9ae2cedf805f1150)
+---
+ .../connectivity/wlan/gen4m/os/linux/gl_init.c   | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+index 5e7a374d54..673b2e78c2 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+@@ -5158,6 +5158,22 @@ static void wlanRemove(void)
+ 	/* Have tried to do scan done here, but the exception occurs for */
+ 	/* the P2P scan. Keep the original design that scan done in the	 */
+ 	/* p2pStop/wlanStop.						 */
++	/*
++	 * begonia: wlan0 persists across a WMT power off, so wlanStop() does
++	 * not run and a pending station scan would never be completed; the
++	 * next power on clears prScanRequest and cfg80211 then rejects every
++	 * scan with -EBUSY. Abort it here as wlanStop() does (station only).
++	 */
++	{
++		GLUE_SPIN_LOCK_DECLARATION();
++
++		GLUE_ACQUIRE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
++		if (prGlueInfo->prScanRequest) {
++			kalCfg80211ScanDone(prGlueInfo->prScanRequest, TRUE);
++			prGlueInfo->prScanRequest = NULL;
++		}
++		GLUE_RELEASE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
++	}
+ 
+ #if WLAN_INCLUDE_PROC
+ 	procRemoveProcfs();
+-- 
+2.43.0
+

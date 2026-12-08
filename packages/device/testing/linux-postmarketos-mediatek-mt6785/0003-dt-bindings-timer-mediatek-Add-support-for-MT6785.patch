@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dinolek <git@dinolek.me>
+Date: Wed, 9 Jul 2025 17:03:37 +0200
+Subject: [PATCH 003/118] dt-bindings: timer: mediatek: Add support for MT6785
+
+Add mediatek,mt6785-timer compatible with mediatek,mt6765-timer fallback.
+
+Signed-off-by: Dinolek <git@dinolek.me>
+(cherry picked from commit c8707d3637f25a88b0f39bdf902fdf2d49ccaa15)
+---
+ Documentation/devicetree/bindings/timer/mediatek,timer.yaml | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/Documentation/devicetree/bindings/timer/mediatek,timer.yaml b/Documentation/devicetree/bindings/timer/mediatek,timer.yaml
+index 337580dc77..2f373e4b1e 100644
+--- a/Documentation/devicetree/bindings/timer/mediatek,timer.yaml
++++ b/Documentation/devicetree/bindings/timer/mediatek,timer.yaml
+@@ -40,6 +40,7 @@ properties:
+       # SYST Timers
+       - items:
+           - enum:
++              - mediatek,mt6785-timer
+               - mediatek,mt7629-timer
+               - mediatek,mt8183-timer
+               - mediatek,mt8186-timer
+-- 
+2.43.0
+

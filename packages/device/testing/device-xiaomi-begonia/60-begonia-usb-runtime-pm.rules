@@ -1,0 +1,6 @@
+# mtu3 and xhci-mtk call pm_runtime_forbid() at probe and leave runtime
+# PM to user space. Allow it, so that the controllers (and the SSUSB
+# power) are suspended while no USB device or cable is in use; they keep
+# their wakeup sources for cable and device detection.
+ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="mtu3", TEST=="power/control", ATTR{power/control}="auto"
+ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="xhci-mtk", TEST=="power/control", ATTR{power/control}="auto"

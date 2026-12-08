@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sun, 6 Dec 2026 22:51:50 +0800
+Subject: [PATCH 218/219] arm64: dts: mediatek: begonia: raise the default
+ backlight brightness
+
+The LM36274 runs in exponential mode, where code 800 is only about 4%
+of the full-scale current. That level is what the screen shows from the
+backlight driver probe in the initramfs until systemd-backlight restores
+the saved value several seconds later, so every boot starts with a very
+dim screen. Use 1503, 80% of the 1879 maximum, which is what an 80%
+brightness slider position gives.
+
+Upstream: no other in-tree DT uses ti,lm36274-backlight; the 800 value
+comes from the mt6785-mainline begonia backlight commit.
+---
+ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 8b42ab664e..19aa006985 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -422,7 +422,7 @@ backlight: backlight {
+ 			compatible = "ti,lm36274-backlight";
+ 
+ 			led {
+-				default-brightness = <800>;
++				default-brightness = <1503>;
+ 				led-sources = <0 1 2>;
+ 				max-brightness = <1879>;
+ 				ti,exponential-mode;
+-- 
+2.43.0
+

@@ -1,0 +1,555 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 00:16:20 +0800
+Subject: [PATCH 121/219] begonia-wifi: adapt the WMT/gen4m forward-port to
+ Linux 7.1
+
+- cfg80211: key and station ops take a wireless_dev (set_default_key
+  still takes a net_device); set_wiphy_params, set_tx_power and
+  get_tx_power gained a radio index; cfg80211_new_sta()/del_sta() take a
+  wireless_dev. The wrappers derive the net_device from the wdev and
+  refuse a wdev without one instead of passing NULL down.
+- <linux/of_gpio.h> was removed. begonia describes none of the legacy
+  combo GPIOs, so a local helper reports the property as absent, like
+  of_get_named_gpio() did on 6.16.
+- syscore_ops callbacks take a data pointer and register via struct
+  syscore.
+
+All changes are guarded so the code still builds on 6.16.
+
+(cherry picked from commit 128230bff61c4df5688ee18482b184bcacae31d9)
+---
+ .../common/common_detect/wmt_gpio.c           |  2 +-
+ .../common/common_detect/wmt_gpio.h           | 17 +++++
+ .../common_main/platform/mtk_wcn_consys_hw.c  | 35 +++++++++--
+ .../wlan/gen4m/os/linux/gl_cfg80211.c         | 63 +++++++++++++++----
+ .../wlan/gen4m/os/linux/gl_p2p_kal.c          |  8 +++
+ .../wlan/gen4m/os/linux/include/gl_cfg80211.h | 47 ++++++++++----
+ 6 files changed, 141 insertions(+), 31 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.c b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.c
+index 21df8ceab1..4cc0ff5427 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.c
++++ b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.c
+@@ -314,7 +314,7 @@ INT32 wmt_gpio_init(struct platform_device *pdev)
+ 	gpio_ctrl_info.pinctrl_info = devm_pinctrl_get(&pdev->dev);
+ 	if (gpio_ctrl_info.pinctrl_info) {
+ 		for (i = 0; i < GPIO_PIN_ID_MAX; i++) {
+-			gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = of_get_named_gpio(node,
++			gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = wmt_of_get_named_gpio(node,
+ 					gpio_pin_name[i], 0);
+ 			if (gpio_ctrl_info.gpio_ctrl_state[i].gpio_num < 0)
+ 				gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = DEFAULT_PIN_ID;
+diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.h b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.h
+index 4e42dba212..d1f8640a06 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.h
++++ b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.h
+@@ -16,7 +16,24 @@
+ #define _WMT_GPIO_H_
+ 
+ #include <linux/of.h>
++#include <linux/version.h>
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
++#include <linux/gpio.h>
++#include <linux/of.h>
++/*
++ * of_get_named_gpio() was removed together with <linux/of_gpio.h>. The
++ * begonia DT does not describe any of the legacy combo GPIOs, so the lookup
++ * only has to report that the property is absent, as it did on 6.16.
++ */
++static inline int wmt_of_get_named_gpio(const struct device_node *np,
++					const char *propname, int index)
++{
++	return of_property_present(np, propname) ? -EOPNOTSUPP : -ENOENT;
++}
++#else
+ #include <linux/of_gpio.h>
++#define wmt_of_get_named_gpio of_get_named_gpio
++#endif
+ #include <linux/pinctrl/consumer.h>
+ #include <linux/pinctrl/pinctrl.h>
+ #include <linux/gpio.h>
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
+index 67b14c873e..7b7d85d5f8 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
+@@ -42,8 +42,9 @@
+ #include "wmt_ic.h"
+ #include <linux/of_reserved_mem.h>
+ #include <linux/pinctrl/consumer.h>
+-#include <linux/of_gpio.h>
++#include "wmt_gpio.h"
+ #include <linux/syscore_ops.h>
++#include <linux/version.h>
+ #include <connectivity_build_in_adapter.h>
+ #include "wmt_lib.h"
+ 
+@@ -151,10 +152,36 @@ static struct platform_driver mtk_wmt_dev_drv = {
+ 		   },
+ };
+ 
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
++/* 7.1: syscore callbacks take a data pointer and register via struct syscore */
++static int mtk_wmt_syscore_suspend(void *data)
++{
++	return mtk_wmt_suspend();
++}
++
++static void mtk_wmt_syscore_resume(void *data)
++{
++	mtk_wmt_resume();
++}
++
++static const struct syscore_ops wmt_dbg_syscore_ops = {
++	.suspend = mtk_wmt_syscore_suspend,
++	.resume = mtk_wmt_syscore_resume,
++};
++
++static struct syscore wmt_dbg_syscore = {
++	.ops = &wmt_dbg_syscore_ops,
++};
++#define wmt_register_syscore()		register_syscore(&wmt_dbg_syscore)
++#define wmt_unregister_syscore()	unregister_syscore(&wmt_dbg_syscore)
++#else
+ static struct syscore_ops wmt_dbg_syscore_ops = {
+ 	.suspend = mtk_wmt_suspend,
+ 	.resume = mtk_wmt_resume,
+ };
++#define wmt_register_syscore()		register_syscore_ops(&wmt_dbg_syscore_ops)
++#define wmt_unregister_syscore()	unregister_syscore_ops(&wmt_dbg_syscore_ops)
++#endif
+ 
+ /* GPIO part */
+ struct pinctrl *consys_pinctrl;
+@@ -397,7 +424,7 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)
+ 		}
+ 	}
+ 
+-	wifi_ant_swap_gpio_pin_num = of_get_named_gpio(pdev->dev.of_node, "wifi_ant_swap_gpio", 0);
++	wifi_ant_swap_gpio_pin_num = wmt_of_get_named_gpio(pdev->dev.of_node, "wifi_ant_swap_gpio", 0);
+ 	WMT_PLAT_PR_DBG("ant swap pin number:%d\n", wifi_ant_swap_gpio_pin_num);
+ 
+ 	if (wmt_consys_ic_ops->consys_ic_store_reset_control)
+@@ -955,7 +982,7 @@ INT32 mtk_wcn_consys_hw_init(VOID)
+ 			retry++;
+ 			WMT_PLAT_PR_INFO("g_probe_called = 0, retry = %d\n", retry);
+ 		}
+-		register_syscore_ops(&wmt_dbg_syscore_ops);
++		wmt_register_syscore();
+ 	}
+ 
+ 	return iRet;
+@@ -974,7 +1001,7 @@ INT32 mtk_wcn_consys_hw_deinit(VOID)
+ #endif
+ 
+ 	platform_driver_unregister(&mtk_wmt_dev_drv);
+-	unregister_syscore_ops(&wmt_dbg_syscore_ops);
++	wmt_unregister_syscore();
+ 
+ 	if (wmt_consys_ic_ops)
+ 		wmt_consys_ic_ops = NULL;
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+index 1111eab5a3..69ca7804c8 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+@@ -6532,7 +6532,7 @@ int mtk_cfg_change_iface(struct wiphy *wiphy,
+ }
+ 
+ int mtk_cfg_add_key(struct wiphy *wiphy,
+-		    struct net_device *ndev,
++		    MTK_CFG_NDEV_PARAM,
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 		    int link_id,
+ #endif
+@@ -6540,12 +6540,15 @@ int mtk_cfg_add_key(struct wiphy *wiphy,
+ 		    bool pairwise, const u8 *mac_addr,
+ 		    struct key_params *params)
+ {
++	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 	(void)link_id;	/* single-link device */
+ #endif
+ 
+ 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
++	if (!ndev)
++		return -EOPNOTSUPP;
+ 
+ 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
+ 		DBGLOG(REQ, WARN, "driver is not ready\n");
+@@ -6563,7 +6566,7 @@ int mtk_cfg_add_key(struct wiphy *wiphy,
+ }
+ 
+ int mtk_cfg_get_key(struct wiphy *wiphy,
+-		    struct net_device *ndev,
++		    MTK_CFG_NDEV_PARAM,
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 		    int link_id,
+ #endif
+@@ -6571,12 +6574,15 @@ int mtk_cfg_get_key(struct wiphy *wiphy,
+ 		    bool pairwise, const u8 *mac_addr, void *cookie,
+ 		    void (*callback)(void *cookie, struct key_params *))
+ {
++	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 	(void)link_id;	/* single-link device */
+ #endif
+ 
+ 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
++	if (!ndev)
++		return -EOPNOTSUPP;
+ 
+ 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
+ 		DBGLOG(REQ, WARN, "driver is not ready\n");
+@@ -6593,19 +6599,22 @@ int mtk_cfg_get_key(struct wiphy *wiphy,
+ }
+ 
+ int mtk_cfg_del_key(struct wiphy *wiphy,
+-		    struct net_device *ndev,
++		    MTK_CFG_NDEV_PARAM,
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 		    int link_id,
+ #endif
+ 		    u8 key_index,
+ 		    bool pairwise, const u8 *mac_addr)
+ {
++	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 	(void)link_id;	/* single-link device */
+ #endif
+ 
+ 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
++	if (!ndev)
++		return -EOPNOTSUPP;
+ 
+ 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
+ 		DBGLOG(REQ, WARN, "driver is not ready\n");
+@@ -6650,18 +6659,21 @@ int mtk_cfg_set_default_key(struct wiphy *wiphy,
+ }
+ 
+ int mtk_cfg_set_default_mgmt_key(struct wiphy *wiphy,
+-		struct net_device *ndev,
++		MTK_CFG_NDEV_PARAM,
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 		int link_id,
+ #endif
+ 		u8 key_index)
+ {
++	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 	(void)link_id;	/* single-link device */
+ #endif
+ 
+ 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
++	if (!ndev)
++		return -EOPNOTSUPP;
+ 
+ 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
+ 		DBGLOG(REQ, WARN, "driver is not ready\n");
+@@ -6677,17 +6689,20 @@ int mtk_cfg_set_default_mgmt_key(struct wiphy *wiphy,
+ 
+ #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_get_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			const u8 *mac, struct station_info *sinfo)
+ #else
+ int mtk_cfg_get_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			u8 *mac, struct station_info *sinfo)
+ #endif
+ {
++	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+ 
+ 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
++	if (!ndev)
++		return -EOPNOTSUPP;
+ 
+ 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
+ 		DBGLOG(REQ, WARN, "driver is not ready\n");
+@@ -6704,17 +6719,20 @@ int mtk_cfg_get_station(struct wiphy *wiphy,
+ #if CFG_SUPPORT_TDLS
+ #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_change_station(struct wiphy *wiphy,
+-			   struct net_device *ndev,
++			   MTK_CFG_NDEV_PARAM,
+ 			   const u8 *mac, struct station_parameters *params)
+ #else
+ int mtk_cfg_change_station(struct wiphy *wiphy,
+-			   struct net_device *ndev,
++			   MTK_CFG_NDEV_PARAM,
+ 			   u8 *mac, struct station_parameters *params)
+ #endif
+ {
++	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+ 
+ 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
++	if (!ndev)
++		return -EOPNOTSUPP;
+ 
+ 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
+ 		DBGLOG(REQ, WARN, "driver is not ready\n");
+@@ -6732,17 +6750,20 @@ int mtk_cfg_change_station(struct wiphy *wiphy,
+ 
+ #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_add_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			const u8 *mac, struct station_parameters *params)
+ #else
+ int mtk_cfg_add_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			u8 *mac, struct station_parameters *params)
+ #endif
+ {
++	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+ 
+ 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
++	if (!ndev)
++		return -EOPNOTSUPP;
+ 
+ 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
+ 		DBGLOG(REQ, WARN, "driver is not ready\n");
+@@ -6846,20 +6867,23 @@ int mtk_cfg_tdls_mgmt(struct wiphy *wiphy,
+ 
+ #if KERNEL_VERSION(3, 19, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_del_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			struct station_del_parameters *params)
+ #elif KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_del_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			const u8 *mac)
+ #else
+ int mtk_cfg_del_station(struct wiphy *wiphy,
+-			struct net_device *ndev, u8 *mac)
++			MTK_CFG_NDEV_PARAM, u8 *mac)
+ #endif
+ {
++	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+ 
+ 	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
++	if (!ndev)
++		return -EOPNOTSUPP;
+ 
+ 	if ((!prGlueInfo) || (prGlueInfo->u4ReadyFlag == 0)) {
+ 		DBGLOG(REQ, WARN, "driver is not ready\n");
+@@ -7513,6 +7537,9 @@ int mtk_cfg_stop_ap(struct wiphy *wiphy,
+ }
+ 
+ int mtk_cfg_set_wiphy_params(struct wiphy *wiphy,
++#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
++			     int radio_idx,
++#endif
+ 			     u32 changed)
+ {
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+@@ -7559,6 +7586,9 @@ int mtk_cfg_set_bitrate_mask(struct wiphy *wiphy,
+ 
+ int mtk_cfg_set_txpower(struct wiphy *wiphy,
+ 			struct wireless_dev *wdev,
++#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
++			int radio_idx,
++#endif
+ 			enum nl80211_tx_power_setting type, int mbm)
+ {
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+@@ -7570,6 +7600,10 @@ int mtk_cfg_set_txpower(struct wiphy *wiphy,
+ 		return -EFAULT;
+ 	}
+ 
++	/* nl80211 passes no wdev for a per-wiphy setting */
++	if (!wdev || !wdev->netdev)
++		return -EOPNOTSUPP;
++
+ 	if (mtk_IsP2PNetDevice(prGlueInfo, wdev->netdev) <= 0) {
+ 		DBGLOG(REQ, WARN, "STA doesn't support this function\n");
+ 		return -EFAULT;
+@@ -7580,6 +7614,9 @@ int mtk_cfg_set_txpower(struct wiphy *wiphy,
+ 
+ int mtk_cfg_get_txpower(struct wiphy *wiphy,
+ 			struct wireless_dev *wdev,
++#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
++			int radio_idx,
++#endif
+ #if KERNEL_VERSION(6, 0, 0) <= CFG80211_VERSION_CODE
+ 			unsigned int link_id,
+ #endif
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_kal.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_kal.c
+index 133ccebebc..a6da9f0489 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_kal.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_kal.c
+@@ -1618,7 +1618,11 @@ kalP2PGOStationUpdate(IN struct GLUE_INFO *prGlueInfo,
+ 			rStationInfo.assoc_req_ies_len =
+ 				prCliStaRec->u2AssocReqIeLen;
+ 
++#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
++			cfg80211_new_sta(prP2pGlueInfo->aprRoleHandler->ieee80211_ptr,
++#else
+ 			cfg80211_new_sta(prP2pGlueInfo->aprRoleHandler,
++#endif
+ 				/* struct net_device * dev, */
+ 				prCliStaRec->aucMacAddr,
+ 				&rStationInfo, GFP_KERNEL);
+@@ -1632,7 +1636,11 @@ kalP2PGOStationUpdate(IN struct GLUE_INFO *prGlueInfo,
+ 				if (prCliStaRec->fgIsConnected == FALSE)
+ 					break;
+ 				prCliStaRec->fgIsConnected = FALSE;
++#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
++				cfg80211_del_sta(prP2pGlueInfo->aprRoleHandler->ieee80211_ptr,
++#else
+ 				cfg80211_del_sta(prP2pGlueInfo->aprRoleHandler,
++#endif
+ 					/* struct net_device * dev, */
+ 					prCliStaRec->aucMacAddr, GFP_KERNEL);
+ 			}
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
+index 30f9659cca..588830f1ff 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
+@@ -516,8 +516,20 @@ int mtk_cfg_change_iface(struct wiphy *wiphy,
+ 			 enum nl80211_iftype type, u32 *flags,
+ 			 struct vif_params *params);
+ #endif
++/*
++ * Linux 7.1 passes a wireless_dev instead of a net_device to the key and
++ * station ops (set_default_key still takes a net_device).
++ */
++#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
++#define MTK_CFG_NDEV_PARAM	struct wireless_dev *wdev
++#define MTK_CFG_GET_NDEV()	struct net_device *ndev = wdev->netdev;
++#else
++#define MTK_CFG_NDEV_PARAM	struct net_device *ndev
++#define MTK_CFG_GET_NDEV()
++#endif
++
+ int mtk_cfg_add_key(struct wiphy *wiphy,
+-		    struct net_device *ndev,
++		    MTK_CFG_NDEV_PARAM,
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 		    int link_id,
+ #endif
+@@ -525,7 +537,7 @@ int mtk_cfg_add_key(struct wiphy *wiphy,
+ 		    bool pairwise, const u8 *mac_addr,
+ 		    struct key_params *params);
+ int mtk_cfg_get_key(struct wiphy *wiphy,
+-		    struct net_device *ndev,
++		    MTK_CFG_NDEV_PARAM,
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 		    int link_id,
+ #endif
+@@ -533,7 +545,7 @@ int mtk_cfg_get_key(struct wiphy *wiphy,
+ 		    bool pairwise, const u8 *mac_addr, void *cookie,
+ 		    void (*callback)(void *cookie, struct key_params *));
+ int mtk_cfg_del_key(struct wiphy *wiphy,
+-		    struct net_device *ndev,
++		    MTK_CFG_NDEV_PARAM,
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 		    int link_id,
+ #endif
+@@ -547,7 +559,7 @@ int mtk_cfg_set_default_key(struct wiphy *wiphy,
+ 			    u8 key_index, bool unicast, bool multicast);
+ 
+ int mtk_cfg_set_default_mgmt_key(struct wiphy *wiphy,
+-		struct net_device *ndev,
++		MTK_CFG_NDEV_PARAM,
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 		int link_id,
+ #endif
+@@ -555,31 +567,31 @@ int mtk_cfg_set_default_mgmt_key(struct wiphy *wiphy,
+ 
+ #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_get_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			const u8 *mac, struct station_info *sinfo);
+ #else
+ int mtk_cfg_get_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			u8 *mac, struct station_info *sinfo);
+ #endif
+ 
+ #if CFG_SUPPORT_TDLS
+ #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_change_station(struct wiphy *wiphy,
+-			   struct net_device *ndev,
++			   MTK_CFG_NDEV_PARAM,
+ 			   const u8 *mac, struct station_parameters *params);
+ #else
+ int mtk_cfg_change_station(struct wiphy *wiphy,
+-			   struct net_device *ndev,
++			   MTK_CFG_NDEV_PARAM,
+ 			   u8 *mac, struct station_parameters *params);
+ #endif
+ #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_add_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			const u8 *mac, struct station_parameters *params);
+ #else
+ int mtk_cfg_add_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			u8 *mac, struct station_parameters *params);
+ #endif
+ #if KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
+@@ -623,15 +635,15 @@ int mtk_cfg_tdls_mgmt(struct wiphy *wiphy,
+ 
+ #if KERNEL_VERSION(3, 19, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_del_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			struct station_del_parameters *params);
+ #elif KERNEL_VERSION(3, 16, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_del_station(struct wiphy *wiphy,
+-			struct net_device *ndev,
++			MTK_CFG_NDEV_PARAM,
+ 			const u8 *mac);
+ #else
+ int mtk_cfg_del_station(struct wiphy *wiphy,
+-			struct net_device *ndev, u8 *mac);
++			MTK_CFG_NDEV_PARAM, u8 *mac);
+ #endif
+ int mtk_cfg_scan(struct wiphy *wiphy,
+ 		 struct cfg80211_scan_request *request);
+@@ -786,6 +798,9 @@ int mtk_cfg_stop_ap(struct wiphy *wiphy,
+ #endif
+ 		    );
+ int mtk_cfg_set_wiphy_params(struct wiphy *wiphy,
++#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
++			     int radio_idx,
++#endif
+ 			     u32 changed);
+ int mtk_cfg_set_bitrate_mask(struct wiphy *wiphy,
+ 			     struct net_device *dev,
+@@ -796,9 +811,15 @@ int mtk_cfg_set_bitrate_mask(struct wiphy *wiphy,
+ 			     const struct cfg80211_bitrate_mask *mask);
+ int mtk_cfg_set_txpower(struct wiphy *wiphy,
+ 			struct wireless_dev *wdev,
++#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
++			int radio_idx,
++#endif
+ 			enum nl80211_tx_power_setting type, int mbm);
+ int mtk_cfg_get_txpower(struct wiphy *wiphy,
+ 			struct wireless_dev *wdev,
++#if KERNEL_VERSION(7, 1, 0) <= CFG80211_VERSION_CODE
++			int radio_idx,
++#endif
+ #if KERNEL_VERSION(6, 0, 0) <= CFG80211_VERSION_CODE
+ 			unsigned int link_id,
+ #endif
+-- 
+2.43.0
+

@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 3 Dec 2026 09:00:52 +0800
+Subject: [PATCH 175/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: close
+ the i2c5 pin group
+
+i2c5-pins lost its closing brace when the TFA9874 amplifier (cad1f37033)
+added i2c6-pins, so i2c6-pins became a child of i2c5-pins and an extra
+brace closed it further down. pinctrl-paris rejects the child ("missing
+pins property in node i2c6-pins"), the i2c5 controller never probes and
+everything on it is missing: the MT6360 charger, fuel gauge input, TCPC
+and the LDO feeding the SD card ("fuel-gauge: wait for supplier
+.../pmic@34/charger", "11240000.mmc: wait for supplier .../ldo3"). The
+same mistake is on the 7.1 branch.
+
+Upstream sources searched: none needed, DT syntax fix in our own board
+file; checked against pinctrl-paris.c dt_node_to_map (v7.3.7).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 6c3f56bfc5..b7cd22372d 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -890,6 +890,7 @@ pins-bus {
+ 				 <PINMUX_GPIO29__FUNC_SDA5>;
+ 			bias-pull-up;
+ 		};
++	};
+ 
+ 	i2c6_pins: i2c6-pins {
+ 		pins-bus {
+@@ -898,7 +899,6 @@ pins-bus {
+ 			bias-pull-up;
+ 		};
+ 	};
+-	};
+ 
+ 	imu_pins: imu-pins {
+ 		pins-interrupt {
+-- 
+2.43.0
+

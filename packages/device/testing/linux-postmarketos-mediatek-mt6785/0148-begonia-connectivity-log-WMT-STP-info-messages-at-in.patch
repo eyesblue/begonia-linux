@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 22:37:40 +0800
+Subject: [PATCH 148/219] begonia: connectivity: log WMT/STP info messages at
+ info level
+
+WMT_INFO_FUNC, HIF_SDIO_INFO_FUNC and STP_INFO_FUNC print through
+osal_warn_print() (pr_warn), and the LOUD variants too, so every
+firmware download, calibration and coexistence setting shows up as a
+kernel warning (about 90 lines per Wi-Fi/Bluetooth power-up in
+"dmesg -l warn"). Add osal_info_print() and use it for the info
+macros, and osal_dbg_print() (pr_debug) for the loud ones. The levels
+selected by gWmtDbgLvl/gStpDbgLvl/gHifSdioDbgLvl are unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit abde7a7f2f8bb6bb39cb722ebe2c5cda1f9828c0)
+---
+ .../common/common_main/core/include/stp_core.h   |  2 +-
+ .../common/common_main/include/wmt_exp.h         |  4 ++--
+ .../common/common_main/linux/include/hif_sdio.h  |  4 ++--
+ .../common/common_main/linux/include/osal.h      |  1 +
+ .../connectivity/common/common_main/linux/osal.c | 16 ++++++++++++++++
+ 5 files changed, 22 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/include/stp_core.h b/drivers/misc/mediatek/connectivity/common/common_main/core/include/stp_core.h
+index 2099131738..1dd32b7fd1 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/include/stp_core.h
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/include/stp_core.h
+@@ -62,7 +62,7 @@ extern INT32 gStpDbgLvl;
+ 
+ #define STP_INFO_FUNC(fmt, arg...)   do {\
+ 	if (gStpDbgLvl >= STP_LOG_INFO)\
+-		osal_warn_print(PFX "%s:[I] " fmt, __func__, ##arg);\
++		osal_info_print(PFX "%s:[I] " fmt, __func__, ##arg);\
+ } while (0)
+ 
+ #define STP_WARN_RATELIMITED_FUNC(fmt, arg...)   do {\
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/include/wmt_exp.h b/drivers/misc/mediatek/connectivity/common/common_main/include/wmt_exp.h
+index ea08503a02..ee7880aa74 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/include/wmt_exp.h
++++ b/drivers/misc/mediatek/connectivity/common/common_main/include/wmt_exp.h
+@@ -43,12 +43,12 @@
+ #define WMT_LOUD_FUNC(fmt, arg...) \
+ do { \
+ 	if (gWmtDbgLvl >= WMT_LOG_LOUD) \
+-		osal_warn_print(DFT_TAG "[L]%s:"  fmt, __func__, ##arg); \
++		osal_dbg_print(DFT_TAG "[L]%s:"  fmt, __func__, ##arg); \
+ } while (0)
+ #define WMT_INFO_FUNC(fmt, arg...)  \
+ do { \
+ 	if (gWmtDbgLvl >= WMT_LOG_INFO) \
+-		osal_warn_print(DFT_TAG "[I]%s:"  fmt, __func__, ##arg); \
++		osal_info_print(DFT_TAG "[I]%s:"  fmt, __func__, ##arg); \
+ } while (0)
+ #define WMT_WARN_FUNC(fmt, arg...) \
+ do { \
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/include/hif_sdio.h b/drivers/misc/mediatek/connectivity/common/common_main/linux/include/hif_sdio.h
+index bafbc26fd8..ef3deeac76 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/include/hif_sdio.h
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/include/hif_sdio.h
+@@ -249,7 +249,7 @@ extern INT32 gHifSdioDbgLvl;
+ 
+ #define HIF_SDIO_LOUD_FUNC(fmt, arg...)	\
+ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_LOUD)	\
+-	osal_warn_print(DFT_TAG"[L]%s:"  fmt, __func__, ##arg);	\
++	osal_dbg_print(DFT_TAG"[L]%s:"  fmt, __func__, ##arg);	\
+ } while (0)
+ #define HIF_SDIO_DBG_FUNC(fmt, arg...)	\
+ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_DBG)	\
+@@ -257,7 +257,7 @@ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_DBG)	\
+ } while (0)
+ #define HIF_SDIO_INFO_FUNC(fmt, arg...)	\
+ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_INFO)	\
+-	osal_warn_print(DFT_TAG"[I]%s:"  fmt, __func__, ##arg);	\
++	osal_info_print(DFT_TAG"[I]%s:"  fmt, __func__, ##arg);	\
+ } while (0)
+ #define HIF_SDIO_WARN_FUNC(fmt, arg...)	\
+ do { if (gHifSdioDbgLvl >= HIF_SDIO_LOG_WARN)	\
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/include/osal.h b/drivers/misc/mediatek/connectivity/common/common_main/linux/include/osal.h
+index c006d2f5cb..bb90a0dfa6 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/include/osal.h
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/include/osal.h
+@@ -308,6 +308,7 @@ INT32 osal_snprintf(PINT8 buf, UINT32 len, const PINT8 fmt, ...);
+ INT32 osal_err_print(const PINT8 str, ...);
+ INT32 osal_dbg_print(const PINT8 str, ...);
+ INT32 osal_warn_print(const PINT8 str, ...);
++INT32 osal_info_print(const PINT8 str, ...);
+ 
+ INT32 osal_dbg_assert(INT32 expr, const PINT8 file, INT32 line);
+ INT32 osal_dbg_assert_aee(const PINT8 module, const PINT8 detail_description, ...);
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
+index cab20b3d35..36c3971620 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
+@@ -234,6 +234,22 @@ INT32 osal_warn_print(const PINT8 str, ...)
+ 	return ret;
+ }
+ 
++INT32 osal_info_print(const PINT8 str, ...)
++{
++	va_list args;
++	INT32 ret;
++	INT8 tempString[DBG_LOG_STR_SIZE];
++
++	va_start(args, str);
++	ret = vsnprintf(tempString, DBG_LOG_STR_SIZE, str, args);
++	va_end(args);
++
++	if (ret > 0)
++		pr_info("%s", tempString);
++
++	return ret;
++}
++
+ INT32 osal_dbg_assert(INT32 expr, const PINT8 file, INT32 line)
+ {
+ 	if (!expr) {
+-- 
+2.43.0
+

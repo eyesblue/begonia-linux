@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 07:52:26 +0800
+Subject: [PATCH 158/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: wire
+ touch, magnetometer and panel supplies
+
+- Touchscreen (NT36672A TDDI): connect iovcc to vio18 and vcc to the LCD
+  positive bias (LM36274 vpos), as sdm845-xiaomi-beryllium-tianma does
+  for the same controller. Silences the dummy regulator warnings and
+  keeps the analog supply referenced while touch is in use.
+- AK09918: connect the vid (I/O) supply to vio18, the same rail as vdd
+  and as the other 1.8 V sensors on this board.
+- Panel: vddpos / vddneg were cross-wired to the LM36274 vneg / vpos
+  outputs. The panel driver only enables them, so this was harmless, but
+  the names should match.
+
+The MediaTek kernel powers touch through the panel and sensors through
+the SCP, so it has no matching supply properties; the wiring above
+follows the mainline bindings and in-tree boards.
+
+Upstream searched: novatek-nvt-ts and ak8975 bindings/drivers,
+sdm845-xiaomi-beryllium-tianma.dts, panel-novatek-nt36672a.c,
+lm363x-regulator.c; MiCode begonia-r-oss DT (reference only).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 15dd990f392b9987162934ec2b87b159ebd2f79a)
+---
+ .../boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi   | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 9b20596570..87d2dc932f 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -203,8 +203,8 @@ panel: panel@0 {
+ 		reset-gpios = <&pio 44 GPIO_ACTIVE_LOW>;
+ 
+ 		vddio-supply = <&mt6359_vio18_ldo_reg>;
+-		vddneg-supply = <&backlight_vddpos>;
+-		vddpos-supply = <&backlight_vddneg>;
++		vddneg-supply = <&backlight_vddneg>;
++		vddpos-supply = <&backlight_vddpos>;
+ 
+ 		pinctrl-names = "default";
+ 		pinctrl-0 = <&panel_pins>;
+@@ -298,6 +298,7 @@ magnetometer@c {
+ 		reg = <0x0c>;
+ 
+ 		vdd-supply = <&mt6359_vio18_ldo_reg>;
++		vid-supply = <&mt6359_vio18_ldo_reg>;
+ 	};
+ 
+ 	proximity@47 {
+@@ -767,6 +768,9 @@ touchscreen: touchscreen@0 {
+ 		spi-cs-setup-delay-ns = <20>;
+ 		spi-max-frequency = <5000000>;
+ 
++		iovcc-supply = <&mt6359_vio18_ldo_reg>;
++		vcc-supply = <&backlight_vddpos>;
++
+ 		pinctrl-names = "default";
+ 		pinctrl-0 = <&touchscreen_pins>;
+ 
+-- 
+2.43.0
+

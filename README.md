@@ -1,123 +1,100 @@
-# postmarketOS for Redmi Note 8 Pro (begonia, MT6785)
+# Xiaomi Redmi Note 8 Pro (begonia) · Nura Linux
 
-English | [繁體中文](#繁體中文)
+> [!WARNING]
+> These are test images and may contain bugs. Make sure you understand the procedure and the risks, and back up your data before downloading or flashing. Flashing erases the internal `userdata` partition. The authors take no responsibility for any loss caused by using these images.
 
-Mainline Linux and postmarketOS on the Xiaomi Redmi Note 8 Pro
-(MediaTek Helio G90T / MT6785, codename **begonia**).
+[繁體中文](README.zh-TW.md)
 
-This repository holds the porting notes (`docs/`), the patches exported from
-the pmaports branch (`pmaports-patches/`) and helper files. The packages
-themselves live in the pmaports branch
-[`begonia-release`](https://github.com/eyesblue/pmaports-begonia/tree/begonia-release),
-and ready-to-flash images are on the
-[Releases](https://github.com/eyesblue/redmi-note8pro-postmarketos/releases) page.
+A port of [Nura](https://nura.eco) (formerly postmarketOS) to the **Xiaomi Redmi Note 8 Pro** (codename begonia, MediaTek Helio G90T / MT6785) on mainline Linux 7.4. The prebuilt image boots to a **text console** with a touch on-screen keyboard; the Xfce desktop can be installed on top.
 
-> **Status: experimental.** Linux 7.4-rc5 (a release candidate), text
-> console UI (buffyboard on-screen keyboard). Tested on one device with the
-> CSOT panel. Use at your own risk; flashing erases the userdata partition.
+> [!IMPORTANT]
+> **Login: `user`　Password: `00000000` (eight zeros)**
+> SSH is enabled. Change the password with `passwd` right after the first login.
 
-## What works
+## Contents
 
-| Area | Status |
-|---|---|
-| Boot, display (DSI panel, GPU panfrost), backlight | works |
-| Touch screen (Novatek NT36672A over SPI) | works |
-| Wi-Fi (internal CONNSYS, 2.4/5 GHz) | works |
-| Bluetooth (LE and classic, A2DP) | works |
-| USB device mode (USB network, SSH), USB OTG host, USB-C docks | works |
-| SD card | works (UHS-I SDR104) |
-| Charging, battery level and temperature, thermal throttling | works (5 V only) |
-| Audio: speaker, headset, headset keys, microphones | works (ALSA UCM, PulseAudio) |
-| Sensors: accelerometer, ambient light, proximity, magnetometer | works |
-| Screen off/on, s2idle suspend, power off, power-off charging | works |
+- **Download and install** · [Download v0.1.0](#download-v010) · [Install and first login](#install-and-first-login) · [Full install guide](docs/INSTALL.en.md)
+- **Optional packages** · [Overview](#optional-packages) · [Package guide](docs/PACKAGES.en.md)
+- **Hardware** · [Summary](#hardware-support) · [Full hardware table and test results](docs/HARDWARE.en.md)
+- **Build from source** · [Build the kernel and the system image](docs/BUILD.en.md) · [Package recipes (begonia/pmaports)](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) · [Kernel source (begonia/kernel)](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) · [Recipe snapshot packages/](packages/)
+- **Porting notes** (Traditional Chinese) · [Index by subsystem](docs/porting/README.md) · [Version history](docs/porting/HISTORY.md) · [Unsupported and open issues](docs/porting/NOT-SUPPORTED.md) · [AI handoff](docs/porting/AI-HANDOFF.md)
+- **Maintainers** · [Release procedure](docs/RELEASE.md) · [Raw development notes docs/01–29](docs/)
 
-## Not supported
+## Download v0.1.0
 
-Modem (calls, SMS, mobile data), cameras, GPS, FM radio, fingerprint, NFC,
-fast charging (9 V, SMB1351), Bluetooth HFP, hardware video decoding.
-The Tianma panel variant has an image but was **not tested** on hardware.
+| File | Purpose |
+| --- | --- |
+| [begonia-csot-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/begonia-csot-boot.img) | Boot image (kernel, initramfs, DTB) for the CSOT panel, flash to `boot` |
+| [begonia-csot-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/begonia-csot-rootfs.img) | System image for the CSOT panel, flash to `userdata` |
+| [begonia-tianma-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/begonia-tianma-boot.img) | Boot image for the Tianma panel (**not tested on hardware**) |
+| [begonia-tianma-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/begonia-tianma-rootfs.img) | System image for the Tianma panel (**not tested on hardware**) |
+| [vbmeta-disabled.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/vbmeta-disabled.img) | vbmeta with verification disabled, flash to `vbmeta` |
+| [SHA256SUMS](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/SHA256SUMS) | SHA-256 checksums |
 
-## Flashing
+v0.1.0: kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r3, `device-xiaomi-begonia` 7-r25, UI `buffyboard`, systemd. [Release page](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.0)
 
-Requirements: an unlocked bootloader (Mi Unlock), `fastboot`, and the files
-from a release: `boot.img`, `xiaomi-begonia.img` (rootfs),
-`vbmeta-disabled.img`. Use the boot image that matches your panel
-(`csot` or `tianma`).
+## Install and first login
 
-**Back up your stock partitions first**, at least `boot`, `vbmeta`,
-`userdata`, and the calibration partitions (`nvram`, `nvdata`, `persist`,
-`proinfo`).
-
-1. Power off, then hold Power + Volume down to enter fastboot.
-2. Flash:
-
-   ```sh
-   fastboot flash vbmeta vbmeta-disabled.img
-   fastboot flash boot boot.img
-   fastboot flash userdata xiaomi-begonia.img
-   fastboot reboot
-   ```
-
-   The bootloader cannot `fastboot boot` from RAM; flash the boot partition.
-3. Log in as `user`, password `147147`. **Change it right away** with
-   `passwd`: SSH is enabled.
-
-To go back to Android, flash your stock `boot`, `vbmeta` and `userdata`.
-
-## Building from source
+You need a Redmi Note 8 Pro with an **unlocked bootloader**, a USB data cable and `fastboot` on your computer. Installing erases all data in `userdata`; back up first, including the calibration partitions (`nvram`, `nvdata`, `persist`, …).
 
 ```sh
-git clone -b begonia-release https://github.com/eyesblue/pmaports-begonia.git pmaports
-pmbootstrap --aports "$PWD/pmaports" init     # device: xiaomi-begonia, kernel: csot, UI: buffyboard
-pmbootstrap install
-pmbootstrap export
+sha256sum -c SHA256SUMS
+fastboot flash vbmeta vbmeta-disabled.img
+fastboot flash boot begonia-csot-boot.img
+fastboot erase userdata
+fastboot flash userdata begonia-csot-rootfs.img
+fastboot reboot
 ```
 
-A cold kernel build takes several hours.
+- Enter fastboot: power off, then hold **Power + Volume down**.
+- Try the CSOT images first; if the screen stays black after boot, flash the Tianma images.
+- The bootloader **cannot `fastboot boot`**; always use `fastboot flash boot`.
 
-## Repository layout
+Log in as **`user`** with password **`00000000`**, on the phone with the on-screen keyboard, or over USB with `ssh user@172.16.42.1`. Wi-Fi: `nmcli device wifi connect "<SSID>" --ask`.
 
-| Path | Content |
-|---|---|
-| `docs/` | Porting notes in Traditional Chinese: findings, upstream searches, test results |
-| `pmaports-patches/` | Patches exported from the pmaports branch, by kernel series |
-| `device-files/` | Reference copies of device files (UCM, touch logger) |
+Backup list, rescue steps and details: [install guide](docs/INSTALL.en.md).
+
+## Optional packages
+
+The image ships the text console only. Packages marked `@begonia` come from this project's signed repository on GitHub Pages (preconfigured in the image; otherwise see [setup](docs/PACKAGES.en.md#2-set-up-the-begonia-repository)); the others come from the Nura / Alpine repositories.
+
+| Package | What it does | Install |
+| --- | --- | --- |
+| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce on Xorg + LightDM; pulls in this project's display setup (`-x11`) and auto-rotation (`-xfce4`). Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
+| `onboard@begonia` | On-screen keyboard for Xfce, with a fix for the crash on udev events. | `sudo apk add onboard@begonia` |
+| `pulseaudio@begonia`, `pulseaudio-bluez@begonia` | Sound server with a fix for the abort at logout; needed for the Xfce volume control and Bluetooth headphones. | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
+| `bluez` | Bluetooth pairing and management (`bluetoothctl`). | `sudo apk add bluez` |
+| `iio-sensor-proxy` | Sensor service; `monitor-sensor` shows accelerometer, light, proximity and compass readings. | `sudo apk add iio-sensor-proxy` |
+| System and kernel updates | Newer kernel and device packages than the image. Rewrites the boot partition; keep the phone charging and reboot afterwards. | `sudo apk update && sudo apk upgrade` |
+
+## Hardware support
+
+| Area | Status |
+| --- | --- |
+| Display and input | CSOT panel, backlight, GPU (Panfrost), touch (5 fingers), power and volume keys, vibration ✅ · Tianma panel ❔ untested |
+| Networking | Wi-Fi (2.4 / 5 GHz), Bluetooth (LE, A2DP), USB networking, USB Ethernet ✅ |
+| USB and storage | USB OTG, USB-C docks, microSD (SDR104), UFS ✅ |
+| Power | Charging (5 V), battery level, thermal protection and throttling, s2idle, power off, off-mode charging ✅ · 9 V fast charging ❌ |
+| Audio | Speaker, headset, microphones, jack detection ✅ |
+| Sensors | Accelerometer, gyroscope, magnetometer, proximity, ambient light ✅ |
+| Not provided | Calls and mobile data, cameras, GPS, FM, fingerprint, NFC (untested), hardware video decoding |
+
+## Build from source
+
+```sh
+git clone --single-branch --branch begonia/pmaports https://github.com/eyesblue/begonia-linux.git begonia-pmaports
+cd begonia-pmaports
+pmbootstrap -p "$PWD" init          # edge / xiaomi / begonia / csot / buffyboard / systemd
+pmbootstrap -p "$PWD" install --password 00000000
+pmbootstrap -p "$PWD" export ./export
+```
+
+Details, including a kernel-only build: [build guide](docs/BUILD.en.md).
+
+## Porting notes
+
+Every problem met during the port, with cause, fix and verification, is written up by subsystem in [docs/porting/](docs/porting/README.md) (Traditional Chinese). Anyone (or any AI) continuing the port should start with the [AI handoff](docs/porting/AI-HANDOFF.md).
 
 ## Credits
 
-Based on Linux mainline, the mt6785-mainline project and Dinolek's
-postmarketOS port (pmaports MR !8852). The stock begonia kernel source was
-used only as a hardware reference.
-
----
-
-## 繁體中文
-
-在小米 Redmi Note 8 Pro（MediaTek Helio G90T／MT6785，代號 **begonia**）上執行主線
-Linux 與 postmarketOS。
-
-本 repo 放的是移植紀錄（`docs/`）、從 pmaports 分支匯出的補丁（`pmaports-patches/`）
-與輔助檔案。套件本身在 pmaports 分支
-[`begonia-release`](https://github.com/eyesblue/pmaports-begonia/tree/begonia-release)，
-可直接刷寫的映像在 [Releases](https://github.com/eyesblue/redmi-note8pro-postmarketos/releases)。
-
-> **狀態：實驗性質。** Linux 7.4-rc5（候選版），文字介面（buffyboard 螢幕鍵盤）。
-> 只在一台 CSOT 面板的機器上測試過。刷寫會清除 userdata 分割區，風險自負。
-
-**可用**：開機、螢幕與 GPU、觸控、Wi-Fi、藍牙、USB（裝置模式、OTG、擴充座）、SD 卡、
-充電（僅 5 V）與電量、溫控、喇叭、耳機與按鍵、麥克風、各種感測器、熄屏、s2idle 休眠、
-關機與關機充電。
-
-**不支援**：數據機（通話、簡訊、行動網路）、相機、GPS、FM、指紋、NFC、快充
-（9 V、SMB1351）、藍牙 HFP、影片硬體解碼。Tianma 面板版有映像，但**沒有實機測試**。
-
-**刷機**：需先解鎖 bootloader，並**先備份原廠分割區**（至少 `boot`、`vbmeta`、`userdata`，
-以及校正資料 `nvram`、`nvdata`、`persist`、`proinfo`）。關機後按住「電源＋音量下」進入
-fastboot，依序刷入 `vbmeta-disabled.img`、對應面板的 `boot.img`、`xiaomi-begonia.img`
-（userdata），再重開機。這台的 bootloader 不支援 `fastboot boot`。
-
-**登入**：帳號 `user`，密碼 `147147`。SSH 預設開啟，**登入後請立刻用 `passwd` 改密碼**。
-
-詳細的調查與測試過程見 `docs/`，建議從
-[docs/18](docs/18-Linux7.3-rebase-2026-12-03.md) 與
-[docs/29](docs/29-Linux7.4上機測試-2026-12-07.md) 開始讀。
+Built on mainline Linux, [mt6785-mainline](https://github.com/kalpakprod/mt6785-linux) and Dinolek's postmarketOS port (pmaports MR !8852). The stock begonia kernel source was used only as a hardware reference.

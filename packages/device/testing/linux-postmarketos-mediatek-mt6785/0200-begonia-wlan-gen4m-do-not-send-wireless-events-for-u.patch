@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 05:22:44 +0800
+Subject: [PATCH 200/219] begonia: wlan: gen4m: do not send wireless events for
+ unregistered devices
+
+systemd-resolved 262.2 aborts at every boot when the Wi-Fi driver
+comes up:
+
+  Assertion failed: ifindex > 0 (../src/resolve/resolved-link.c: link_new: 42)
+
+wireless_send_event() sends the event as an RTM_NEWLINK message with
+ifi_index = dev->ifindex. The vendor driver indicates events such as
+the initial media disconnect (SIOCGIWAP) while the adapter starts,
+before register_netdev(), when the ifindex is still 0. resolved creates
+a link for every RTM_NEWLINK it does not know and asserts on index 0.
+
+Skip the event in wext_indicate_wext_event() unless the net device is
+registered; nobody can be listening for a device that does not exist
+yet.
+
+Upstream sources checked: mainline wireless_send_event() has no such
+check (callers are expected to use registered devices); systemd fixed
+the same assertion for networkd-wait-online only (PR 11494, ignore
+links with ifindex <= 0), resolved-manager.c on main still has no
+check. mt6785-mainline has no gen4m driver.
+---
+ .../mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c   | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
+index 8a5a150845..f7e1f06675 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
+@@ -4590,6 +4590,14 @@ wext_indicate_wext_event(IN struct GLUE_INFO *prGlueInfo,
+ 		goto skip_indicate_event;
+ 	}
+ 
++	/*
++	 * A wireless event goes out as an RTM_NEWLINK message for the device.
++	 * Before register_netdev() its ifindex is 0, which netlink listeners
++	 * do not expect: systemd-resolved aborts on it.
++	 */
++	if (!prDevHandler || prDevHandler->reg_state != NETREG_REGISTERED)
++		goto skip_indicate_event;
++
+ 	/* Send event to user space */
+ 	wireless_send_event(prDevHandler, u4Cmd, &wrqu,
+ 			    pucExtraInfo);
+-- 
+2.43.0
+

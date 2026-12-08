@@ -1,0 +1,476 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 15:26:55 +0800
+Subject: [PATCH 139/219] arm64: dts: mediatek: mt6785: add efuse, LVTS and
+ thermal zones
+
+The LVTS driver, its dt-binding header and the infracfg thermal reset
+for MT6785 are in the tree already ("thermal/drivers/mediatek/
+lvts_thermal: Add MT6785 support"), but no node used them, so the SoC
+had no thermal zones at all: no temperature readings and no thermal
+throttling or critical shutdown.
+
+Describe the efuse block and the LVTS controller, and add thermal zones
+for every sensor with the trip points MT8186 uses (85 C passive with CPU
+or GPU cooling, 95 C hot, 100 C critical); the CPUs get #cooling-cells.
+
+Hardware data from the stock begonia kernel (MiCode begonia-r-oss):
+therm_ctrl@1100b000, GIC_SPI 100 level-low, INFRACFG_AO_THERM_CG,
+efuse controller at 0x11c10000. The stock LVTS driver (mt6785
+mtk_lvts_tc.c) reads the golden temperature from efuse 0x1b0 and the
+per-sensor count_r from 0x1c8/0x1cc (BIG CPU0/1) and 0x93c..0x950
+(LITTLE CPU0-2, GPU0-1, VPU); three cells over those ranges concatenate
+to exactly the calibration offsets the mainline MT6785 data expects
+(golden temperature at 0, sensors at 4, 8, ... 32).
+
+The bindings get the third calibration cell name the MT6785 rule
+(minItems: 3) already requires, and the MT6785 efuse compatible.
+
+(cherry picked from commit 9bc9ef66a6a3743b2c1d922676aa9663428074b0)
+---
+ .../bindings/nvmem/mediatek,efuse.yaml        |   1 +
+ .../thermal/mediatek,lvts-thermal.yaml        |   2 +
+ arch/arm64/boot/dts/mediatek/mt6785.dtsi      | 321 ++++++++++++++++++
+ 3 files changed, 324 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml b/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml
+index f9323b3ecf..1f2cb4aa0b 100644
+--- a/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml
++++ b/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml
+@@ -44,6 +44,7 @@ properties:
+ 
+       - items:
+           - enum:
++              - mediatek,mt6785-efuse
+               - mediatek,mt7622-efuse
+               - mediatek,mt7623-efuse
+               - mediatek,mt7981-efuse
+diff --git a/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml b/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
+index 33224edb2c..cb8603be24 100644
+--- a/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
++++ b/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
+@@ -49,12 +49,14 @@ properties:
+     items:
+       - description: Calibration eFuse data 1 for LVTS
+       - description: Calibration eFuse data 2 for LVTS
++      - description: Calibration eFuse data 3 for LVTS
+ 
+   nvmem-cell-names:
+     minItems: 1
+     items:
+       - const: lvts-calib-data-1
+       - const: lvts-calib-data-2
++      - const: lvts-calib-data-3
+ 
+   "#thermal-sensor-cells":
+     const: 1
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+index 7ef15e9fd5..dd1f7d75e2 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+@@ -12,6 +12,8 @@
+ #include <dt-bindings/pinctrl/mediatek,mt6785-pinfunc.h>
+ #include <dt-bindings/power/mediatek,mt6785-power.h>
+ #include <dt-bindings/reset/mediatek,mt6785-resets.h>
++#include <dt-bindings/thermal/mediatek,lvts-thermal.h>
++#include <dt-bindings/thermal/thermal.h>
+ 
+ / {
+ 	#address-cells = <2>;
+@@ -380,6 +382,7 @@ cpu0: cpu@0 {
+ 			d-cache-sets = <128>;
+ 			next-level-cache = <&l2_0>;
+ 			mediatek,cci = <&cci>;
++			#cooling-cells = <2>;
+ 		};
+ 
+ 		cpu1: cpu@100 {
+@@ -401,6 +404,7 @@ cpu1: cpu@100 {
+ 			d-cache-sets = <128>;
+ 			next-level-cache = <&l2_0>;
+ 			mediatek,cci = <&cci>;
++			#cooling-cells = <2>;
+ 		};
+ 
+ 		cpu2: cpu@200 {
+@@ -422,6 +426,7 @@ cpu2: cpu@200 {
+ 			d-cache-sets = <128>;
+ 			next-level-cache = <&l2_0>;
+ 			mediatek,cci = <&cci>;
++			#cooling-cells = <2>;
+ 		};
+ 
+ 		cpu3: cpu@300 {
+@@ -443,6 +448,7 @@ cpu3: cpu@300 {
+ 			d-cache-sets = <128>;
+ 			next-level-cache = <&l2_0>;
+ 			mediatek,cci = <&cci>;
++			#cooling-cells = <2>;
+ 		};
+ 
+ 		cpu4: cpu@400 {
+@@ -464,6 +470,7 @@ cpu4: cpu@400 {
+ 			d-cache-sets = <128>;
+ 			next-level-cache = <&l2_0>;
+ 			mediatek,cci = <&cci>;
++			#cooling-cells = <2>;
+ 		};
+ 
+ 		cpu5: cpu@500 {
+@@ -485,6 +492,7 @@ cpu5: cpu@500 {
+ 			d-cache-sets = <128>;
+ 			next-level-cache = <&l2_0>;
+ 			mediatek,cci = <&cci>;
++			#cooling-cells = <2>;
+ 		};
+ 
+ 		cpu6: cpu@600 {
+@@ -506,6 +514,7 @@ cpu6: cpu@600 {
+ 			d-cache-sets = <256>;
+ 			next-level-cache = <&l2_1>;
+ 			mediatek,cci = <&cci>;
++			#cooling-cells = <2>;
+ 		};
+ 
+ 		cpu7: cpu@700 {
+@@ -527,6 +536,7 @@ cpu7: cpu@700 {
+ 			d-cache-sets = <256>;
+ 			next-level-cache = <&l2_1>;
+ 			mediatek,cci = <&cci>;
++			#cooling-cells = <2>;
+ 		};
+ 
+ 		l2_0: l2-cache0 {
+@@ -1192,6 +1202,19 @@ btif: btif@1100c000 {
+ 			status = "disabled";
+ 		};
+ 
++		lvts: thermal-sensor@1100b000 {
++			compatible = "mediatek,mt6785-lvts";
++			reg = <0 0x1100b000 0 0x1000>;
++			interrupts = <GIC_SPI 100 IRQ_TYPE_LEVEL_LOW>;
++			clocks = <&infracfg CLK_INFRA_THERM>;
++			resets = <&infracfg MT6785_INFRA_THERM_CTRL_RST>;
++			nvmem-cells = <&lvts_efuse_data1>, <&lvts_efuse_data2>,
++				      <&lvts_efuse_data3>;
++			nvmem-cell-names = "lvts-calib-data-1", "lvts-calib-data-2",
++					   "lvts-calib-data-3";
++			#thermal-sensor-cells = <1>;
++		};
++
+ 		pwm1: pwm@1100e000 {
+ 			compatible = "mediatek,mt6785-disp-pwm",
+ 				     "mediatek,mt8183-disp-pwm";
+@@ -1444,6 +1467,28 @@ ufshci: ufshci@11270000 {
+ 			status = "disabled";
+ 		};
+ 
++		efuse: efuse@11c10000 {
++			compatible = "mediatek,mt6785-efuse", "mediatek,efuse";
++			reg = <0 0x11c10000 0 0x1000>;
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			/* LVTS golden temperature */
++			lvts_efuse_data1: lvts1-calib@1b0 {
++				reg = <0x1b0 0x4>;
++			};
++
++			/* LVTS count_r: BIG CPU0, CPU1 */
++			lvts_efuse_data2: lvts2-calib@1c8 {
++				reg = <0x1c8 0x8>;
++			};
++
++			/* LVTS count_r: LITTLE CPU0-2, GPU0-1, VPU */
++			lvts_efuse_data3: lvts3-calib@93c {
++				reg = <0x93c 0x18>;
++			};
++		};
++
+ 		u3phy: t-phy@11e40000 {
+ 			compatible = "mediatek,mt6785-tphy", "mediatek,generic-tphy-v2";
+ 			#address-cells = <1>;
+@@ -2044,4 +2089,280 @@ larb6: larb@1a001000 {
+ 			power-domains = <&spm MT6785_POWER_DOMAIN_CAM>;
+ 		};
+ 	};
++
++	thermal_zones: thermal-zones {
++		cpu-little0-thermal {
++			polling-delay = <1000>;
++			polling-delay-passive = <150>;
++			thermal-sensors = <&lvts MT6785_LITTLE_CPU0>;
++
++			trips {
++				cpu_little0_alert0: trip-alert0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++
++				cpu_little0_alert1: trip-alert1 {
++					temperature = <95000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++
++				cpu_little0_crit: trip-crit {
++					temperature = <100000>;
++					hysteresis = <0>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&cpu_little0_alert0>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		cpu-little1-thermal {
++			polling-delay = <1000>;
++			polling-delay-passive = <150>;
++			thermal-sensors = <&lvts MT6785_LITTLE_CPU1>;
++
++			trips {
++				cpu_little1_alert0: trip-alert0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++
++				cpu_little1_alert1: trip-alert1 {
++					temperature = <95000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++
++				cpu_little1_crit: trip-crit {
++					temperature = <100000>;
++					hysteresis = <0>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&cpu_little1_alert0>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		cpu-little2-thermal {
++			polling-delay = <1000>;
++			polling-delay-passive = <150>;
++			thermal-sensors = <&lvts MT6785_LITTLE_CPU2>;
++
++			trips {
++				cpu_little2_alert0: trip-alert0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++
++				cpu_little2_alert1: trip-alert1 {
++					temperature = <95000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++
++				cpu_little2_crit: trip-crit {
++					temperature = <100000>;
++					hysteresis = <0>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&cpu_little2_alert0>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		cpu-big0-thermal {
++			polling-delay = <1000>;
++			polling-delay-passive = <150>;
++			thermal-sensors = <&lvts MT6785_BIG_CPU0>;
++
++			trips {
++				cpu_big0_alert0: trip-alert0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++
++				cpu_big0_alert1: trip-alert1 {
++					temperature = <95000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++
++				cpu_big0_crit: trip-crit {
++					temperature = <100000>;
++					hysteresis = <0>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&cpu_big0_alert0>;
++					cooling-device = <&cpu6 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		cpu-big1-thermal {
++			polling-delay = <1000>;
++			polling-delay-passive = <150>;
++			thermal-sensors = <&lvts MT6785_BIG_CPU1>;
++
++			trips {
++				cpu_big1_alert0: trip-alert0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++
++				cpu_big1_alert1: trip-alert1 {
++					temperature = <95000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++
++				cpu_big1_crit: trip-crit {
++					temperature = <100000>;
++					hysteresis = <0>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&cpu_big1_alert0>;
++					cooling-device = <&cpu6 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		gpu0-thermal {
++			polling-delay = <1000>;
++			polling-delay-passive = <150>;
++			thermal-sensors = <&lvts MT6785_GPU0>;
++
++			trips {
++				gpu0_alert0: trip-alert0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++
++				gpu0_alert1: trip-alert1 {
++					temperature = <95000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++
++				gpu0_crit: trip-crit {
++					temperature = <100000>;
++					hysteresis = <0>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpu0_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		gpu1-thermal {
++			polling-delay = <1000>;
++			polling-delay-passive = <150>;
++			thermal-sensors = <&lvts MT6785_GPU1>;
++
++			trips {
++				gpu1_alert0: trip-alert0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++
++				gpu1_alert1: trip-alert1 {
++					temperature = <95000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++
++				gpu1_crit: trip-crit {
++					temperature = <100000>;
++					hysteresis = <0>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&gpu1_alert0>;
++					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
++		};
++
++		vpu-thermal {
++			polling-delay = <1000>;
++			polling-delay-passive = <150>;
++			thermal-sensors = <&lvts MT6785_VPU>;
++
++			trips {
++				vpu_alert0: trip-alert0 {
++					temperature = <85000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++
++				vpu_alert1: trip-alert1 {
++					temperature = <95000>;
++					hysteresis = <2000>;
++					type = "hot";
++				};
++
++				vpu_crit: trip-crit {
++					temperature = <100000>;
++					hysteresis = <0>;
++					type = "critical";
++				};
++			};
++		};
++	};
+ };
+-- 
+2.43.0
+

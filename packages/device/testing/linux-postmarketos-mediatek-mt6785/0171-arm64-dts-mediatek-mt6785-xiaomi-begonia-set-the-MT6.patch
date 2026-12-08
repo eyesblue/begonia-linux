@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 14:45:46 +0800
+Subject: [PATCH 171/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: set the
+ MT6359 mic types to DCC
+
+Without mediatek,mic-type-* the MT6359 codec defaults every ADC input
+to IDLE, which programs the PGA like ACC (AC coupled). On begonia the
+mic bias then goes straight into the preamplifier: with the PGA on AIN0
+or AIN2 the ADC returns a constant full-scale code, and with AIN1 (the
+headset mic) both channels return exactly zero. With the PGA input set
+to None the ADCs return normal noise, so the ADC, the clocks, MTKAIF
+and the AFE path are fine.
+
+The vendor xiaomi-mt6785-common.dtsi sets accdet-mic-mode = <2>, which
+is DCC for the headset mic; the vendor HAL sets the codec mic type at
+run time, so the vendor DT has no codec property to copy.
+
+Upstream sources searched: mainline sound/soc/codecs/mt6359.c and
+Documentation/devicetree/bindings/sound/mt6359.yaml (mic-type values),
+mainline mt8390/mt8395-genio-common.dtsi (headset mic as DCC = 3),
+mt6785-mainline and postmarketOS (no begonia mic config).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 9a926710002f972c36acc469ba3ad56fe71b7d24)
+---
+ .../dts/mediatek/mt6785-xiaomi-begonia-common.dtsi    | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 4f01f6f059..3261e578a7 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -615,6 +615,17 @@ &mmc1 {
+  * so the late regulator cleanup does not cut the codec power (as
+  * mt8395-genio-common.dtsi does).
+  */
++&mt6359codec {
++	/*
++	 * The analog mics are DC coupled: in ACC (and the IDLE default)
++	 * the bias goes straight into the PGA and saturates it. The
++	 * vendor accdet uses mic mode 2 (DCC) for the headset mic.
++	 */
++	mediatek,mic-type-0 = <3>; /* DCC, main mic (AIN0) */
++	mediatek,mic-type-1 = <3>; /* DCC, headset mic (AIN1) */
++	mediatek,mic-type-2 = <3>; /* DCC, second mic (AIN2/AIN3) */
++};
++
+ &mt6359_vaud18_ldo_reg {
+ 	regulator-always-on;
+ };
+-- 
+2.43.0
+

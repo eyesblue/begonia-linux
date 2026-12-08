@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 20:44:50 +0800
+Subject: [PATCH 145/219] mfd: ti-lmu: register the cells with fixed ids again
+
+Commit "mfd: ti-lmu: Align with regulator changes and switch to
+PLATFORM_DEVID_AUTO" made the cell devices auto-numbered
+(lm36274-backlight.N.auto, lm363x-regulator.N.auto). N depends on probe
+order, so the backlight's udev ID_PATH changes from boot to boot and
+systemd-backlight saves and looks up its state under a different name
+each time; the brightness is never restored.
+
+The cells of one LMU chip all have different names, so the fixed base
+id 0 that mainline uses is enough to keep the names unique and stable.
+
+Upstream searched: mainline ti-lmu.c (devm_mfd_add_devices() with id 0);
+systemd backlight.c / path_id (keys on ID_PATH, platform sysname).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 292bd06f7d7f3d0b57670d7b60328cfb3840dfbd)
+---
+ drivers/mfd/ti-lmu.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/mfd/ti-lmu.c b/drivers/mfd/ti-lmu.c
+index 30a77dbb0a..0904f0afd5 100644
+--- a/drivers/mfd/ti-lmu.c
++++ b/drivers/mfd/ti-lmu.c
+@@ -153,7 +153,7 @@ static int ti_lmu_probe(struct i2c_client *cl)
+ 
+ 	i2c_set_clientdata(cl, lmu);
+ 
+-	return devm_mfd_add_devices(lmu->dev, PLATFORM_DEVID_AUTO, data->cells,
++	return devm_mfd_add_devices(lmu->dev, 0, data->cells,
+ 				    data->num_cells, NULL, 0, NULL);
+ }
+ 
+-- 
+2.43.0
+

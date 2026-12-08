@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 10:51:11 +0800
+Subject: [PATCH 168/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: add the
+ TFA9874 speaker amplifier
+
+The speaker is driven by a TFA9874 on i2c6 (0x34, reset GPIO24), fed by
+I2S3 (GPIO67/68/71); its current/voltage sense goes back on I2S0
+(GPIO70). Values from the vendor mt6785.dts "Begonia Audio SmartPA"
+node and its aud_gpio_i2s0/i2s3 pin states, which the mt8192 AFE GPIO
+helper already looks up by the same names. The vendor irq-gpio (GPIO69)
+is not used by the driver.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 306bef2ccd2ff0b5a92659353251fd88c7ec43e9)
+---
+ .../mt6785-xiaomi-begonia-common.dtsi         | 68 ++++++++++++++++++-
+ 1 file changed, 67 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index a8a964db04..3772e07943 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -31,7 +31,11 @@ sound: sound {
+ 				"aud_dat_mosi_ch34_off",
+ 				"aud_dat_mosi_ch34_on",
+ 				"aud_dat_miso_ch34_off",
+-				"aud_dat_miso_ch34_on";
++				"aud_dat_miso_ch34_on",
++				"aud_gpio_i2s0_off",
++				"aud_gpio_i2s0_on",
++				"aud_gpio_i2s3_off",
++				"aud_gpio_i2s3_on";
+ 		pinctrl-0 = <&aud_clk_mosi_off_pins>;
+ 		pinctrl-1 = <&aud_clk_mosi_on_pins>;
+ 		pinctrl-2 = <&aud_dat_mosi_off_pins>;
+@@ -42,6 +46,14 @@ sound: sound {
+ 		pinctrl-7 = <&aud_dat_mosi_ch34_on_pins>;
+ 		pinctrl-8 = <&aud_dat_miso_ch34_off_pins>;
+ 		pinctrl-9 = <&aud_dat_miso_ch34_on_pins>;
++		pinctrl-10 = <&aud_gpio_i2s0_off_pins>;
++		pinctrl-11 = <&aud_gpio_i2s0_on_pins>;
++		pinctrl-12 = <&aud_gpio_i2s3_off_pins>;
++		pinctrl-13 = <&aud_gpio_i2s3_on_pins>;
++
++		speaker-codecs {
++			sound-dai = <&speaker_amp>;
++		};
+ 	};
+ 
+ 	irled {
+@@ -360,6 +372,24 @@ nfc@28 {
+ 	};
+ };
+ 
++/* vendor mt6785.dts "Begonia Audio SmartPA" */
++&i2c6 {
++	clock-frequency = <400000>;
++
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c6_pins>;
++
++	status = "okay";
++
++	speaker_amp: audio-codec@34 {
++		compatible = "nxp,tfa9874";
++		reg = <0x34>;
++		#sound-dai-cells = <0>;
++		reset-gpios = <&pio 24 GPIO_ACTIVE_HIGH>;
++		vddd-supply = <&mt6359_vio18_ldo_reg>;
++	};
++};
++
+ &i2c5 {
+ 	clock-frequency = <3400000>;
+ 
+@@ -776,6 +806,34 @@ pins-enable {
+ 		};
+ 	};
+ 
++	aud_gpio_i2s0_off_pins: aud-gpio-i2s0-off-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO70__FUNC_GPIO70>;
++		};
++	};
++
++	aud_gpio_i2s0_on_pins: aud-gpio-i2s0-on-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO70__FUNC_I2S0_DI>;
++		};
++	};
++
++	aud_gpio_i2s3_off_pins: aud-gpio-i2s3-off-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO67__FUNC_GPIO67>,
++				 <PINMUX_GPIO68__FUNC_GPIO68>,
++				 <PINMUX_GPIO71__FUNC_GPIO71>;
++		};
++	};
++
++	aud_gpio_i2s3_on_pins: aud-gpio-i2s3-on-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO67__FUNC_I2S3_LRCK>,
++				 <PINMUX_GPIO68__FUNC_I2S3_DO>,
++				 <PINMUX_GPIO71__FUNC_I2S3_BCK>;
++		};
++	};
++
+ 	irled_pins: irled-pins {
+ 		pins-ir {
+ 			pinmux = <PINMUX_GPIO26__FUNC_PWM_0>;
+@@ -812,6 +870,14 @@ pins-bus {
+ 				 <PINMUX_GPIO29__FUNC_SDA5>;
+ 			bias-pull-up;
+ 		};
++
++	i2c6_pins: i2c6-pins {
++		pins-bus {
++			pinmux = <PINMUX_GPIO45__FUNC_SCL6>,
++				 <PINMUX_GPIO46__FUNC_SDA6>;
++			bias-pull-up;
++		};
++	};
+ 	};
+ 
+ 	imu_pins: imu-pins {
+-- 
+2.43.0
+

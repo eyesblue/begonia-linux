@@ -1,0 +1,319 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 10:09:37 +0800
+Subject: [PATCH 130/219] begonia-wifi: fix WMT teardown and init-failure
+ unwinding
+
+wmt_drv (vendor WMT/STP core from mt6785-mainline/linux MR !2) could not
+be unloaded safely and left state behind when WMT_init() failed:
+
+- wmt_lib_init() starts a UTC sync timer that re-queues work; nothing
+  stopped it, so after rmmod it fired into freed module memory and the
+  memset of gDevWmt corrupted the timer list. Shut down both timers and
+  cancel the UTC sync, worker and assert works in wmt_lib_deinit().
+- osal_thread_stop() kept the task pointer after kthread_stop(), so the
+  osal_thread_destroy() later in wmt_lib_deinit() stopped the freed task
+  again (use-after-free). Clear the pointer. Also check kthread_create()
+  with IS_ERR(), it never returns NULL.
+- wmt_plat_deinit() unregistered a syscore op and platform driver that
+  were never registered when wmt_lib_init() failed early (e.g. missing
+  WMT_SOC.cfg). Only undo the platform after wmt_plat_init() ran.
+- WMT_init() error path: stp_drv_init() result was ignored and never
+  undone, wmt_lib_deinit() ran even before wmt_lib_init(), ERR_PTR/NULL
+  went to device_destroy()/class_destroy(), and the chrdev region leaked.
+  Unwind with one label per step.
+- wmt_detect returned 0 when WMT init failed, leaving Wi-Fi/BT callers
+  able to reach an uninitialised WMT core. Fail the module load instead
+  (there is no wmt_launcher to retry through /dev/wmtdetect).
+
+Upstream: Linux mainline/linux-next have no WMT/STP core; these files
+exist only in vendor trees. The MediaTek/Xiaomi vendor trees carry the
+same code (never unloaded on Android). Fixed here with the smallest
+change to the existing driver.
+
+(cherry picked from commit 254db19d4092771e504a072f1f485bc7f1fb9d49)
+---
+ .../common/common_detect/wmt_detect.c         | 22 +++++-
+ .../common/common_main/core/wmt_lib.c         | 34 ++++++++-
+ .../common/common_main/linux/osal.c           | 12 ++-
+ .../common/common_main/linux/wmt_dev.c        | 74 +++++++++++--------
+ 4 files changed, 100 insertions(+), 42 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
+index 60239a5e5f..89c6fdf445 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
++++ b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
+@@ -301,6 +301,7 @@ static int wmt_detect_driver_init(void)
+ 	dev_t devID = MKDEV(gWmtDetectMajor, 0);
+ 	int cdevErr = -1;
+ 	int ret = -1;
++	int drv_err = 0;
+ 
+ 	/*init SDIO-DETECT module */
+ 	sdio_detect_init();
+@@ -363,12 +364,23 @@ static int wmt_detect_driver_init(void)
+ 				   soc_chipid, wmt_detect_get_chip_type());
+ 	}
+ 
+-	ret = mtk_wcn_common_drv_init();
+-	if (ret)
+-		WMT_DETECT_PR_ERR("headless DO_MODULE_INIT (common_drv_init) fail ret:%d\n", ret);
++	/*
++	 * begonia: fail the module load if WMT did not come up. Staying loaded
++	 * let Wi-Fi/BT callers reach an uninitialised WMT core, and there is no
++	 * launcher here to retry DO_MODULE_INIT through /dev/wmtdetect.
++	 */
++	drv_err = mtk_wcn_common_drv_init();
++	if (drv_err) {
++		WMT_DETECT_PR_ERR("headless DO_MODULE_INIT (common_drv_init) fail ret:%d\n", drv_err);
++		goto err3;
++	}
+ 
+ 	return 0;
+ 
++err3:
++	device_destroy(pDetectClass, devID);
++	pDetectDev = NULL;
++
+ err2:
+ 
+ 	if (pDetectClass) {
+@@ -393,7 +405,9 @@ static int wmt_detect_driver_init(void)
+ 	platform_driver_unregister(&wmt_detect_driver);
+ #endif
+ 
+-	return ret ? ret : -1;
++	if (ret)
++		return ret;
++	return drv_err ? drv_err : -1;
+ }
+ 
+ static void wmt_detect_driver_exit(void)
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+index 273d0cc92f..d7b376a042 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+@@ -104,6 +104,8 @@ struct assert_work_st {
+ };
+ 
+ static struct assert_work_st wmt_assert_work;
++/* begonia: wmt_plat_init() ran, so wmt_plat_deinit() has something to undo */
++static MTK_WCN_BOOL wmt_lib_plat_inited;
+ 
+ static INT32 g_bt_no_acl_link = 1;
+ static INT32 g_bt_no_br_acl_link = 1;
+@@ -416,6 +418,7 @@ INT32 wmt_lib_init(VOID)
+ 		WMT_ERR_FUNC("no pwr on seq and clk par found\n");
+ 		iRet = wmt_plat_init(NULL, 0);
+ 	}
++	wmt_lib_plat_inited = MTK_WCN_BOOL_TRUE;
+ 	chip_type = wmt_detect_get_chip_type();
+ 	if (chip_type == WMT_CHIP_TYPE_SOC)
+ 		gDevWmt.rWmtGenConf.co_clock_flag = wmt_plat_soc_co_clock_flag_get();
+@@ -489,6 +492,18 @@ INT32 wmt_lib_deinit(VOID)
+ 
+ 	/* stop->deinit->destroy */
+ 
++	/*
++	 * begonia: the UTC sync timer re-queues its work every UTC_SYNC_TIME and
++	 * was never stopped, so after rmmod (or a failed init) it fired into
++	 * freed module memory, and the memset below corrupted the timer list.
++	 * Stop it before the threads, the worker timer and the works after.
++	 * Fields are zero if wmt_lib_init() failed before setting them up.
++	 */
++	if (pDevWmt->utc_sync_timer.timer.function)
++		timer_shutdown_sync(&pDevWmt->utc_sync_timer.timer);
++	if (pDevWmt->utcSyncWorker.func)
++		cancel_work_sync(&pDevWmt->utcSyncWorker);
++
+ 	/* 1. stop: stop running mtk_wmtd */
+ 	iRet = osal_thread_stop(pThread);
+ 	if (iRet) {
+@@ -502,6 +517,13 @@ INT32 wmt_lib_deinit(VOID)
+ 		iResult += 1;
+ 	}
+ 
++	if (pDevWmt->worker_timer.timer.function)
++		timer_shutdown_sync(&pDevWmt->worker_timer.timer);
++	if (pDevWmt->wmtd_worker_thread_work.func)
++		cancel_work_sync(&pDevWmt->wmtd_worker_thread_work);
++	if (wmt_assert_work.work.func)
++		cancel_work_sync(&wmt_assert_work.work);
++
+ 	/* 2. deinit: */
+ 
+ #if CFG_WMT_PS_SUPPORT
+@@ -512,10 +534,14 @@ INT32 wmt_lib_deinit(VOID)
+ 	}
+ #endif
+ 
+-	iRet = wmt_plat_deinit();
+-	if (iRet) {
+-		WMT_ERR_FUNC("wmt_plat_deinit fail(%d)\n", iRet);
+-		iResult += 4;
++	/* begonia: unregistering a never-registered syscore op corrupts the list */
++	if (wmt_lib_plat_inited) {
++		iRet = wmt_plat_deinit();
++		if (iRet) {
++			WMT_ERR_FUNC("wmt_plat_deinit fail(%d)\n", iRet);
++			iResult += 4;
++		}
++		wmt_lib_plat_inited = MTK_WCN_BOOL_FALSE;
+ 	}
+ 
+ 	osal_event_deinit(&pDevWmt->cmdReq);
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
+index 2d323c692d..0a10fc0b4d 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
+@@ -372,8 +372,11 @@ INT32 osal_thread_create(P_OSAL_THREAD pThread)
+ 		return -1;
+ 
+ 	pThread->pThread = kthread_create(pThread->pThreadFunc, pThread->pThreadData, pThread->threadName);
+-	if (pThread->pThread == NULL)
++	/* begonia: kthread_create() returns ERR_PTR, never NULL */
++	if (IS_ERR(pThread->pThread)) {
++		pThread->pThread = NULL;
+ 		return -1;
++	}
+ 
+ 	return 0;
+ }
+@@ -394,7 +397,12 @@ INT32 osal_thread_stop(P_OSAL_THREAD pThread)
+ 
+ 	if ((pThread) && (pThread->pThread)) {
+ 		iRet = kthread_stop(pThread->pThread);
+-		/* pThread->pThread = NULL; */
++		/*
++		 * begonia: kthread_stop() drops the task reference; keeping the
++		 * pointer made the later osal_thread_destroy() in wmt_lib_deinit()
++		 * stop the freed task again (use-after-free on rmmod).
++		 */
++		pThread->pThread = NULL;
+ 		return iRet;
+ 	}
+ 	return -1;
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
+index e42aeb5796..cc0c83b348 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
+@@ -1639,13 +1639,17 @@ static INT32 WMT_init(VOID)
+ 	gWmtInitStatus = WMT_INIT_START;
+ 	init_waitqueue_head((wait_queue_head_t *) &gWmtInitWq);
+ 	/* begonia: hif_sdio transport removed (BTIF-only SoC) */
+-	stp_drv_init();
++	ret = stp_drv_init();
++	if (ret) {
++		WMT_ERR_FUNC("stp_drv_init() fails (%d)\n", ret);
++		gWmtInitStatus = WMT_INIT_NOT_START;
++		return ret;
++	}
+ 
+ 	ret = register_chrdev_region(devID, WMT_DEV_NUM, WMT_DRIVER_NAME);
+ 	if (ret) {
+ 		WMT_ERR_FUNC("fail to register chrdev\n");
+-		gWmtInitStatus = WMT_INIT_NOT_START;
+-		return ret;
++		goto err_stp;
+ 	}
+ 
+ 	cdev_init(&gWmtCdev, &gWmtFops);
+@@ -1654,18 +1658,25 @@ static INT32 WMT_init(VOID)
+ 	cdevErr = cdev_add(&gWmtCdev, devID, WMT_DEV_NUM);
+ 	if (cdevErr) {
+ 		WMT_ERR_FUNC("cdev_add() fails (%d)\n", cdevErr);
+-		goto error;
++		ret = cdevErr;
++		goto err_region;
+ 	}
+ 	WMT_INFO_FUNC("driver(major %d) installed\n", gWmtMajor);
+ 
+ #if WMT_CREATE_NODE_DYNAMIC
+ 	/* 4.14->6.4: class_create() no longer takes an owner argument. */
+ 	wmt_class = class_create("stpwmt");
+-	if (IS_ERR(wmt_class))
+-		goto error;
++	if (IS_ERR(wmt_class)) {
++		ret = PTR_ERR(wmt_class);
++		wmt_class = NULL;
++		goto err_cdev;
++	}
+ 	wmt_dev = device_create(wmt_class, NULL, devID, NULL, "stpwmt");
+-	if (IS_ERR(wmt_dev))
+-		goto error;
++	if (IS_ERR(wmt_dev)) {
++		ret = PTR_ERR(wmt_dev);
++		wmt_dev = NULL;
++		goto err_class;
++	}
+ #endif
+ 
+ #if 0
+@@ -1693,7 +1704,9 @@ static INT32 WMT_init(VOID)
+ 	ret = wmt_lib_init();
+ 	if (ret) {
+ 		WMT_ERR_FUNC("wmt_lib_init() fails (%d)\n", ret);
+-		goto error;
++		/* undo whatever wmt_lib_init() got to (threads, timers, platform) */
++		wmt_lib_deinit();
++		goto err_dev;
+ 	}
+ #if CFG_WMT_DBG_SUPPORT
+ 	wmt_dev_dbg_setup();
+@@ -1741,33 +1754,30 @@ static INT32 WMT_init(VOID)
+ 
+ 	return 0;
+ 
+-error:
+-	wmt_lib_deinit();
+-#if CFG_WMT_DBG_SUPPORT
+-	wmt_dev_dbg_remove();
+-#endif
+-	wmt_dev_user_proc_remove();
++	/*
++	 * begonia: unwind only what was set up. The old single error label ran
++	 * wmt_lib_deinit() before wmt_lib_init(), passed ERR_PTR/NULL to
++	 * device_destroy()/class_destroy(), never released the chrdev region
++	 * (ret was non-zero there) and left the STP core registered.
++	 */
++err_dev:
+ #if WMT_CREATE_NODE_DYNAMIC
+-	if (!(IS_ERR(wmt_dev)))
+-		device_destroy(wmt_class, devID);
+-	if (!(IS_ERR(wmt_class))) {
+-		class_destroy(wmt_class);
+-		wmt_class = NULL;
+-	}
++	device_destroy(wmt_class, devID);
++	wmt_dev = NULL;
++err_class:
++	class_destroy(wmt_class);
++	wmt_class = NULL;
++err_cdev:
+ #endif
+-
+-	if (cdevErr == 0)
+-		cdev_del(&gWmtCdev);
+-
+-	if (ret == 0) {
+-		unregister_chrdev_region(devID, WMT_DEV_NUM);
+-		gWmtMajor = -1;
+-	}
+-
++	cdev_del(&gWmtCdev);
++err_region:
++	unregister_chrdev_region(devID, WMT_DEV_NUM);
++err_stp:
++	stp_drv_exit();
+ 	gWmtInitStatus = WMT_INIT_NOT_START;
+-	WMT_ERR_FUNC("fail\n");
++	WMT_ERR_FUNC("fail (%d)\n", ret);
+ 
+-	return -1;
++	return ret ? ret : -1;
+ }
+ 
+ static VOID WMT_exit(VOID)
+-- 
+2.43.0
+

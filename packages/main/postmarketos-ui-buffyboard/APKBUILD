@@ -1,0 +1,37 @@
+# Reference: https://postmarketos.org/uipkg
+maintainer="exkc <exkc@exkc.moe>"
+pkgname=postmarketos-ui-buffyboard
+pkgver=4
+pkgrel=2
+pkgdesc="Plain framebuffer console with modern touchscreen keyboard support"
+url="https://gitlab.postmarketos.org/postmarketOS/buffybox"
+arch="all"
+license="GPL-3.0-or-later"
+depends="
+	buffyboard
+	postmarketos-base-ui
+	postmarketos-base-ui-audio
+	postmarketos-base-ui-networkmanager
+	"
+subpackages="$pkgname-openrc $pkgname-systemd"
+source="buffyboard.init buffyboard.service"
+options="!check pmb:default-openrc pmb:support-openrc pmb:support-systemd" # No tests
+
+package() {
+	install -Dm755 "$srcdir"/buffyboard.init "$pkgdir"/etc/init.d/buffyboard
+	install -Dm644 "$srcdir"/buffyboard.service -t "$pkgdir"/usr/lib/systemd/system
+}
+
+openrc() {
+	default_openrc
+	install="$subpkgname.post-install $subpkgname.pre-deinstall $subpkgname.post-upgrade"
+	depends="
+		openrc
+		networkmanager-openrc
+		"
+}
+
+sha512sums="
+73f5259eefb08d2c1782e7803c120e2e4c4ec16d362e312dcc730089c66696d2b3caf6c01be3c5154a7f78adf4a4c2ceedb9e35e8b601f5fd35fce25b4c85125  buffyboard.init
+9bb962651a71ad6d39086a07a72534dac52241521285b344ed60fb440f633f463b832784cfa08508e5144908a41dde190f62e7a0f391be01a00b259cea7a683c  buffyboard.service
+"

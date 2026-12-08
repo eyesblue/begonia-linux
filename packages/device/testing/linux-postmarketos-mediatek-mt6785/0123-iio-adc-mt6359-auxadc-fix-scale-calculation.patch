@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Roman Vivchar <rva333@protonmail.com>
+Date: Tue, 17 Nov 2026 19:56:34 +0200
+Subject: [PATCH 123/219] iio: adc: mt6359-auxadc: fix scale calculation
+
+IIO_CHAN_INFO_SCALE currently returns value without dividing by
+2^realbits, overflowing the integer to an invalid value.
+
+Fix this by using IIO_VAL_FRACTIONAL and setting val2 to the ADC
+resolution.
+
+Fixes: 3587914bf61d ("iio: adc: Add support for MediaTek MT6357/8/9 Auxiliary ADC")
+Signed-off-by: Roman Vivchar <rva333@protonmail.com>
+Cc: stable@vger.kernel.org
+Signed-off-by: Jonathan Cameron <jonathan.cameron@oss.qualcomm.com>
+(cherry picked from commit 3032c3811a8bb0dc2da49d0a3031ee7e3b727c0d
+ jic23/iio.git testing)
+(cherry picked from commit ec0e14fa2feaabf5a796dda331a294c55f4ab9cd)
+---
+ drivers/iio/adc/mt6359-auxadc.c | 8 ++------
+ 1 file changed, 2 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/iio/adc/mt6359-auxadc.c b/drivers/iio/adc/mt6359-auxadc.c
+index 88b0e26309..7ddb2205cf 100644
+--- a/drivers/iio/adc/mt6359-auxadc.c
++++ b/drivers/iio/adc/mt6359-auxadc.c
+@@ -770,13 +770,9 @@ static int mt6359_auxadc_read_raw(struct iio_dev *indio_dev,
+ 
+ 	if (mask == IIO_CHAN_INFO_SCALE) {
+ 		*val = desc->r_ratio.numerator * cinfo->vref_mV;
++		*val2 = desc->r_ratio.denominator << chan->scan_type.realbits;
+ 
+-		if (desc->r_ratio.denominator > 1) {
+-			*val2 = desc->r_ratio.denominator;
+-			return IIO_VAL_FRACTIONAL;
+-		}
+-
+-		return IIO_VAL_INT;
++		return IIO_VAL_FRACTIONAL;
+ 	}
+ 
+ 	scoped_guard(mutex, &adc_dev->lock) {
+-- 
+2.43.0
+

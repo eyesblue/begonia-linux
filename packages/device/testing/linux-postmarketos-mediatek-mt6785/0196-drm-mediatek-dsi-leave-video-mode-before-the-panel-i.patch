@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:49:09 +0800
+Subject: [PATCH 196/219] drm/mediatek: dsi: leave video mode before the panel
+ is turned off
+
+The panel is unprepared before the DSI host is powered off: with
+prepare_prev_first set, post_disable runs on the panel first. Its off
+commands therefore arrive while video is streaming, and
+mtk_dsi_host_transfer() stops the stream, switches to command mode,
+sends one command and restarts video for every command. On MT6785
+(Redmi Note 8 Pro, NT36672A) the switches after the first do not
+complete properly: VM_DONE returns at once, the command is sent while
+the engine is still busy with video, and each CMD_DONE interrupt finds
+DSI_BUSY set ("irq: still busy"). After the display-off command the
+stream stops producing frames altogether.
+
+Switch to command mode once, when the bridge is disabled, as the driver
+did before mtk_dsi_stop() moved to mtk_dsi_poweroff(). That move was
+made so that the CRTC could still wait for a vblank on disable, which
+"drm/mediatek: crtc: do not wait for a vblank after cmdq disabled the
+planes" no longer needs. Skip the switch in poweroff when the host is
+already in command mode, where waiting for VM_DONE would only time out.
+
+Upstream sources checked: torvalds/linux master mtk_dsi.c; "drm/mediatek:
+dsi: Move mtk_dsi_stop() call back to mtk_dsi_poweroff()" (2022) and
+"call mtk_dsi_stop() after mtk_drm_crtc_atomic_disable()" (2019), whose
+reason (the vblank wait) is removed by the CRTC change above.
+---
+ drivers/gpu/drm/mediatek/mtk_dsi.c | 21 ++++++++++++++++++---
+ 1 file changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
+index c44030fa09..3a3ff0eeef 100644
+--- a/drivers/gpu/drm/mediatek/mtk_dsi.c
++++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
+@@ -772,6 +772,15 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
+ 	return ret;
+ }
+ 
++static void mtk_dsi_stop_video(struct mtk_dsi *dsi)
++{
++	if (!(readl(dsi->regs + DSI_MODE_CTRL) & MODE))
++		return;
++
++	mtk_dsi_stop(dsi);
++	mtk_dsi_switch_to_cmd_mode(dsi, VM_DONE_INT_FLAG, 500);
++}
++
+ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
+ {
+ 	if (WARN_ON(dsi->refcount == 0))
+@@ -787,9 +796,7 @@ static void mtk_dsi_poweroff(struct mtk_dsi *dsi)
+ 	 * mtk_dsi_start() needs to be called in mtk_output_dsi_enable(),
+ 	 * after dsi is fully set.
+ 	 */
+-	mtk_dsi_stop(dsi);
+-
+-	mtk_dsi_switch_to_cmd_mode(dsi, VM_DONE_INT_FLAG, 500);
++	mtk_dsi_stop_video(dsi);
+ 	mtk_dsi_reset_engine(dsi);
+ 	mtk_dsi_lane0_ulp_mode_enter(dsi);
+ 	mtk_dsi_clk_ulp_mode_enter(dsi);
+@@ -822,6 +829,14 @@ static void mtk_output_dsi_disable(struct mtk_dsi *dsi)
+ 	if (!dsi->enabled)
+ 		return;
+ 
++	/*
++	 * Leave video mode before the panel is turned off, so that its off
++	 * commands are sent in command mode instead of switching modes around
++	 * every command while video is streaming. The CRTC no longer waits
++	 * for a vblank once cmdq has disabled the planes, so the stream does
++	 * not need to run until the CRTC is disabled.
++	 */
++	mtk_dsi_stop_video(dsi);
+ 	dsi->enabled = false;
+ }
+ 
+-- 
+2.43.0
+

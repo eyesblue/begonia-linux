@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 11:31:05 +0800
+Subject: [PATCH 170/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep
+ vbif28 on
+
+With vrf18 kept on, the audio drivers bound at boot and ten reboots, one
+boot still reset right after the late regulator cleanup printed
+"vbif28: disabling" (no pstore record). So it is not specific to vrf18:
+switching off an unused MT6359 LDO at that point can reset the phone
+while the audio drivers are bound; why is not known yet.
+
+vbif28 was the last LDO the cleanup switched off. Keeping it on means
+nothing is switched off at that point, which matches the vendor kernel
+(its mt6359 regulator driver never disables an LDO with use_count 0).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 85976149fbf14c3ff02f89fbeefbf194432737c6)
+---
+ .../boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi  | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 3772e07943..4f01f6f059 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -629,6 +629,15 @@ &mt6359_vrf18_ldo_reg {
+ 	regulator-always-on;
+ };
+ 
++/*
++ * Same for vbif28: with vrf18 kept on, one boot in ten still reset right
++ * after "vbif28: disabling". Keep both, so the late cleanup switches no
++ * PMIC LDO off at all, as on the vendor kernel.
++ */
++&mt6359_vbif28_ldo_reg {
++	regulator-always-on;
++};
++
+ /*
+  * Wi-Fi/BT A-die 3.3 V rails. The vendor WMT power sequence sets vcn33_1 to
+  * 3.3 V and vcn33_2 to 2.8 V; keep the 2.8-3.5 V window the old
+-- 
+2.43.0
+

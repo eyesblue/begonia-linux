@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 06:42:06 +0800
+Subject: [PATCH 201/219] iio: light: tsl2591: do not fail the probe on an
+ unknown device ID
+
+The ambient light sensor of the Xiaomi Redmi Note 8 Pro (begonia) at
+0x39 on the sensor I2C bus reports device ID 0x52 (revision 0x01)
+instead of 0x50. The stock firmware calls it "tsl2560". Its register
+map behaves like the TSL2591: CONTROL (0x01) bits 5:4 select the gain
+and bits 2:0 the integration time, STATUS is at 0x13, CH0/CH1 data at
+0x14..0x17, and the counts scale with the TSL2591 gain and
+integration-time steps (measured with i2c-tools: 400 ms/428x 20
+counts, 100 ms/9876x 121 counts, 100 ms/1x and 25x 0 counts).
+
+Only print a message for unknown IDs and carry on, the same way
+stk3310 handles unknown chip IDs, so that "amstaos,tsl2591" can be
+used for such register compatible parts.
+
+Upstream sources checked: Linux 7.3 drivers/iio/light (tsl2563,
+tsl2583, tsl2591, tsl2772; there is no TSL2540/TSL2560-style driver),
+the tsl2591 git history up to 7.3, mt6785-mainline, and the stock
+SCP firmware strings (stk3332.c for proximity, tsl2560.c for light,
+alsps_separate.c).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/iio/light/tsl2591.c | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/iio/light/tsl2591.c b/drivers/iio/light/tsl2591.c
+index f56d31404c..ef4c3c96c2 100644
+--- a/drivers/iio/light/tsl2591.c
++++ b/drivers/iio/light/tsl2591.c
+@@ -1099,10 +1099,14 @@ static int tsl2591_probe(struct i2c_client *client)
+ 		return ret;
+ 	}
+ 	ret = FIELD_GET(TSL2591_DEVICE_ID_MASK, ret);
+-	if (ret != TSL2591_DEVICE_ID_VAL) {
+-		dev_err(&client->dev, "Device ID: %#04x unknown\n", ret);
+-		return -EINVAL;
+-	}
++	/*
++	 * Register compatible parts report other IDs, e.g. 0x52 on the
++	 * Xiaomi Redmi Note 8 Pro. Do not fail the probe for them, so that
++	 * the "amstaos,tsl2591" compatible can be used as a fallback.
++	 */
++	if (ret != TSL2591_DEVICE_ID_VAL)
++		dev_info(&client->dev, "Unknown device ID %#04x, assuming TSL2591 compatible\n",
++			 ret);
+ 
+ 	indio_dev->channels = tsl2591_channels;
+ 	indio_dev->num_channels = ARRAY_SIZE(tsl2591_channels);
+-- 
+2.43.0
+

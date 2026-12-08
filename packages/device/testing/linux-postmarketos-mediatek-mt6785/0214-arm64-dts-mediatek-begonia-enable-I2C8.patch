@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 07:55:07 +0800
+Subject: [PATCH 214/219] arm64: dts: mediatek: begonia: enable I2C8
+
+The vendor device tree puts the secondary charger (SMB1351, 0x1d) on
+I2C8. The bootloader already muxes GPIO154/155 to SDA8/SCL8 (mode 1,
+read back from pinctrl debugfs). Enable the bus so the chip can be
+probed; no upstream SMB1351 driver exists (checked mainline
+drivers/power/supply: only smb347 for SMB345/347/358, qcom_smbb for
+PMIC chargers).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../mt6785-xiaomi-begonia-common.dtsi         | 21 +++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index d74054a62d..68b8588214 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -485,6 +485,19 @@ nfc@28 {
+ };
+ 
+ /* vendor mt6785.dts "Begonia Audio SmartPA" */
++/*
++ * Vendor: secondary charger SMB1351 at 0x1d (qcom,smb1351-charger). No
++ * upstream driver yet; enable the bus so the chip can be identified.
++ */
++&i2c8 {
++	clock-frequency = <400000>;
++
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_pins>;
++
++	status = "okay";
++};
++
+ &i2c6 {
+ 	clock-frequency = <400000>;
+ 
+@@ -1006,6 +1019,14 @@ pins-bus {
+ 		};
+ 	};
+ 
++	i2c8_pins: i2c8-pins {
++		pins-bus {
++			pinmux = <PINMUX_GPIO155__FUNC_SCL8>,
++				 <PINMUX_GPIO154__FUNC_SDA8>;
++			bias-pull-up;
++		};
++	};
++
+ 	i2c6_pins: i2c6-pins {
+ 		pins-bus {
+ 			pinmux = <PINMUX_GPIO45__FUNC_SCL6>,
+-- 
+2.43.0
+

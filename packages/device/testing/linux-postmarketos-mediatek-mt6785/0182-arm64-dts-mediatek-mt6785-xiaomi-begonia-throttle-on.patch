@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 20:48:25 +0800
+Subject: [PATCH 182/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: throttle
+ on battery temperature
+
+The battery sits right behind the SoC, so in normal use (browser, remote
+desktop) it heats up to 45-48 degC while the LVTS zones only throttle at
+85 degC. Add a 45 degC passive trip to the battery thermal zone and bind
+all CPUs and the GPU to it, as a skin temperature limit, so the step_wise
+governor slows the phone down before the battery reaches the 50 degC
+charging limit.
+
+Upstream sources checked: sc8280xp-lenovo-thinkpad-x13s skin-temp-thermal
+(passive trips on a board NTC bound to CPU cooling devices), mt6785.dtsi
+LVTS cooling-maps (same cpu/gpu cooling devices), sc7180-trogdor
+charger-thermal.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../mt6785-xiaomi-begonia-common.dtsi         | 30 +++++++++++++++++--
+ 1 file changed, 28 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 5a5ece16ea..73d3091a6e 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -1245,12 +1245,23 @@ &wifi {
+ };
+ 
+ &thermal_zones {
++	/*
++	 * The battery sits next to the SoC and is the closest thing to a skin
++	 * sensor: throttle the CPUs and GPU before it gets hot, like the
++	 * skin-temp zones of other phones and laptops.
++	 */
+ 	battery-thermal {
+-		polling-delay = <5000>;
+-		polling-delay-passive = <0>;
++		polling-delay = <2000>;
++		polling-delay-passive = <1000>;
+ 		thermal-sensors = <&battery_ntc>;
+ 
+ 		trips {
++			battery_alert0: battery-alert0 {
++				temperature = <45000>;
++				hysteresis = <2000>;
++				type = "passive";
++			};
++
+ 			battery-hot {
+ 				temperature = <50000>;
+ 				hysteresis = <2000>;
+@@ -1263,5 +1274,20 @@ battery-crit {
+ 				type = "critical";
+ 			};
+ 		};
++
++		cooling-maps {
++			map0 {
++				trip = <&battery_alert0>;
++				cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++						 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++						 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++						 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++						 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++						 <&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++						 <&cpu6 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++						 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++						 <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++			};
++		};
+ 	};
+ };
+-- 
+2.43.0
+

@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 3 Dec 2026 08:54:00 +0800
+Subject: [PATCH 174/219] drm/panel: novatek-nt36672a: Set prepare_prev_first
+
+The panel sends its DCS init sequence in prepare(). Since 3e191eddbd
+("drm/mediatek: mtk_dsi: Enable HS clock only at pre-enable", v7.2)
+the MediaTek DSI host enables the HS clock only in its own pre_enable,
+which without prepare_prev_first runs after the panel prepare. begonia
+does not set MIPI_DSI_MODE_LPM, so the first command times out
+("Wait DSI IRQ(0x00000002) Timeout", "sending dcs data ff 25 failed:
+-62") and the panel stays dark.
+
+Upstream sources searched: Linux v7.3.7 drivers/gpu/drm/mediatek/mtk_dsi.c
+(3e191eddbd), drivers/gpu/drm/panel (0a08168d2d "drm/panel: ebbg-ft8719:
+Set prepare_prev_first", the same fix for the same reason), mt6785-mainline
+7.1 (panel unchanged), kalpakprod kit (no begonia panel).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/gpu/drm/panel/panel-novatek-nt36672a.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
+index 92c3272a76..1cca5a2ec8 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
+@@ -551,6 +551,9 @@ static int nt36672a_panel_add(struct nt36672a_panel *pinfo)
+ 		return dev_err_probe(dev, PTR_ERR(pinfo->reset_gpio),
+ 				     "failed to get reset gpio from DT\n");
+ 
++	/* DCS commands are sent in prepare(), so the DSI host must be up first */
++	pinfo->base.prepare_prev_first = true;
++
+ 	ret = drm_panel_of_backlight(&pinfo->base);
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Failed to get backlight\n");
+-- 
+2.43.0
+

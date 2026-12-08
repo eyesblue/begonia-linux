@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 20:44:13 +0800
+Subject: [PATCH 144/219] begonia: connectivity: stop BTIF and gen4m ISR log
+ spam
+
+The imported BTIF driver logs at BTIF_LOG_LOUD by default; the
+MediaTek kernel for this phone (MiCode begonia-r-oss mtk_btif.c) uses
+BTIF_LOG_INFO. At LOUD every Bluetooth transfer prints a dozen DMA and
+clock lines, most of the journal, and the kernel reports "Missed N
+kernel messages". Restore the MediaTek default; the level can still be
+raised through the driver's "flag" attribute ("8 4").
+
+mtk_axi_interrupt() and wmt_lib_ps_handler() called __ratelimit() around
+a pr_debug(), and the
+ratelimit state prints "callbacks suppressed" at warning level every
+two seconds even though the debug message itself is disabled. Use
+pr_debug_ratelimited(), which only rate-limits when the message is
+enabled through dynamic debug.
+
+Upstream searched: pr_debug_ratelimited is the mainline helper for this;
+BTIF/gen4m have no mainline counterpart.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit bc16d5b427ba1035a1cc560836d5620c1e1729e1)
+---
+ drivers/misc/mediatek/btif/common/mtk_btif.c                  | 2 +-
+ .../mediatek/connectivity/common/common_main/core/wmt_lib.c   | 4 +---
+ .../mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c   | 4 +---
+ 3 files changed, 3 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/misc/mediatek/btif/common/mtk_btif.c b/drivers/misc/mediatek/btif/common/mtk_btif.c
+index c6a91fe67f..1fc31d32c2 100644
+--- a/drivers/misc/mediatek/btif/common/mtk_btif.c
++++ b/drivers/misc/mediatek/btif/common/mtk_btif.c
+@@ -211,7 +211,7 @@ static int g_max_pding_data_size = BTIF_RX_BUFFER_SIZE * 3 / 4;
+ #if BTIF_DBG_SUPPORT
+ int g_enable_btif_rxd_test;
+ #endif
+-static int mtk_btif_dbg_lvl = BTIF_LOG_LOUD;
++static int mtk_btif_dbg_lvl = BTIF_LOG_INFO;
+ #if BTIF_RXD_BE_BLOCKED_DETECT
+ static struct timeval btif_rxd_time_stamp[MAX_BTIF_RXD_TIME_REC];
+ #endif
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+index d7b376a042..2ef8e9f048 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+@@ -943,7 +943,6 @@ static INT32 wmt_lib_ps_handler(MTKSTP_PSM_ACTION_T action)
+ {
+ 	INT32 ret;
+ 	MTK_WCN_BOOL bRet = MTK_WCN_BOOL_FALSE;
+-	static DEFINE_RATELIMIT_STATE(_rs, 2 * HZ, 1);
+ 
+ 	ret = 0;		/* TODO:[FixMe][George] initial value or compile warning? */
+ 	/* if(g_block_tx && (action == SLEEP)) */
+@@ -1064,8 +1063,7 @@ static INT32 wmt_lib_ps_handler(MTKSTP_PSM_ACTION_T action)
+ 		WMT_DBG_FUNC("send op --------------------------------> eirq job\n");
+ 
+ 		if (!mtk_wcn_stp_is_sdio_mode()) {
+-			if (__ratelimit(&_rs))
+-				pr_debug("conn2ap_btif0_wakeup_out_b EIRQ handler\n");
++			pr_debug_ratelimited("conn2ap_btif0_wakeup_out_b EIRQ handler\n");
+ 			WMT_DBG_FUNC("disable host eirq\n");
+ 			/* Disable interrupt */
+ 			/*wmt_plat_eirq_ctrl(PIN_BGF_EINT, PIN_STA_EINT_DIS);*/
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
+index 4d4b28dd68..5110945773 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
+@@ -683,7 +683,6 @@ static int _init_resv_mem(struct platform_device *pdev)
+ static irqreturn_t mtk_axi_interrupt(int irq, void *dev_instance)
+ {
+ 	struct GLUE_INFO *prGlueInfo = NULL;
+-	static DEFINE_RATELIMIT_STATE(_rs, 2 * HZ, 1);
+ 
+ 	prGlueInfo = (struct GLUE_INFO *)dev_instance;
+ 	if (!prGlueInfo) {
+@@ -700,8 +699,7 @@ static irqreturn_t mtk_axi_interrupt(int irq, void *dev_instance)
+ 	}
+ 
+ 	kalSetIntEvent(prGlueInfo);
+-	if (__ratelimit(&_rs))
+-		pr_debug("[wlan] In HIF ISR.\n");
++	pr_debug_ratelimited("[wlan] In HIF ISR.\n");
+ 
+ 	return IRQ_HANDLED;
+ }
+-- 
+2.43.0
+

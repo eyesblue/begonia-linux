@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 07:40:09 +0800
+Subject: [PATCH 208/219] iio: magnetometer: ak8975: AK09918 has no fuse ROM
+
+The AK09918 is handled like the AK09912, including the fuse ROM read
+of the sensitivity adjustment values. The AK09918 has no fuse ROM: on
+the Xiaomi Redmi Note 8 Pro the ASA registers read 0xff, which makes
+the scale 0.002244 G (0.2244 uT) per LSB instead of 0.15 uT, about 1.5
+times too large. With 0.15 uT/LSB a full turn on a table gives a
+horizontal field of 24-40 uT, matching the local geomagnetic field.
+
+Use the neutral adjustment (128) for the AK09918 and skip the fuse ROM
+access, which gives exactly 0.15 uT/LSB.
+
+Upstream sources checked: Linux 7.3 ak8975.c history (AK09918 was
+added as "register compatible with ak09912"), AKM's AK0991X driver
+in AliOS-Things (drv_mag_akm_ak09918.c: fixed 0.15 uT/LSB, no ASA).
+Whether the AK09916 behaves the same is not confirmed, so it is left
+unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/iio/magnetometer/ak8975.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/drivers/iio/magnetometer/ak8975.c b/drivers/iio/magnetometer/ak8975.c
+index cc5be1fa91..f579f201b3 100644
+--- a/drivers/iio/magnetometer/ak8975.c
++++ b/drivers/iio/magnetometer/ak8975.c
+@@ -611,6 +611,16 @@ static int ak8975_setup(struct ak8975_data *data)
+ 	struct device *dev = &client->dev;
+ 	int ret;
+ 
++	/*
++	 * The AK09918 has no fuse ROM: its sensitivity is trimmed to
++	 * 0.15 uT/LSB, and the ASA registers read back 0xff. Use the neutral
++	 * adjustment value, which gives exactly that scale.
++	 */
++	if (data->def->type == AK09918) {
++		memset(data->asa, 128, sizeof(data->asa));
++		goto skip_fuse_rom;
++	}
++
+ 	/* Write the fused rom access mode. */
+ 	ret = ak8975_set_mode(data, FUSE_ROM);
+ 	if (ret < 0)
+@@ -626,6 +636,7 @@ static int ak8975_setup(struct ak8975_data *data)
+ 	if (ret != sizeof(data->asa))
+ 		return dev_err_probe(dev, -EIO, "Error reading asa data\n");
+ 
++skip_fuse_rom:
+ 	/* After reading fuse ROM data set power-down mode */
+ 	ret = ak8975_set_mode(data, POWER_DOWN);
+ 	if (ret < 0)
+-- 
+2.43.0
+

@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 07:38:32 +0800
+Subject: [PATCH 205/219] iio: adc: mt6360: fix the junction temperature scale
+ and offset
+
+The TEMP_JC channel reported scale 1.05 and offset -80, which gives
+(raw - 80) * 1.05 in degrees Celsius. The vendor driver converts it as
+raw * 1.05 - 80 degC, and IIO temperatures are in millidegrees: a raw
+value of 108 is 33.4 degC, not 29.4 (or 29.4 m degC). Use scale 1050
+and offset -80 / 1.05 = -76.190476 LSB.
+
+Upstream sources checked: Linux 7.3 mt6360-adc.c history (no fix),
+vendor mt6360_pmu_adc.c ((val * 105 - 8000) / 100), IIO ABI for
+in_temp (millidegrees Celsius).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/iio/adc/mt6360-adc.c | 25 ++++++++++++++++++-------
+ 1 file changed, 18 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/iio/adc/mt6360-adc.c b/drivers/iio/adc/mt6360-adc.c
+index e59b13e88a..58ff7aa78b 100644
+--- a/drivers/iio/adc/mt6360-adc.c
++++ b/drivers/iio/adc/mt6360-adc.c
+@@ -176,18 +176,29 @@ static int mt6360_adc_read_scale(struct mt6360_adc_data *mad, int channel, int *
+ 
+ 		return IIO_VAL_INT;
+ 	case MT6360_CHAN_TEMP_JC:
+-		*val = 105;
+-		*val2 = 100;
+-		return IIO_VAL_FRACTIONAL;
++		/* 1.05 degC per LSB, in millidegrees Celsius */
++		*val = 1050;
++		return IIO_VAL_INT;
+ 	}
+ 
+ 	return -EINVAL;
+ }
+ 
+-static int mt6360_adc_read_offset(struct mt6360_adc_data *mad, int channel, int *val)
++static int mt6360_adc_read_offset(struct mt6360_adc_data *mad, int channel,
++				  int *val, int *val2)
+ {
+-	*val = (channel == MT6360_CHAN_TEMP_JC) ? -80 : 0;
+-	return IIO_VAL_INT;
++	if (channel != MT6360_CHAN_TEMP_JC) {
++		*val = 0;
++		return IIO_VAL_INT;
++	}
++
++	/*
++	 * T = raw * 1.05 degC - 80 degC, so the offset in LSB is
++	 * -80 / 1.05 = -76.190476.
++	 */
++	*val = -76;
++	*val2 = -190476;
++	return IIO_VAL_INT_PLUS_MICRO;
+ }
+ 
+ static int mt6360_adc_read_raw(struct iio_dev *iio_dev, const struct iio_chan_spec *chan,
+@@ -201,7 +212,7 @@ static int mt6360_adc_read_raw(struct iio_dev *iio_dev, const struct iio_chan_sp
+ 	case IIO_CHAN_INFO_SCALE:
+ 		return mt6360_adc_read_scale(mad, chan->channel, val, val2);
+ 	case IIO_CHAN_INFO_OFFSET:
+-		return mt6360_adc_read_offset(mad, chan->channel, val);
++		return mt6360_adc_read_offset(mad, chan->channel, val, val2);
+ 	}
+ 
+ 	return -EINVAL;
+-- 
+2.43.0
+

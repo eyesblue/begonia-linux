@@ -1,0 +1,19 @@
+[Unit]
+Description=Buffyboard UI service
+ConditionPathExists=/dev/tty0
+After=getty@tty1.service
+
+[Service]
+Type=exec
+ExecStart=/bin/sh -c "exec /usr/bin/buffyboard -r $(cat /sys/class/graphics/fbcon/rotate)"
+ExecStartPre=-modprobe uinput
+ExecStartPre=-/bin/sh -c "echo 0 > /sys/class/graphics/fbcon/cursor_blink"
+# getty@tty1 starts first, so its SIGUSR1 (buffybox getty drop-in) comes
+# before buffyboard runs. Ask it to shrink the console above the keyboard
+# once its signal handler is installed.
+ExecStartPost=-/bin/sh -c 'sleep 2; kill -USR1 $MAINPID'
+Restart=always
+RestartSec=1s
+
+[Install]
+WantedBy=multi-user.target

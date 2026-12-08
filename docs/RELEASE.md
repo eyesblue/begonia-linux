@@ -1,0 +1,101 @@
+# 發布流程（維護者用）
+
+[回首頁](../README.zh-TW.md) · [建置說明](BUILD.md)
+
+每次 kernel 或裝置套件改版，都照本頁發布：**更新套件配方 → 重建預製映像 → 更新 `@begonia` 套件庫 → 更新文件**。使用者下載配方能編出同一版本，下載映像能直接刷寫，已安裝的手機能用 `apk upgrade` 更新。
+
+## 發布內容一覽
+
+| 位置 | 內容 | 每次發布要更新 |
+| --- | --- | --- |
+| 分支 `begonia/pmaports` | 完整 pmaports：官方 Nura `main`＋本專案 commit | 是 |
+| `main` 的 `packages/` | 本專案維護的 8 個套件目錄快照，`packages/SOURCE` 記錄對應 commit | 是 |
+| `main` 的 `pmaports-patches/` | 這次改版從 pmaports 匯出的補丁 | 是 |
+| 分支 `begonia/kernel` | kernel 原始碼樹（v7.4-rc5 快照＋begonia commit） | kernel 有改時 |
+| GitHub Release `vX.Y.Z` | `begonia-{csot,tianma}-boot.img`、`begonia-{csot,tianma}-rootfs.img`、`vbmeta-disabled.img`、`SHA256SUMS` | 是 |
+| 分支 `apk-pages`（GitHub Pages） | `@begonia` 簽章套件庫 `apk/aarch64/`、公鑰 | 是 |
+| `main` 的文件 | 首頁版本表、[HISTORY](porting/HISTORY.md)、相關移植頁 | 是 |
+
+## 環境
+
+- 建置：UTM VM（`ssh dev@192.168.64.4`），pmaports 在 `~/nura/pmaports`（分支 `begonia-release`），pmbootstrap 在 `~/nura/venv/bin/pmbootstrap`，設定 `~/.config/pmbootstrap_v3.cfg`（開發用設定備份在 `pmbootstrap_v3.cfg.dev-20261208`）。
+- 發布設定：`ui = buffyboard`、`ssh_keys = False`（`pmbootstrap config ssh_keys false` 無效，要直接改設定檔）。
+- 簽章金鑰：pmbootstrap 本機金鑰 `pmos@local-6b0d38fc.rsa`（私鑰只留在 VM 的 `config_abuild/`，公鑰隨套件庫發布，SHA-256 `2eec03b5…f30b`）。**私鑰不可上傳。**
+- 推送：在 Mac 用 `gh` 已登入的帳號。VM 上的分支先抓到 Mac 的暫存 repo `~/Documents/Coding/begonia-publish.git`，再推到 GitHub。
+
+## 步驟
+
+### 1. 提交套件修改（VM）
+
+```sh
+cd ~/nura/pmaports                       # 分支 begonia-release
+# 修改 APKBUILD／檔案，pkgrel +1
+~/nura/venv/bin/pmbootstrap checksum <套件>
+~/nura/venv/bin/pmbootstrap kconfig check linux-postmarketos-mediatek-mt6785   # 有改 kernel 設定時
+git commit                               # 訊息寫明：改了什麼、查過哪些上游、怎麼驗證
+```
+
+依 [AGENTS.md](../AGENTS.md)：commit 訊息要寫查過的上游來源與選擇理由。
+
+### 2. 建置並上機驗證
+
+```sh
+~/nura/venv/bin/pmbootstrap build <套件>
+```
+
+先備份手機 `boot` 分割區到 `local/backups/`，再用 `apk add` 安裝新套件、重開驗證。驗證結果寫進 `docs/` 的紀錄。
+
+### 3. 匯出補丁與同步配方（Mac）
+
+```sh
+git -C ~/Documents/Coding/begonia-publish.git fetch ssh://dev@192.168.64.4/home/dev/nura/pmaports \
+  +begonia-release:refs/heads/begonia/pmaports
+tools/release/sync-packages.sh ~/Documents/Coding/begonia-publish.git
+ssh dev@192.168.64.4 'cd ~/nura/pmaports && git format-patch -1 --stdout' \
+  > pmaports-patches/linux-7.4/NNNN-<說明>.patch
+```
+
+Kernel 有改時，同步更新 `begonia/kernel`（在 VM 的 kernel 樹用 commit-tree 重建「v7.4-rc5 快照＋begonia commit」分支，見 [porting/BUILD-ENV.md](porting/BUILD-ENV.md)）。
+
+### 4. 建預製映像（VM）
+
+先把腳本複製到 VM：`scp -r tools/release dev@192.168.64.4:~/release-tools`。
+
+```sh
+cd ~/nura/pmaports
+sh ~/release-tools/build-images.sh vX.Y.Z ~/release/vX.Y.Z
+```
+
+腳本會分別以 `kernel=csot`、`kernel=tianma` 執行 `pmbootstrap install --password 00000000`，在 rootfs 加入 `@begonia` 套件庫與公鑰、寫入 `/etc/begonia-release`，匯出 boot 與 rootfs 映像，產生 `vbmeta-disabled.img` 與 `SHA256SUMS`。
+
+**至少要把 CSOT 版刷進手機驗證一次**：開機、登入（`user`／`00000000`）、Wi-Fi、`apk update` 能讀到 `@begonia`。
+
+### 5. 更新 `@begonia` 套件庫
+
+```sh
+sh ~/release-tools/build-apk-repo.sh ~/nura/pmaports ~/release/apk     # VM
+```
+
+把產出的 `aarch64/` 與公鑰放進 `apk-pages` 分支的 `apk/`，推送。GitHub Pages 會發布到 `https://eyesblue.github.io/begonia-linux/apk/`。
+
+### 6. 建立 GitHub Release（Mac）
+
+```sh
+gh release create vX.Y.Z -R eyesblue/begonia-linux --title "begonia Console vX.Y.Z" \
+  --notes-file release-notes.md \
+  begonia-csot-boot.img begonia-csot-rootfs.img \
+  begonia-tianma-boot.img begonia-tianma-rootfs.img \
+  vbmeta-disabled.img SHA256SUMS
+```
+
+Release 說明要包含：風險警告、適用機型、帳號 `user`／密碼 `00000000`、這版的變更、已驗證與未驗證的項目。
+
+### 7. 更新文件並推送
+
+- 首頁兩種語言的版本表、下載連結。
+- [porting/HISTORY.md](porting/HISTORY.md) 加上這一版。
+- 推送 `main`、`begonia/pmaports`、`begonia/kernel`（有改時）、`apk-pages`。
+
+## 版本號
+
+`vMAJOR.MINOR.PATCH`。kernel 換主線版本（例如 7.4-rc5 → 7.4）時升 MINOR，套件修正升 PATCH。Release 說明裡列出對應的套件版本（kernel pkgver-pkgrel、device pkgrel）。

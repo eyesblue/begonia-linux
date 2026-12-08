@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 15:27:53 +0800
+Subject: [PATCH 140/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: add the
+ IR transmitter
+
+begonia has an IR LED on GPIO26, driven by PWM channel 0 (stock
+xiaomi-mt6785-common.dtsi: irtx_pwm with pwm_ch = <0>, GPIO26 muxed to
+PWM_0). Describe it with the generic pwm-ir-tx binding and enable pwm0,
+like other phones with a PWM IR LED (e.g. msm8996-xiaomi-common).
+
+(cherry picked from commit a9a7cab87f27a5d86bfe48db7adb31e9a973077a)
+---
+ .../mediatek/mt6785-xiaomi-begonia-common.dtsi  | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index e1f148cfe3..c59d57f5c6 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -16,6 +16,13 @@
+ / {
+ 	chassis-type = "handset";
+ 
++	irled {
++		compatible = "pwm-ir-tx";
++		pwms = <&pwm0 0 26316>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&irled_pins>;
++	};
++
+ 	/*
+ 	 * 4500 mAh Li-ion battery (BM4J). The OCV table is the 25 degC
+ 	 * profile of the vendor fuel gauge data (battery id 0; the other two
+@@ -573,6 +580,12 @@ pins-enable {
+ 		};
+ 	};
+ 
++	irled_pins: irled-pins {
++		pins-ir {
++			pinmux = <PINMUX_GPIO26__FUNC_PWM_0>;
++		};
++	};
++
+ 	i2c0_pins: i2c0-pins {
+ 		pins-bus {
+ 			pinmux = <PINMUX_GPIO51__FUNC_SCL0>,
+@@ -730,6 +743,10 @@ touchscreen: touchscreen@0 {
+ 	};
+ };
+ 
++&pwm0 {
++	status = "okay";
++};
++
+ &pmic {
+ 	interrupts-extended = <&pio 193 IRQ_TYPE_LEVEL_HIGH>;
+ 
+-- 
+2.43.0
+

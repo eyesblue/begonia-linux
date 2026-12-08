@@ -1,0 +1,76 @@
+From: begonia-dev <dev@redmi-nura>
+Subject: [PATCH] buffyboard: only wake the screen on a touch while the console
+ is blanked
+
+When the console is blanked (consoleblank, or TIOCL_BLANKSCREEN), the
+first touch on the keyboard area both wakes the screen and types the
+key under the finger. Ask the kernel whether the console is blanked
+(TIOCLINUX/TIOCL_BLANKEDSCREEN) and in that case send a lone modifier
+key, which unblanks the console without typing anything.
+---
+--- a/buffyboard/main.c	2026-12-01 21:48:51
++++ b/buffyboard/main.c	2026-12-01 21:48:51
+@@ -19,7 +19,9 @@
+ #include "../shared/themes.h"
+ #include "../squeek2lvgl/sq2lv.h"
+ 
++#include <linux/tiocl.h>
+ #include <sys/epoll.h>
++#include <sys/ioctl.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <signal.h>
+@@ -76,7 +78,14 @@
+  */
+ static void pop_checked_modifier_keys(void);
+ 
++/**
++ * Check whether the kernel console is currently blanked.
++ *
++ * @return true if the console is blanked
++ */
++static bool console_is_blanked(void);
+ 
++
+ /**
+  * Static functions
+  */
+@@ -103,6 +112,17 @@
+         return;
+     }
+ 
++    /* A touch on a blanked console should only wake the screen. Any key event unblanks the console,
++     * so send a lone modifier key instead of the touched key, which would otherwise be typed. */
++    if (console_is_blanked()) {
++        uint32_t num_modifiers = 0;
++        const uint32_t *modifier_idxs = sq2lv_get_modifier_indexes(keyboard, &num_modifiers);
++        if (num_modifiers > 0) {
++            emit_key_events(modifier_idxs[0], true, true);
++            return;
++        }
++    }
++
+     bbx_force_feedback_play();
+ 
+     if (sq2lv_is_layer_switcher(kb, btn_id)) {
+@@ -161,7 +181,20 @@
+             emit_key_events(modifier_idxs[i], false, true);
+             lv_buttonmatrix_set_button_ctrl(keyboard, modifier_idxs[i], LV_BUTTONMATRIX_CTRL_CHECKED);
+         }
++    }
++}
++
++static bool console_is_blanked(void) {
++    int fd = open("/dev/tty0", O_RDONLY | O_NOCTTY | O_CLOEXEC);
++    if (fd < 0) {
++        return false;
+     }
++
++    char subcode = TIOCL_BLANKEDSCREEN;
++    int blanked = ioctl(fd, TIOCLINUX, &subcode);
++    close(fd);
++
++    return blanked > 0;
+ }
+ 
+ static void on_new_terminal() {
