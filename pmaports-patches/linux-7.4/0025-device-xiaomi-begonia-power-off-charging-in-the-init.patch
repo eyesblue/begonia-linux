@@ -1,0 +1,242 @@
+From a160aa72e53d88ff68bcf05ee0d5094d7a90b9d1 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 8 Dec 2026 09:04:57 +0800
+Subject: [PATCH] device-xiaomi-begonia: power-off charging in the initramfs
+ (7-r20)
+
+Since the kernel releases the PMIC power hold on poweroff (7.3.7-r20),
+plugging in a charger powers the phone on again and LK boots it with
+boot_mode 8 (KERNEL_POWER_OFF_CHARGING_BOOT) in /chosen/atag,boot.
+Android handles this in its kpoc charger; we booted the full system.
+
+Add an initfs hook (devicepkg-dev installs initfs-hook.sh as
+/usr/share/mkinitfs/hooks/00-device-xiaomi-begonia.sh). For boot_mode 8
+or 9 it shows the battery level on the splash, turns the screen off
+after 10 s, shows it again on a power key press, continues the normal
+boot when the power key is held for 2 s and powers off once the charger
+has been gone for 3 s. If no charger power supply shows up it boots
+normally, so a missing driver cannot cause a poweroff/power-on loop.
+Load the battery drivers (mt6359-auxadc, adc-battery-helper,
+generic-adc-battery) in the initramfs for the level.
+
+The screen is turned off instead of suspending: the charger is
+connected anyway, and the power key and charger removal are not
+verified wake sources for s2idle on this SoC.
+
+Upstream searched: pmaports main (6e7903fa9a, 2026-12-07) has no
+charger-mode handling except device-samsung-crownlte's initfs hook
+(androidboot.mode=charger -> reboot), which this follows; charging-sdl
+was removed (pmaports!3872, issue #1064) and issue #1224 (revive a
+power-on charging display) is still open; no MediaTek device handles
+KPOC; postmarketos-initramfs has no charger mode. Linux has no use for
+the downstream boot_mode.
+
+Tested on begonia: normal boot (boot_mode 0) unchanged, battery level
+read in the initramfs; hook logic dry-run on the device. Charger-plug
+boot still to be tested with the phone at hand.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD |   6 +-
+ .../device-xiaomi-begonia/initfs-hook.sh      | 137 ++++++++++++++++++
+ .../device-xiaomi-begonia/modules-initfs      |   3 +
+ 3 files changed, 144 insertions(+), 2 deletions(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/initfs-hook.sh
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index bf0901c89d..6f40bd1499 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=19
++pkgrel=20
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -38,6 +38,7 @@ source="
+ 	console-unblank-watch
+ 	console-unblank-watch.service
+ 	deviceinfo
++	initfs-hook.sh
+ 	kernel-cmdline.conf
+ 	keyd-power-key.conf
+ 	mediatek-wifi.initd
+@@ -194,12 +195,13 @@ ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5
+ 3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
+ d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
++bca64bef6e8e66ad2c501fa1964471c20395c0466aeb638a25742ff3edd7bce92bbdbf2c6107fdced07d2c87baa8e0cd1b4fa91eae8c891dc2d4bd6371b54464  initfs-hook.sh
+ 231967b65bda4e98ef3ba737a4a00975a1c40b74c21d1d9274ce0959a6e71f329b008ee94e927c001c096e9fc812eb563b34e9a4ce17cfef91c163fea80e3768  kernel-cmdline.conf
+ 545a2cc143cc464bc47b6e298a24941372acfa2040a8425dea2d85c25b265d8a0ecaa69abde19ad1550430ea153e4076f11e4f319859cae74349ba0073857941  keyd-power-key.conf
+ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+ 85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
+ dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+-c18b628e44b202cdf0f19dd495567abd1cfd5946ddc555ffd663b89f2dc051f088930c1bdcd74b0cf0dda4fe7e5e6f59cb49ffbd8c0d94046f649d2801e80d36  modules-initfs
++ee695ff19b4c839253a24aba7ae2173838ed48d7f66d1db43c7d1ee62362a56ec32bbe32ae2e209877d7141b9e9ab8032d6e18fe56a4176e1714b66d1cb64fac  modules-initfs
+ 778f8b535d99a2b9fa8a55cbfe50bcb2012ba52f64e9be4b0609bebaf26f6fc3f3ebdf878c32b3a342508e26b5cf2057d922e4150b242e9a0d04b1f0a8a1a360  modules-load.conf
+ 97f1de0ad0aa9b73705835dc707706963c6e48aea27cf7b67f483a73b9ce61cd1fa0bc3cbab15a97858982b51e5672d647aac8adbc209a40b3dd732fde62320f  reboot-bootloader
+ da29acf9c3fa8e0003c6082b3dfab11c98ceb1522672f7af9494cf4e324b12a949354fda571e5c9a921540569ebbcf237e91018dc956166d1b2322551a1dece0  x11-autorotate
+diff --git a/device/testing/device-xiaomi-begonia/initfs-hook.sh b/device/testing/device-xiaomi-begonia/initfs-hook.sh
+new file mode 100644
+index 0000000000..bf15736061
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/initfs-hook.sh
+@@ -0,0 +1,137 @@
++#!/bin/sh
++# Power-off charging for the Redmi Note 8 Pro (begonia).
++#
++# With the PMIC power hold released on poweroff, plugging in a charger
++# powers the phone on again. LK then boots the kernel with boot_mode 8
++# (KERNEL_POWER_OFF_CHARGING_BOOT) or 9 (LOW_POWER_OFF_CHARGING_BOOT) in
++# the ATAG_BOOT tag it copies to /chosen/atag,boot. Android handles this
++# in user space (kpoc charger); postmarketOS has no equivalent since
++# charging-sdl was removed (pmaports!3872, issue #1224), so do the
++# minimum here, before the root filesystem is mounted:
++#   - show the battery level on the splash, then turn the screen off
++#   - short press of the power key: show the level again
++#   - hold the power key for 2 s: continue the normal boot
++#   - charger unplugged for 3 s: power off
++# If the charger state cannot be read, boot normally instead of powering
++# off, so a missing driver cannot turn into a poweroff/power-on loop.
++
++LOG="begonia-charging:"
++TICK=0.25		# seconds per loop
++HOLD_TICKS=8		# power key held this long continues booting
++SCREEN_TICKS=40		# screen stays on this long after a key press
++UNPLUG_TICKS=12		# charger absent this long powers off
++
++log() {
++	echo "$LOG $1" > /dev/kmsg
++}
++
++# ATAG_BOOT: size, tag 0x41000802, boot_mode, boot_type (u32 each)
++mode="$(od -An -tu4 -j8 -N4 /proc/device-tree/chosen/atag,boot 2>/dev/null | tr -d ' ')"
++case "$mode" in
++	8|9) ;;
++	*) exit 0 ;;
++esac
++
++# 1: a charger is online, 0: none online, empty: no charger driver
++charger_online() {
++	_found=""
++	for _psy in /sys/class/power_supply/*; do
++		case "$(cat "$_psy/type" 2>/dev/null)" in
++			USB|Mains) ;;
++			*) continue ;;
++		esac
++		_found=0
++		if [ "$(cat "$_psy/online" 2>/dev/null)" = "1" ]; then
++			echo 1
++			return
++		fi
++	done
++	echo "$_found"
++}
++
++capacity() {
++	for _psy in /sys/class/power_supply/*; do
++		[ "$(cat "$_psy/type" 2>/dev/null)" = "Battery" ] || continue
++		cat "$_psy/capacity" 2>/dev/null && return
++	done
++}
++
++screen() {
++	# $1: 0 on, 4 off (FB_BLANK_UNBLANK / FB_BLANK_POWERDOWN)
++	for _bl in /sys/class/backlight/*; do
++		echo "$1" > "$_bl/bl_power" 2>/dev/null
++	done
++	echo "$1" > /sys/class/graphics/fb0/blank 2>/dev/null
++}
++
++message() {
++	plymouth display-message --text "$(printf '%b' "$1")" 2>/dev/null
++}
++
++show_level() {
++	_cap="$(capacity)"
++	message "Charging${_cap:+ $_cap%}\nHold the power key to start"
++}
++
++# The charger driver is probed by udev before the hooks run; give it a
++# few seconds more, and boot normally if it never shows up.
++state=""
++for _ in $(seq 1 20); do
++	state="$(charger_online)"
++	[ -n "$state" ] && break
++	sleep 0.5
++done
++if [ -z "$state" ]; then
++	log "boot_mode $mode, no charger power supply, booting normally"
++	exit 0
++fi
++
++log "boot_mode $mode, charger online $state, battery $(capacity)%"
++show_level
++
++held=0
++lit=$SCREEN_TICKS
++absent=0
++tick=0
++while :; do
++	if iskey KEY_POWER; then
++		held=$((held + 1))
++		if [ "$lit" -eq 0 ]; then
++			screen 0
++			show_level
++		fi
++		lit=$SCREEN_TICKS
++		if [ "$held" -ge "$HOLD_TICKS" ]; then
++			screen 0
++			message "Starting"
++			log "power key held, booting, battery $(capacity)%"
++			exit 0
++		fi
++	else
++		held=0
++	fi
++
++	tick=$((tick + 1))
++	if [ $((tick % 4)) -eq 0 ]; then
++		if [ "$(charger_online)" = "0" ]; then
++			absent=$((absent + 4))
++		else
++			absent=0
++		fi
++		if [ "$absent" -ge "$UNPLUG_TICKS" ]; then
++			screen 0
++			message "Charger removed, powering off"
++			log "charger removed, powering off, battery $(capacity)%"
++			sleep 1
++			poweroff -f
++		fi
++		[ "$lit" -gt 0 ] && [ $((tick % 40)) -eq 0 ] && show_level
++	fi
++
++	if [ "$lit" -gt 0 ]; then
++		lit=$((lit - 1))
++		[ "$lit" -eq 0 ] && screen 4
++	fi
++
++	sleep "$TICK"
++done
+diff --git a/device/testing/device-xiaomi-begonia/modules-initfs b/device/testing/device-xiaomi-begonia/modules-initfs
+index 8ca44b7793..39e7b2d719 100644
+--- a/device/testing/device-xiaomi-begonia/modules-initfs
++++ b/device/testing/device-xiaomi-begonia/modules-initfs
+@@ -1,7 +1,10 @@
++adc-battery-helper
++generic-adc-battery
+ governor_passive
+ lm36274_bl
+ lm363x-regulator
+ mediatek-drm
++mt6359-auxadc
+ mt6360_charger
+ mtk-cci-devfreq
+ mtk-pmic-keys
+-- 
+2.43.0
+
