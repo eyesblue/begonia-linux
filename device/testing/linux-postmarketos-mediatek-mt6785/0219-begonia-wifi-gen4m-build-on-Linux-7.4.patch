@@ -1,0 +1,170 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Mon, 7 Dec 2026 09:00:15 +0800
+Subject: [PATCH 219/219] begonia: wifi: gen4m: build on Linux 7.4
+
+Linux 7.4 changed two interfaces the vendor gen4m driver uses:
+
+- cfg80211 add_key/get_key/del_key take enum nl80211_key_type instead
+  of bool pairwise. Convert in the mtk_cfg_* wrappers the same way
+  mac80211 does (pairwise = type == NL80211_KEYTYPE_PAIRWISE) and keep
+  the inner STA/P2P functions unchanged.
+- net_device_ops.ndo_do_ioctl is gone. On 7.3 it was only called
+  by ieee802154, so the gen4m hooks were already unreachable on 7.3;
+  drop them on 7.4, which keeps the 7.3 behaviour.
+
+Both are guarded by KERNEL_VERSION(7, 4, 0), so 7.3 builds unchanged.
+
+Upstream searched: mac80211 net/mac80211/cfg.c and brcmfmac for the new
+key type signature; net/core/dev_ioctl.c and net/wireless/wext-core.c
+(7.3 and 7.4) for remaining ndo_do_ioctl callers.
+---
+ .../wlan/gen4m/os/linux/gl_cfg80211.c         | 30 +++++++++++++++++--
+ .../wlan/gen4m/os/linux/gl_init.c             |  2 ++
+ .../connectivity/wlan/gen4m/os/linux/gl_p2p.c |  2 ++
+ .../wlan/gen4m/os/linux/include/gl_cfg80211.h | 21 +++++++++++--
+ 4 files changed, 49 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+index 46e5c8df35..0929c5339f 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+@@ -6543,11 +6543,19 @@ int mtk_cfg_add_key(struct wiphy *wiphy,
+ 		    int link_id,
+ #endif
+ 		    u8 key_index,
+-		    bool pairwise, const u8 *mac_addr,
++		    #if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
++		    enum nl80211_key_type type,
++#else
++		    bool pairwise,
++#endif
++		    const u8 *mac_addr,
+ 		    struct key_params *params)
+ {
+ 	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
++#if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
++	bool pairwise = type == NL80211_KEYTYPE_PAIRWISE;
++#endif
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 	(void)link_id;	/* single-link device */
+ #endif
+@@ -6577,11 +6585,19 @@ int mtk_cfg_get_key(struct wiphy *wiphy,
+ 		    int link_id,
+ #endif
+ 		    u8 key_index,
+-		    bool pairwise, const u8 *mac_addr, void *cookie,
++		    #if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
++		    enum nl80211_key_type type,
++#else
++		    bool pairwise,
++#endif
++		    const u8 *mac_addr, void *cookie,
+ 		    void (*callback)(void *cookie, struct key_params *))
+ {
+ 	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
++#if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
++	bool pairwise = type == NL80211_KEYTYPE_PAIRWISE;
++#endif
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 	(void)link_id;	/* single-link device */
+ #endif
+@@ -6610,10 +6626,18 @@ int mtk_cfg_del_key(struct wiphy *wiphy,
+ 		    int link_id,
+ #endif
+ 		    u8 key_index,
+-		    bool pairwise, const u8 *mac_addr)
++		    #if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
++		    enum nl80211_key_type type,
++#else
++		    bool pairwise,
++#endif
++		    const u8 *mac_addr)
+ {
+ 	MTK_CFG_GET_NDEV()
+ 	struct GLUE_INFO *prGlueInfo = NULL;
++#if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
++	bool pairwise = type == NL80211_KEYTYPE_PAIRWISE;
++#endif
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 	(void)link_id;	/* single-link device */
+ #endif
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+index 673b2e78c2..da29ba8231 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+@@ -2264,7 +2264,9 @@ static const struct net_device_ops wlan_netdev_ops = {
+ 	.ndo_stop = wlanStop,
+ 	.ndo_set_rx_mode = wlanSetMulticastList,
+ 	.ndo_get_stats = wlanGetStats,
++#if KERNEL_VERSION(7, 4, 0) > LINUX_VERSION_CODE
+ 	.ndo_do_ioctl = wlanDoIOCTL,
++#endif
+ 	.ndo_start_xmit = wlanHardStartXmit,
+ 	.ndo_init = wlanInit,
+ 	.ndo_uninit = wlanUninit,
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c
+index caa60cc3af..36efded58c 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c
+@@ -587,7 +587,9 @@ const struct net_device_ops p2p_netdev_ops = {
+ 	.ndo_set_mac_address = p2pSetMACAddress,
+ 	.ndo_set_rx_mode = p2pSetMulticastList,
+ 	.ndo_get_stats = p2pGetStats,
++#if KERNEL_VERSION(7, 4, 0) > LINUX_VERSION_CODE
+ 	.ndo_do_ioctl = p2pDoIOCTL,
++#endif
+ 	.ndo_start_xmit = p2pHardStartXmit,
+ 	/* .ndo_select_queue       = p2pSelectQueue, */
+ 	.ndo_select_queue = wlanSelectQueue,
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
+index 044c0524a2..565f112663 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
+@@ -534,7 +534,12 @@ int mtk_cfg_add_key(struct wiphy *wiphy,
+ 		    int link_id,
+ #endif
+ 		    u8 key_index,
+-		    bool pairwise, const u8 *mac_addr,
++		    #if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
++		    enum nl80211_key_type type,
++#else
++		    bool pairwise,
++#endif
++		    const u8 *mac_addr,
+ 		    struct key_params *params);
+ int mtk_cfg_get_key(struct wiphy *wiphy,
+ 		    MTK_CFG_NDEV_PARAM,
+@@ -542,7 +547,12 @@ int mtk_cfg_get_key(struct wiphy *wiphy,
+ 		    int link_id,
+ #endif
+ 		    u8 key_index,
+-		    bool pairwise, const u8 *mac_addr, void *cookie,
++		    #if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
++		    enum nl80211_key_type type,
++#else
++		    bool pairwise,
++#endif
++		    const u8 *mac_addr, void *cookie,
+ 		    void (*callback)(void *cookie, struct key_params *));
+ int mtk_cfg_del_key(struct wiphy *wiphy,
+ 		    MTK_CFG_NDEV_PARAM,
+@@ -550,7 +560,12 @@ int mtk_cfg_del_key(struct wiphy *wiphy,
+ 		    int link_id,
+ #endif
+ 		    u8 key_index,
+-		    bool pairwise, const u8 *mac_addr);
++		    #if KERNEL_VERSION(7, 4, 0) <= CFG80211_VERSION_CODE
++		    enum nl80211_key_type type,
++#else
++		    bool pairwise,
++#endif
++		    const u8 *mac_addr);
+ int mtk_cfg_set_default_key(struct wiphy *wiphy,
+ 			    struct net_device *ndev,
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+-- 
+2.43.0
+

@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:23:14 +0800
+Subject: [PATCH 186/219] iommu/mediatek: set up the page table when the domain
+ is allocated
+
+Since "add the reserved regions described in the device tree" the
+display's IOMMU_RESV_DIRECT region (the framebuffer LK keeps scanning
+out) is installed by the core before the device is attached. This
+driver only created the page table at attach time, so the first attempt
+failed and the core warned
+
+  iommu mtk-iommu.0x0000000010220000: IOMMU driver was not able to
+  establish FW requested direct mapping.
+
+and installed the mapping again after attaching, leaving a window in
+which the splash was unmapped.
+
+domain_alloc_paging() gets the device, so create the page table and
+pick the bank there, as other drivers do. Attach still finalises a
+domain that has none. Because mtk_iommu_domain_finalise() records the
+first domain as share_dom for later domains to copy, a domain can now
+be freed without ever being attached; clear share_dom when that domain
+is freed so that no later domain copies from freed memory.
+
+Upstream sources checked: torvalds/linux master mtk_iommu.c allocates
+the page table at attach as before; arm-smmu-v3 and apple-dart finalise
+in domain_alloc_paging(); the core's retry in
+iommu_setup_default_domain() is documented as a fallback for drivers
+that cannot map before attach.
+---
+ drivers/iommu/mtk_iommu.c | 36 +++++++++++++++++++++++++++++++++++-
+ 1 file changed, 35 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
+index a0d512497c..bde6e92b09 100644
+--- a/drivers/iommu/mtk_iommu.c
++++ b/drivers/iommu/mtk_iommu.c
+@@ -289,6 +289,7 @@ struct mtk_iommu_domain {
+ 	struct io_pgtable_ops		*iop;
+ 
+ 	struct mtk_iommu_bank_data	*bank;
++	struct mtk_iommu_data		*pgtable_owner;
+ 	struct iommu_domain		domain;
+ 
+ 	struct mutex			mutex; /* Protect "data" in this structure */
+@@ -693,6 +694,7 @@ static int mtk_iommu_domain_finalise(struct mtk_iommu_domain *dom,
+ 	}
+ 
+ 	data->share_dom = dom;
++	dom->pgtable_owner = data;
+ 
+ update_iova_region:
+ 	/* Update the iova region for this domain */
+@@ -705,7 +707,9 @@ static int mtk_iommu_domain_finalise(struct mtk_iommu_domain *dom,
+ 
+ static struct iommu_domain *mtk_iommu_domain_alloc_paging(struct device *dev)
+ {
++	struct mtk_iommu_data *data = dev_iommu_priv_get(dev), *frstdata;
+ 	struct mtk_iommu_domain *dom;
++	int region_id, ret;
+ 
+ 	dom = kzalloc_obj(*dom);
+ 	if (!dom)
+@@ -713,12 +717,42 @@ static struct iommu_domain *mtk_iommu_domain_alloc_paging(struct device *dev)
+ 	mutex_init(&dom->mutex);
+ 	dom->domain.pgsize_bitmap = SZ_4K | SZ_64K | SZ_1M | SZ_16M;
+ 
++	/*
++	 * Set up the page table now rather than at the first attach, so
++	 * that the core can install IOMMU_RESV_DIRECT regions (e.g. the
++	 * bootloader framebuffer) before the device is attached and the
++	 * mapping stays continuous.
++	 */
++	region_id = mtk_iommu_get_iova_region_id(dev, data->plat_data);
++	if (region_id < 0)
++		return &dom->domain;	/* finalised at attach, which fails too */
++
++	frstdata = mtk_iommu_get_frst_data(data->hw_list);
++	mutex_lock(&frstdata->mutex);
++	ret = mtk_iommu_domain_finalise(dom, frstdata, region_id);
++	mutex_unlock(&frstdata->mutex);
++	if (ret) {
++		kfree(dom);
++		return NULL;
++	}
++	dom->bank = &data->bank[mtk_iommu_get_bank_id(dev, data->plat_data)];
++
+ 	return &dom->domain;
+ }
+ 
+ static void mtk_iommu_domain_free(struct iommu_domain *domain)
+ {
+-	kfree(to_mtk_domain(domain));
++	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
++	struct mtk_iommu_data *owner = dom->pgtable_owner;
++
++	/* Do not let later domains copy the page table of a freed one */
++	if (owner) {
++		mutex_lock(&owner->mutex);
++		if (owner->share_dom == dom)
++			owner->share_dom = NULL;
++		mutex_unlock(&owner->mutex);
++	}
++	kfree(dom);
+ }
+ 
+ static int mtk_iommu_attach_device(struct iommu_domain *domain,
+-- 
+2.43.0
+

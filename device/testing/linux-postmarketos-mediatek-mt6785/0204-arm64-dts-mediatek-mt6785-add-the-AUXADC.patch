@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 07:38:32 +0800
+Subject: [PATCH 204/219] arm64: dts: mediatek: mt6785: add the AUXADC
+
+The SoC AUXADC at 0x11001000 reads the board thermistors. Clock from
+infracfg CLK_INFRA_AUXADC, as in the vendor DT (INFRACFG_AO_AUXADC_CG).
+The vendor efuse gain/offset calibration is not supported upstream.
+
+Upstream sources checked: Linux 7.3 mt6577_auxadc.c and binding,
+mt8183/mt6765 SoC dtsi AUXADC nodes, vendor MT6785 DT.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+index 10d63e5938..066f527f6b 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+@@ -1030,6 +1030,14 @@ gce: mailbox@10228000 {
+ 			#mbox-cells = <2>;
+ 		};
+ 
++		auxadc: adc@11001000 {
++			compatible = "mediatek,mt6785-auxadc", "mediatek,mt6765-auxadc";
++			reg = <0 0x11001000 0 0x1000>;
++			clocks = <&infracfg CLK_INFRA_AUXADC>;
++			clock-names = "main";
++			#io-channel-cells = <1>;
++		};
++
+ 		uart0: serial@11002000 {
+ 			compatible = "mediatek,mt6785-uart", "mediatek,mt6577-uart";
+ 			reg = <0 0x11002000 0 0x1000>;
+-- 
+2.43.0
+

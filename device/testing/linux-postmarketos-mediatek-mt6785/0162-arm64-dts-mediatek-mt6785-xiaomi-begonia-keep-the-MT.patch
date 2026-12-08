@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 08:58:06 +0800
+Subject: [PATCH 162/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep the
+ MT6359 audio supply on
+
+The MT6359 codec requests vaud18 as a DAPM regulator supply by name, but
+its binding has no vaud18-supply property, so it gets a dummy regulator
+and the regulator late cleanup switches the real vaud18 off 30 s after
+boot. Keep it on, like mt8395-genio-common.dtsi.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 3cf733078ef5642eb080285be58cc3dcc36df6f6)
+---
+ .../dts/mediatek/mt6785-xiaomi-begonia-common.dtsi     | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 2e016c148d..1559fa21b2 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -578,6 +578,16 @@ &mmc1 {
+ 	status = "okay";
+ };
+ 
++/*
++ * The MT6359 audio codec uses vaud18 only as a DAPM supply looked up by
++ * name, which its binding does not wire to the regulator node; keep it on
++ * so the late regulator cleanup does not cut the codec power (as
++ * mt8395-genio-common.dtsi does).
++ */
++&mt6359_vaud18_ldo_reg {
++	regulator-always-on;
++};
++
+ /*
+  * Wi-Fi/BT A-die 3.3 V rails. The vendor WMT power sequence sets vcn33_1 to
+  * 3.3 V and vcn33_2 to 2.8 V; keep the 2.8-3.5 V window the old
+-- 
+2.43.0
+

@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 20:12:46 +0800
+Subject: [PATCH 179/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: report
+ the battery temperature
+
+The battery NTC (10 kOhm) sits on the MT6359 BATON pin, pulled up with
+24 kOhm to the 2.8 V VBIF28 rail; the PMIC AUXADC exposes its voltage as
+batt_temp, but nothing converted it, so the fuel gauge had no
+temperature and nothing watched the battery.
+
+Describe it as a generic-adc-thermal sensor with a voltage-to-temperature
+table derived from the vendor 10k NTC resistance points
+(R = 24k * V / (2.8 V - V), as in the vendor mtk_battery volttotemp()),
+feed it to the adc-battery "temperature" channel, and add a battery
+thermal zone (hot 50 degC, critical 60 degC).
+
+Upstream sources checked: thermal-generic-adc (lookup table, IIO
+temperature provider) and generic-adc-battery "temperature" channel in
+Linux 7.3; vendor begonia-r-oss mtk_battery_table.h (BAT_NTC_10,
+RBAT_PULL_UP_R 24000, RBAT_PULL_UP_VOLT 2800) and MediaTek
+mtk_battery.c volttotemp().
+---
+ .../mt6785-xiaomi-begonia-common.dtsi         | 62 ++++++++++++++++++-
+ 1 file changed, 60 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 3a659c4f2b..2777cf02e5 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -91,11 +91,47 @@ battery: battery {
+ 					3685070 6 3658981 4 3572048 2 3400000 0>;
+ 	};
+ 
++	/*
++	 * Battery NTC (10k) on the MT6359 BATON pin, pulled up with 24 kOhm to
++	 * the 2.8 V VBIF28 rail. Table: vendor 10k NTC resistance points
++	 * converted to the divider voltage in mV.
++	 */
++	battery_ntc: thermal-sensor-battery {
++		compatible = "generic-adc-thermal";
++		#thermal-sensor-cells = <0>;
++		#io-channel-cells = <0>;
++		io-channels = <&pmic_adc MT6359_AUXADC_BAT_TEMP>;
++		io-channel-names = "sensor-channel";
++		temperature-lookup-table = <
++			(-40000) 2494
++			(-35000) 2410
++			(-30000) 2311
++			(-25000) 2198
++			(-20000) 2071
++			(-15000) 1935
++			(-10000) 1790
++			(-5000) 1639
++			0 1488
++			5000 1340
++			10000 1197
++			15000 1062
++			20000 938
++			25000 824
++			30000 720
++			35000 629
++			40000 548
++			45000 476
++			50000 414
++			55000 359
++			60000 312>;
++	};
++
+ 	fuel-gauge {
+ 		compatible = "adc-battery";
+ 		io-channels = <&pmic_adc MT6359_AUXADC_VBAT>,
+-			      <&pmic_adc MT6359_AUXADC_IBAT>;
+-		io-channel-names = "voltage", "current";
++			      <&pmic_adc MT6359_AUXADC_IBAT>,
++			      <&battery_ntc>;
++		io-channel-names = "voltage", "current", "temperature";
+ 		monitored-battery = <&battery>;
+ 		power-supplies = <&mt6360_charger>;
+ 	};
+@@ -1203,3 +1239,25 @@ &wifi {
+ 	memory-region = <&wifi_mem>;
+ 	status = "okay";
+ };
++
++&thermal_zones {
++	battery-thermal {
++		polling-delay = <5000>;
++		polling-delay-passive = <0>;
++		thermal-sensors = <&battery_ntc>;
++
++		trips {
++			battery-hot {
++				temperature = <50000>;
++				hysteresis = <2000>;
++				type = "hot";
++			};
++
++			battery-crit {
++				temperature = <60000>;
++				hysteresis = <0>;
++				type = "critical";
++			};
++		};
++	};
++};
+-- 
+2.43.0
+

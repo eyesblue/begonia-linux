@@ -1,0 +1,237 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:28:52 +0800
+Subject: [PATCH 198/219] iio: imu: bmi160: add runtime power management
+
+The driver puts the accelerometer and gyroscope in normal mode at probe
+and leaves them there until the device is removed; the gyroscope alone
+draws about 0.9 mA in normal mode. Its runtime PM callbacks only
+suspend triggering, and runtime PM is never enabled, so they are not
+called on DT platforms.
+
+Enable runtime PM with a 2 s autosuspend delay: suspend both sensors
+when idle, take a reference for raw reads, attribute writes (register
+writes need a 450 us gap in suspend mode) and while the buffer is
+enabled (preenable/postdisable).
+
+iio_device_suspend_triggering()/resume_triggering(), added to the
+runtime callbacks by 60295feef9cf ("suspend and resume triggering on
+relevant pm operations"), take the IIO device lock, which is already
+held when enabling the buffer resumes the device, so calling them from
+runtime resume would deadlock. Move them to the system sleep callbacks,
+which keeps that commit's purpose for suspend.
+
+Upstream sources checked: torvalds/linux master bmi160_core.c enables no
+runtime PM; no runtime PM patch found on lore/patchwork. Modelled on
+bmc150-accel-core.c.
+---
+ drivers/iio/imu/bmi160/bmi160_core.c | 122 +++++++++++++++++++++++++--
+ 1 file changed, 114 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/iio/imu/bmi160/bmi160_core.c b/drivers/iio/imu/bmi160/bmi160_core.c
+index 1e73a7f1f0..c0230750a9 100644
+--- a/drivers/iio/imu/bmi160/bmi160_core.c
++++ b/drivers/iio/imu/bmi160/bmi160_core.c
+@@ -13,6 +13,7 @@
+ #include <linux/regmap.h>
+ #include <linux/delay.h>
+ #include <linux/irq.h>
++#include <linux/pm_runtime.h>
+ #include <linux/property.h>
+ #include <linux/regulator/consumer.h>
+ 
+@@ -96,6 +97,8 @@
+ #define BMI160_GYRO_PMU_MIN_USLEEP	80000
+ #define BMI160_SOFTRESET_USLEEP		1000
+ 
++#define BMI160_AUTOSUSPEND_DELAY_MS	2000
++
+ #define BMI160_CHANNEL(_type, _axis, _index) {			\
+ 	.type = _type,						\
+ 	.modified = 1,						\
+@@ -455,10 +458,15 @@ static int bmi160_read_raw(struct iio_dev *indio_dev,
+ {
+ 	int ret;
+ 	struct bmi160_data *data = iio_priv(indio_dev);
++	struct device *dev = regmap_get_device(data->regmap);
+ 
+ 	switch (mask) {
+ 	case IIO_CHAN_INFO_RAW:
++		ret = pm_runtime_resume_and_get(dev);
++		if (ret)
++			return ret;
+ 		ret = bmi160_get_data(data, chan->type, chan->channel2, val);
++		pm_runtime_put_autosuspend(dev);
+ 		if (ret)
+ 			return ret;
+ 		return IIO_VAL_INT;
+@@ -483,19 +491,34 @@ static int bmi160_write_raw(struct iio_dev *indio_dev,
+ 			    int val, int val2, long mask)
+ {
+ 	struct bmi160_data *data = iio_priv(indio_dev);
++	struct device *dev = regmap_get_device(data->regmap);
++	int ret;
++
++	/*
++	 * Back-to-back register writes need a much longer delay while the
++	 * sensors are suspended, so wake them up for configuration changes.
++	 */
++	ret = pm_runtime_resume_and_get(dev);
++	if (ret)
++		return ret;
+ 
+ 	switch (mask) {
+ 	case IIO_CHAN_INFO_SCALE:
+-		return bmi160_set_scale(data,
+-					bmi160_to_sensor(chan->type), val2);
++		ret = bmi160_set_scale(data, bmi160_to_sensor(chan->type),
++				       val2);
++		break;
+ 	case IIO_CHAN_INFO_SAMP_FREQ:
+-		return bmi160_set_odr(data, bmi160_to_sensor(chan->type),
+-				      val, val2);
++		ret = bmi160_set_odr(data, bmi160_to_sensor(chan->type),
++				     val, val2);
++		break;
+ 	default:
+-		return -EINVAL;
++		ret = -EINVAL;
++		break;
+ 	}
+ 
+-	return 0;
++	pm_runtime_put_autosuspend(dev);
++
++	return ret;
+ }
+ 
+ static
+@@ -523,6 +546,27 @@ static const struct attribute_group bmi160_attrs_group = {
+ 	.attrs = bmi160_attrs,
+ };
+ 
++static int bmi160_buffer_preenable(struct iio_dev *indio_dev)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++
++	return pm_runtime_resume_and_get(regmap_get_device(data->regmap));
++}
++
++static int bmi160_buffer_postdisable(struct iio_dev *indio_dev)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++
++	pm_runtime_put_autosuspend(regmap_get_device(data->regmap));
++
++	return 0;
++}
++
++static const struct iio_buffer_setup_ops bmi160_buffer_ops = {
++	.preenable = bmi160_buffer_preenable,
++	.postdisable = bmi160_buffer_postdisable,
++};
++
+ static const struct iio_info bmi160_info = {
+ 	.read_raw = bmi160_read_raw,
+ 	.write_raw = bmi160_write_raw,
+@@ -860,6 +904,13 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
+ 	if (ret)
+ 		return ret;
+ 
++	/* Accel and gyro are in normal mode now, suspend them when idle. */
++	pm_runtime_set_autosuspend_delay(dev, BMI160_AUTOSUSPEND_DELAY_MS);
++	pm_runtime_use_autosuspend(dev);
++	ret = devm_pm_runtime_set_active_enabled(dev);
++	if (ret)
++		return ret;
++
+ 	indio_dev->channels = bmi160_channels;
+ 	indio_dev->num_channels = ARRAY_SIZE(bmi160_channels);
+ 	indio_dev->name = name;
+@@ -868,7 +919,8 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
+ 
+ 	ret = devm_iio_triggered_buffer_setup(dev, indio_dev,
+ 					      iio_pollfunc_store_time,
+-					      bmi160_trigger_handler, NULL);
++					      bmi160_trigger_handler,
++					      &bmi160_buffer_ops);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -889,18 +941,72 @@ EXPORT_SYMBOL_NS_GPL(bmi160_core_probe, "IIO_BMI160");
+ static int bmi160_core_runtime_suspend(struct device *dev)
+ {
+ 	struct iio_dev *indio_dev = dev_get_drvdata(dev);
++	struct bmi160_data *data = iio_priv(indio_dev);
++	int ret;
+ 
+-	return iio_device_suspend_triggering(indio_dev);
++	ret = bmi160_set_mode(data, BMI160_GYRO, false);
++	if (ret)
++		return ret;
++
++	ret = bmi160_set_mode(data, BMI160_ACCEL, false);
++	if (ret)
++		bmi160_set_mode(data, BMI160_GYRO, true);
++
++	return ret;
+ }
+ 
+ static int bmi160_core_runtime_resume(struct device *dev)
+ {
+ 	struct iio_dev *indio_dev = dev_get_drvdata(dev);
++	struct bmi160_data *data = iio_priv(indio_dev);
++	int ret;
++
++	ret = bmi160_set_mode(data, BMI160_ACCEL, true);
++	if (ret)
++		return ret;
++
++	ret = bmi160_set_mode(data, BMI160_GYRO, true);
++	if (ret)
++		bmi160_set_mode(data, BMI160_ACCEL, false);
++
++	return ret;
++}
++
++/*
++ * The trigger helpers take the IIO device lock, which is already held when
++ * the buffer is enabled and runtime resumes the device, so only use them for
++ * system sleep.
++ */
++static int bmi160_core_suspend(struct device *dev)
++{
++	struct iio_dev *indio_dev = dev_get_drvdata(dev);
++	int ret;
++
++	ret = iio_device_suspend_triggering(indio_dev);
++	if (ret)
++		return ret;
++
++	ret = pm_runtime_force_suspend(dev);
++	if (ret)
++		iio_device_resume_triggering(indio_dev);
++
++	return ret;
++}
++
++static int bmi160_core_resume(struct device *dev)
++{
++	struct iio_dev *indio_dev = dev_get_drvdata(dev);
++	int ret;
++
++	ret = pm_runtime_force_resume(dev);
++	if (ret)
++		return ret;
+ 
+ 	return iio_device_resume_triggering(indio_dev);
+ }
+ 
+ const struct dev_pm_ops bmi160_core_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(bmi160_core_suspend, bmi160_core_resume)
+ 	RUNTIME_PM_OPS(bmi160_core_runtime_suspend, bmi160_core_runtime_resume, NULL)
+ };
+ EXPORT_SYMBOL_NS_GPL(bmi160_core_pm_ops, "IIO_BMI160");
+-- 
+2.43.0
+

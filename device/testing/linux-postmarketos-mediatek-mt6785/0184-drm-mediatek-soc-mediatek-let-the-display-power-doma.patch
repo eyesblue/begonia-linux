@@ -1,0 +1,264 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:21:52 +0800
+Subject: [PATCH 184/219] drm/mediatek, soc: mediatek: let the display power
+ domain turn off
+
+On MT6785 (Redmi Note 8 Pro) the MM power domain, and with it the
+display PLL (top_mm, 560 MHz), SMI and larb clocks, stays on while the
+screen is off: OVL, RDMA, SMI and larb are runtime suspended, but genpd
+counts every device without runtime PM as in use, and the mutex, AAL,
+CCORR, COLOR, GAMMA and DSI drivers never enable it
+(pm_genpd_summary lists them as "unsupported").
+
+Two more consumers of the domain, DITHER and POSTMASK, are programmed by
+mtk_ddp_comp itself and have no driver. They are never attached to the
+domain, but they also keep fw_devlink from calling the power
+controller's sync_state(), which ends in "Timed out. Forcing
+sync_state()" and needed fw_devlink.sync_state=timeout on the command
+line.
+
+Enable runtime PM in those drivers the way mtk_disp_ovl and
+mtk_disp_rdma already do (enable only; the pipeline powers the domain
+through its first component, mtk_ddp_comp_power_on(), before any of
+them is programmed and releases it last in mtk_crtc_atomic_disable()),
+and bind a minimal driver to DITHER and POSTMASK that only enables
+runtime PM. Colour management is only programmed for active CRTCs
+(drm_atomic_helper_commit_tail_rpm), so no register is touched while
+the domain is off.
+
+Upstream sources checked: torvalds/linux master has runtime PM only in
+mtk_disp_ovl and mtk_disp_rdma among these blocks, and none for the
+mutex; mt8183/mt8186/mt8192 have the same consumers in their display
+domain, so the domain never turns off there either. A 2021 series by
+Yongqiang Niu ("drm/mediatek: Add pm runtime support for gamma/color",
+v3) went in the same direction but was not merged. No upstream driver
+or patch exists for DITHER/POSTMASK; the alternative of dropping their
+power-domains from the DT would misdescribe the hardware.
+---
+ drivers/gpu/drm/mediatek/mtk_ddp_comp.c   | 32 +++++++++++++++++++++++
+ drivers/gpu/drm/mediatek/mtk_disp_aal.c   |  5 ++++
+ drivers/gpu/drm/mediatek/mtk_disp_ccorr.c |  5 ++++
+ drivers/gpu/drm/mediatek/mtk_disp_color.c |  5 ++++
+ drivers/gpu/drm/mediatek/mtk_disp_gamma.c |  5 ++++
+ drivers/gpu/drm/mediatek/mtk_drm_drv.c    |  1 +
+ drivers/gpu/drm/mediatek/mtk_drm_drv.h    |  1 +
+ drivers/gpu/drm/mediatek/mtk_dsi.c        |  5 ++++
+ drivers/soc/mediatek/mtk-mutex.c          |  8 +++++-
+ 9 files changed, 66 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
+index 282614507f..501be7eb00 100644
+--- a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
++++ b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
+@@ -11,6 +11,7 @@
+ #include <linux/of_address.h>
+ #include <linux/of_platform.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
+ #include <linux/soc/mediatek/mtk-cmdq.h>
+ #include <drm/drm_print.h>
+ 
+@@ -708,3 +709,34 @@ int mtk_ddp_comp_init(struct device *dev, struct device_node *node, struct mtk_d
+ 
+ 	return 0;
+ }
++
++/*
++ * DITHER and POSTMASK are programmed by mtk_ddp_comp itself and have no
++ * driver of their own.  Bind a minimal driver so that they are attached
++ * to their power domain with runtime PM enabled: an unbound consumer keeps
++ * fw_devlink from calling the power controller's sync_state(), and a
++ * device without runtime PM keeps genpd from ever powering the display
++ * domain off.  The pipeline powers the domain through its first component
++ * whenever these blocks are programmed.  The driver data of these devices
++ * belongs to mtk_ddp_comp_init(), so it is left alone here.
++ */
++static int mtk_ddp_comp_pm_probe(struct platform_device *pdev)
++{
++	return devm_pm_runtime_enable(&pdev->dev);
++}
++
++static const struct of_device_id mtk_ddp_comp_pm_match[] = {
++	{ .compatible = "mediatek,mt8183-disp-dither" },
++	{ .compatible = "mediatek,mt8192-disp-postmask" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, mtk_ddp_comp_pm_match);
++
++struct platform_driver mtk_ddp_comp_pm_driver = {
++	.probe = mtk_ddp_comp_pm_probe,
++	.driver = {
++		.name = "mediatek-disp-comp-pm",
++		.of_match_table = mtk_ddp_comp_pm_match,
++		.suppress_bind_attrs = true,
++	},
++};
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_aal.c b/drivers/gpu/drm/mediatek/mtk_disp_aal.c
+index 192c1a7d58..25873e2809 100644
+--- a/drivers/gpu/drm/mediatek/mtk_disp_aal.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_aal.c
+@@ -9,6 +9,7 @@
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
+ #include <linux/soc/mediatek/mtk-cmdq.h>
+ 
+ #include "mtk_crtc.h"
+@@ -193,6 +194,10 @@ static int mtk_disp_aal_probe(struct platform_device *pdev)
+ 	priv->data = of_device_get_match_data(dev);
+ 	platform_set_drvdata(pdev, priv);
+ 
++	ret = devm_pm_runtime_enable(dev);
++	if (ret)
++		return ret;
++
+ 	ret = component_add(dev, &mtk_disp_aal_component_ops);
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Failed to add component\n");
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c b/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c
+index 5f64a0a6e1..cd35d8a42a 100644
+--- a/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c
+@@ -8,6 +8,7 @@
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
+ #include <linux/soc/mediatek/mtk-cmdq.h>
+ 
+ #include "mtk_crtc.h"
+@@ -157,6 +158,10 @@ static int mtk_disp_ccorr_probe(struct platform_device *pdev)
+ 	priv->data = of_device_get_match_data(dev);
+ 	platform_set_drvdata(pdev, priv);
+ 
++	ret = devm_pm_runtime_enable(dev);
++	if (ret)
++		return ret;
++
+ 	ret = component_add(dev, &mtk_disp_ccorr_component_ops);
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Failed to add component\n");
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_color.c b/drivers/gpu/drm/mediatek/mtk_disp_color.c
+index 7af9966c03..5f9612d2ea 100644
+--- a/drivers/gpu/drm/mediatek/mtk_disp_color.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_color.c
+@@ -8,6 +8,7 @@
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
+ #include <linux/soc/mediatek/mtk-cmdq.h>
+ 
+ #include "mtk_crtc.h"
+@@ -120,6 +121,10 @@ static int mtk_disp_color_probe(struct platform_device *pdev)
+ 	priv->data = of_device_get_match_data(dev);
+ 	platform_set_drvdata(pdev, priv);
+ 
++	ret = devm_pm_runtime_enable(dev);
++	if (ret)
++		return ret;
++
+ 	ret = component_add(dev, &mtk_disp_color_component_ops);
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Failed to add component\n");
+diff --git a/drivers/gpu/drm/mediatek/mtk_disp_gamma.c b/drivers/gpu/drm/mediatek/mtk_disp_gamma.c
+index 787f68e7d1..18bfda5a93 100644
+--- a/drivers/gpu/drm/mediatek/mtk_disp_gamma.c
++++ b/drivers/gpu/drm/mediatek/mtk_disp_gamma.c
+@@ -9,6 +9,7 @@
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
+ #include <linux/soc/mediatek/mtk-cmdq.h>
+ 
+ #include "mtk_crtc.h"
+@@ -281,6 +282,10 @@ static int mtk_disp_gamma_probe(struct platform_device *pdev)
+ 	priv->data = of_device_get_match_data(dev);
+ 	platform_set_drvdata(pdev, priv);
+ 
++	ret = devm_pm_runtime_enable(dev);
++	if (ret)
++		return ret;
++
+ 	ret = component_add(dev, &mtk_disp_gamma_component_ops);
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Failed to add component\n");
+diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.c b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
+index 9ad48973d0..63353e2781 100644
+--- a/drivers/gpu/drm/mediatek/mtk_drm_drv.c
++++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
+@@ -1286,6 +1286,7 @@ static struct platform_driver mtk_drm_platform_driver = {
+ };
+ 
+ static struct platform_driver * const mtk_drm_drivers[] = {
++	&mtk_ddp_comp_pm_driver,
+ 	&mtk_disp_aal_driver,
+ 	&mtk_disp_ccorr_driver,
+ 	&mtk_disp_color_driver,
+diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.h b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
+index d48da019a4..e1441fa957 100644
+--- a/drivers/gpu/drm/mediatek/mtk_drm_drv.h
++++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
+@@ -68,6 +68,7 @@ struct mtk_drm_private {
+ 	struct mtk_drm_private **all_drm_private;
+ };
+ 
++extern struct platform_driver mtk_ddp_comp_pm_driver;
+ extern struct platform_driver mtk_disp_aal_driver;
+ extern struct platform_driver mtk_disp_ccorr_driver;
+ extern struct platform_driver mtk_disp_color_driver;
+diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
+index a0bbc2030e..a94e3e1322 100644
+--- a/drivers/gpu/drm/mediatek/mtk_dsi.c
++++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
+@@ -12,6 +12,7 @@
+ #include <linux/of_platform.h>
+ #include <linux/phy/phy.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
+ #include <linux/reset.h>
+ #include <linux/units.h>
+ 
+@@ -1251,6 +1252,10 @@ static int mtk_dsi_probe(struct platform_device *pdev)
+ 
+ 	platform_set_drvdata(pdev, dsi);
+ 
++	ret = devm_pm_runtime_enable(dev);
++	if (ret)
++		return ret;
++
+ 	ret = mipi_dsi_host_register(&dsi->host);
+ 	if (ret < 0)
+ 		return dev_err_probe(dev, ret, "Failed to register DSI host\n");
+diff --git a/drivers/soc/mediatek/mtk-mutex.c b/drivers/soc/mediatek/mtk-mutex.c
+index 593914f44f..64d5a4a242 100644
+--- a/drivers/soc/mediatek/mtk-mutex.c
++++ b/drivers/soc/mediatek/mtk-mutex.c
+@@ -8,6 +8,7 @@
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
+ #include <linux/regmap.h>
+ #include <linux/soc/mediatek/mtk-mmsys.h>
+ #include <linux/soc/mediatek/mtk-mutex.h>
+@@ -1152,7 +1153,12 @@ static int mtk_mutex_probe(struct platform_device *pdev)
+ 
+ 	platform_set_drvdata(pdev, mtx);
+ 
+-	return 0;
++	/*
++	 * The display pipeline powers the domain through its first
++	 * component; with runtime PM enabled the mutex no longer keeps
++	 * the domain on while the pipeline is off.
++	 */
++	return devm_pm_runtime_enable(dev);
+ }
+ 
+ static const struct of_device_id mutex_driver_dt_match[] = {
+-- 
+2.43.0
+

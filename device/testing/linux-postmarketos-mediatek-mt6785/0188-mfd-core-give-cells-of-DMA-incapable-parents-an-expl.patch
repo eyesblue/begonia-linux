@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:24:00 +0800
+Subject: [PATCH 188/219] mfd: core: give cells of DMA-incapable parents an
+ explicit DMA mask
+
+mfd_add_device() copies the parent's dma_mask pointer. For an I2C or
+SPI parent that pointer is NULL, overriding the mask
+platform_device_alloc() had set up, so of_dma_configure() warns for
+every cell with a DT node and then points dma_mask at the (zero)
+coherent mask itself. On the Redmi Note 8 Pro this gives six
+"DMA mask not set" warnings per boot (mt6360-adc/chg/led/tcpc,
+lm36274-backlight, lm363x-regulator).
+
+Set the same result explicitly, as the warning asks bus code to do: a
+DMA mask of zero for cells whose parent cannot do DMA. Cells of
+DMA-capable parents are unchanged.
+
+Upstream sources checked: torvalds/linux master mfd-core.c is
+unchanged; the warning is in of_dma_configure_id().
+---
+ drivers/mfd/mfd-core.c | 16 +++++++++++++---
+ 1 file changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/mfd/mfd-core.c b/drivers/mfd/mfd-core.c
+index 16ad4fd263..1e5c31c124 100644
+--- a/drivers/mfd/mfd-core.c
++++ b/drivers/mfd/mfd-core.c
+@@ -180,9 +180,19 @@ static int mfd_add_device(struct device *parent, int id,
+ 
+ 	pdev->dev.parent = parent;
+ 	pdev->dev.type = &mfd_dev_type;
+-	pdev->dev.dma_mask = parent->dma_mask;
+-	pdev->dev.dma_parms = parent->dma_parms;
+-	pdev->dev.coherent_dma_mask = parent->coherent_dma_mask;
++	if (parent->dma_mask) {
++		pdev->dev.dma_mask = parent->dma_mask;
++		pdev->dev.dma_parms = parent->dma_parms;
++		pdev->dev.coherent_dma_mask = parent->coherent_dma_mask;
++	} else {
++		/*
++		 * The parent (e.g. an I2C or SPI client) cannot do DMA, so
++		 * neither can the cell. Say so explicitly rather than leave
++		 * dma_mask unset for the DMA configuration code to warn about.
++		 */
++		pdev->dev.coherent_dma_mask = 0;
++		pdev->dev.dma_mask = &pdev->dev.coherent_dma_mask;
++	}
+ 
+ 	ret = regulator_bulk_register_supply_alias(
+ 			&pdev->dev, cell->parent_supplies,
+-- 
+2.43.0
+

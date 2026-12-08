@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 06:57:26 +0800
+Subject: [PATCH 156/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep
+ vsram_md on
+
+After "keep the APU supply on" the phone still reset 31.7 s after
+boot in four boots out of the next ten, now right after
+"vsram_md: disabling" (the last journal line each time; no oops or
+panic in pstore). In the earlier resets vsram_md had also just been
+switched off, right before vapu.
+
+LK leaves the modem SRAM supply on together with vmodem, which already
+has to stay on. The MediaTek kernel never switches it off: its
+mt6359_regulator_disable() refuses to disable a regulator with
+use_count 0, which is exactly what the regulator late cleanup does, and
+the modem driver (eccci md_sys1_platform.c, vmd1_pmic_setting_on())
+drives the modem rails through PMIC registers rather than the regulator
+API. Mainline's driver has no such guard, so the rail has to be marked
+always-on, as mt8195-demo.dts does for vsram_md.
+
+Upstream searched: mainline mt6359.dtsi users (mt8195-demo keeps
+vsram_md always on); MiCode begonia-r-oss mt6359-regulator.c and eccci
+used as hardware/behaviour reference only.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 756abafa2d60fcf4aa6ae65bfccf215cdd063034)
+---
+ .../boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi  | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index e85baa235b..68a19755d6 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -869,6 +869,15 @@ &mt6359_vmodem_buck_reg {
+ 	regulator-always-on;
+ };
+ 
++&mt6359_vsram_md_ldo_reg {
++	/*
++	 * Modem SRAM supply, left on by LK like vmodem. Switching it off as
++	 * unused (regulator late cleanup, 30 s after boot) resets the SoC in
++	 * a good part of the boots. Kept on as in mt8195-demo.dts.
++	 */
++	regulator-always-on;
++};
++
+ &btif {
+ 	status = "okay";
+ };
+-- 
+2.43.0
+

@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:26:25 +0800
+Subject: [PATCH 194/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: fix the
+ LCD bias voltages
+
+The LM36274 boost and LCD bias regulators were described with wide
+ranges, so the panel ran on whatever LK had programmed. The vendor
+kernel programs the same values for both panels (leds-lm36273.c,
+lm36273_bl_bias_conf: VPOS +5.5 V, VNEG -5.5 V, boost code 0x24 =
+5.8 V), and the registers read back on a running phone match
+(0x0c=0x24, 0x0d=0x1e, 0x0e=0x1e). Describe them as fixed voltages so
+that the kernel sets them itself.
+
+Upstream sources checked: Documentation/devicetree/bindings for
+ti,lm36274; MiCode/Xiaomi_Kernel_OpenSource begonia-r-oss
+drivers/misc/mediatek/leds/leds-lm36273.c.
+---
+ .../dts/mediatek/mt6785-xiaomi-begonia-common.dtsi   | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 73d3091a6e..3c21175d54 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -360,21 +360,21 @@ regulators {
+ 
+ 			vboost {
+ 				regulator-name = "backlight_vboost";
+-				regulator-max-microvolt = <7150000>;
+-				regulator-min-microvolt = <4000000>;
++				regulator-max-microvolt = <5800000>;
++				regulator-min-microvolt = <5800000>;
+ 				regulator-always-on;
+ 			};
+ 
+ 			backlight_vddpos: vpos {
+ 				regulator-name = "backlight_vddpos";
+-				regulator-max-microvolt = <6500000>;
+-				regulator-min-microvolt = <4000000>;
++				regulator-max-microvolt = <5500000>;
++				regulator-min-microvolt = <5500000>;
+ 			};
+ 
+ 			backlight_vddneg: vneg {
+ 				regulator-name = "backlight_vddneg";
+-				regulator-max-microvolt = <6500000>;
+-				regulator-min-microvolt = <4000000>;
++				regulator-max-microvolt = <5500000>;
++				regulator-min-microvolt = <5500000>;
+ 			};
+ 		};
+ 
+-- 
+2.43.0
+

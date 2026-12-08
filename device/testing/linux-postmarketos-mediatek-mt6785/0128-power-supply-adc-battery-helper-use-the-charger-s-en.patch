@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 08:27:00 +0800
+Subject: [PATCH 128/219] power: supply: adc-battery-helper: use the charger's
+ end-of-charge status
+
+Without a charged GPIO, a full battery is only detected when the averaged
+open-circuit voltage is within 38 mV of the charge voltage. Chargers that
+terminate at a few hundred mA (200-250 mA on the MT6360) leave the battery
+resting below that: on begonia the charger reports "Full" while the OCV
+settles at about 4.28 V for a 4.35 V charge voltage, so the battery is
+shown as 92% and "Not charging" indefinitely.
+
+Before falling back to the OCV check, ask the supplier: if the charger
+reports POWER_SUPPLY_STATUS_FULL, report the battery as full.
+
+(cherry picked from commit bf5309d8d5418ab14fa9fe995f19ac01230fa509)
+---
+ drivers/power/supply/adc-battery-helper.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/drivers/power/supply/adc-battery-helper.c b/drivers/power/supply/adc-battery-helper.c
+index 6e0f5b6d73..9a0941dba0 100644
+--- a/drivers/power/supply/adc-battery-helper.c
++++ b/drivers/power/supply/adc-battery-helper.c
+@@ -84,10 +84,16 @@ static int adc_battery_helper_get_status(struct adc_battery_helper *help)
+ 		return POWER_SUPPLY_STATUS_DISCHARGING;
+ 
+ 	if (help->supplied) {
++		union power_supply_propval val;
+ 		bool full;
+ 
+ 		if (help->charge_finished)
+ 			full = gpiod_get_value_cansleep(help->charge_finished);
++		else if (!power_supply_get_property_from_supplier(help->psy,
++								  POWER_SUPPLY_PROP_STATUS,
++								  &val) &&
++			 val.intval == POWER_SUPPLY_STATUS_FULL)
++			full = true;
+ 		else
+ 			full = help->ocv_avg_uv > full_uv;
+ 
+-- 
+2.43.0
+

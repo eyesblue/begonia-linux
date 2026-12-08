@@ -1,0 +1,200 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 06:44:09 +0800
+Subject: [PATCH 119/219] begonia: hook up the MT6785 conn/Wi-Fi vendor drivers
+
+Build drivers/misc/mediatek (the WMT/BTIF/gen4m vendor forward-port from
+mt6785-mainline MR !2, minorum/linux 3a1ea769, shipped as a separate
+source archive) and describe the hardware it drives.
+
+mt6785.dtsi gets the SoC blocks, disabled: BTIF (WMT control channel to
+the conn MCU), the CONNSYS register/IRQ layout that the vendor WMT
+driver maps by index, and the gen4m Wi-Fi HIF window. The begonia board
+file enables them and adds what is board/firmware specific: the fixed
+CONNSYS EMI carveout, the Wi-Fi DMA pool, the mt6359 regmap and the
+A-die supplies. Reg/IRQ values follow the stock begonia-r-oss DT.
+
+The vendor "connectivity-combo" node is not added: it is only used for
+external combo chips (MTK_WCN_COMBO_CHIP_SUPPORT), and MT6785 conn is
+SoC-integrated (chip type SOC reads BGF_EINT from consys).
+
+(cherry picked from commit fda8a9ca19fce4da642b97d6139b10a7f8f4ec14)
+---
+ .../mt6785-xiaomi-begonia-common.dtsi         | 56 +++++++++++++++++++
+ arch/arm64/boot/dts/mediatek/mt6785.dtsi      | 54 ++++++++++++++++++
+ drivers/misc/Kconfig                          |  1 +
+ drivers/misc/Makefile                         |  1 +
+ 4 files changed, 112 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index fc91b55882..115ae60718 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -36,6 +36,25 @@ reserved-memory {
+ 		#address-cells = <2>;
+ 		#size-cells = <2>;
+ 		ranges;
++
++		/*
++		 * CONNSYS EMI carveout. The conn MCU only reaches it at this
++		 * fixed base (remapped via INFRACFG_AO + 0x380).
++		 */
++		consys_reserved: consys@ab000000 {
++			compatible = "mediatek,mt6785-consys-reserved";
++			reg = <0 0xab000000 0 0x400000>;
++			no-map;
++		};
++
++		/* gen4m Wi-Fi DMA pool, as in the stock begonia DT */
++		wifi_mem: wifi-reserve-memory {
++			compatible = "shared-dma-pool";
++			size = <0 0x300000>;
++			alignment = <0 0x1000000>;
++			alloc-ranges = <0 0x40000000 0 0x80000000>;
++			no-map;
++		};
+ 	};
+ 
+ 	/* needed by Little Kernel */
+@@ -454,6 +473,22 @@ &mmc1 {
+ 	status = "okay";
+ };
+ 
++/*
++ * Wi-Fi/BT A-die 3.3 V rails. The vendor WMT power sequence sets vcn33_1 to
++ * 3.3 V and vcn33_2 to 2.8 V; keep the 2.8-3.5 V window the old
++ * ldo_vcn33_[12]_wifi nodes had before upstream commit c991e458a4 merged them
++ * into the real ldo_vcn33_[12] outputs without default ranges.
++ */
++&mt6359_vcn33_1_ldo_reg {
++	regulator-min-microvolt = <2800000>;
++	regulator-max-microvolt = <3500000>;
++};
++
++&mt6359_vcn33_2_ldo_reg {
++	regulator-min-microvolt = <2800000>;
++	regulator-max-microvolt = <3500000>;
++};
++
+ &mt6359_vcore_buck_reg {
+ 	regulator-always-on;
+ };
+@@ -746,3 +781,24 @@ &mt6359_vmodem_buck_reg {
+ 	 */
+ 	regulator-always-on;
+ };
++
++&btif {
++	status = "okay";
++};
++
++&consys {
++	memory-region = <&consys_reserved>;
++	/* the vendor driver looks the mt6359 regmap up by both names */
++	mediatek,pmic = <&pmic>;
++	pmic = <&pmic>;
++	/* A-die rails, switched by the vendor WMT power sequence */
++	vcn18-supply = <&mt6359_vcn18_ldo_reg>;
++	vcn33_1_wifi-supply = <&mt6359_vcn33_1_ldo_reg>;
++	vcn33_2_wifi-supply = <&mt6359_vcn33_2_ldo_reg>;
++	status = "okay";
++};
++
++&wifi {
++	memory-region = <&wifi_mem>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+index 2d92417c9e..7ef15e9fd5 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+@@ -1178,6 +1178,20 @@ spi0: spi@1100a000 {
+ 			status = "disabled";
+ 		};
+ 
++		btif: btif@1100c000 {
++			compatible = "mediatek,btif";
++			reg = <0 0x1100c000 0 0x1000>,
++			      <0 0x11000b80 0 0x80>,
++			      <0 0x11000c00 0 0x80>;
++			interrupts = <GIC_SPI 138 IRQ_TYPE_LEVEL_LOW>,
++				     <GIC_SPI 155 IRQ_TYPE_LEVEL_LOW>,
++				     <GIC_SPI 154 IRQ_TYPE_LEVEL_LOW>;
++			clocks = <&infracfg CLK_INFRA_BTIF>,
++				 <&infracfg CLK_INFRA_AP_DMA>;
++			clock-names = "btifc", "apdmac";
++			status = "disabled";
++		};
++
+ 		pwm1: pwm@1100e000 {
+ 			compatible = "mediatek,mt6785-disp-pwm",
+ 				     "mediatek,mt8183-disp-pwm";
+@@ -1949,6 +1963,46 @@ larb3: larb@17010000 {
+ 			power-domains = <&spm MT6785_POWER_DOMAIN_VENC>;
+ 		};
+ 
++		wifi: wifi@18000000 {
++			compatible = "mediatek,wifi";
++			reg = <0 0x18000000 0 0x100000>;
++			interrupts = <GIC_SPI 322 IRQ_TYPE_LEVEL_LOW>;
++			power-domains = <&spm MT6785_POWER_DOMAIN_CONN>;
++			status = "disabled";
++		};
++
++		consys: consys@18002000 {
++			compatible = "mediatek,mt6785-consys";
++			/*
++			 * The vendor WMT driver maps these by index
++			 * (CONSYS_BASE_ADDRESS_INDEX), in the stock order:
++			 * MCU config, TOP_RGU, INFRACFG_AO, SPM, CONN_HIF_ON,
++			 * TOP_MISC_OFF, MCU_CFG_ON, MCU_CIRQ, TOP_MISC_ON,
++			 * CONN_HIF_PDMA, AP2MD_PCCIF4, INFRA_AO_PERICFG.
++			 */
++			reg = <0 0x18002000 0 0x1000>,
++			      <0 0x10007000 0 0x0100>,
++			      <0 0x10001000 0 0x1000>,
++			      <0 0x10006000 0 0x1000>,
++			      <0 0x18007000 0 0x1000>,
++			      <0 0x180b1000 0 0x1000>,
++			      <0 0x180a3000 0 0x1000>,
++			      <0 0x180a5000 0 0x0800>,
++			      <0 0x180c1000 0 0x1000>,
++			      <0 0x18004000 0 0x1000>,
++			      <0 0x1024c000 0 0x0040>,
++			      <0 0x10003000 0 0x1000>;
++			/* BGF_EINT, WDT_EINT, conn2ap_sw_irq (stock order) */
++			interrupts = <GIC_SPI 321 IRQ_TYPE_LEVEL_LOW>,
++				     <GIC_SPI 78 IRQ_TYPE_LEVEL_LOW>,
++				     <GIC_SPI 323 IRQ_TYPE_EDGE_RISING>;
++			clocks = <&infracfg CLK_INFRA_CCIF4_AP>;
++			clock-names = "ccif";
++			power-domains = <&spm MT6785_POWER_DOMAIN_CONN>;
++			mediatek,btif = <&btif>;
++			status = "disabled";
++		};
++
+ 		apu_conn: clock-controller@19000000 {
+ 			compatible = "mediatek,mt6785-apu_conn", "syscon";
+ 			reg = <0 0x19000000 0 0x1000>;
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index c40e89cc57..0edacf374b 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -601,4 +601,5 @@ source "drivers/misc/keba/Kconfig"
+ source "drivers/misc/amd-sbi/Kconfig"
+ source "drivers/misc/rp1/Kconfig"
+ source "drivers/misc/issei/Kconfig"
++source "drivers/misc/mediatek/Kconfig"
+ endmenu
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index 7cc3d615d3..a27d1bb3be 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -72,3 +72,4 @@ obj-y				+= amd-sbi/
+ obj-$(CONFIG_MISC_RP1)		+= rp1/
+ obj-$(CONFIG_INTEL_SSEI)	+= issei/
+ obj-$(CONFIG_TC9564_PCI)	+= tc9564-pci.o
++obj-$(CONFIG_MTK_WMT_FWPORT) += mediatek/
+-- 
+2.43.0
+

@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 22:38:05 +0800
+Subject: [PATCH 149/219] begonia: connectivity: do not report unset WMT config
+ fields as errors
+
+After reading WMT_SOC.cfg, wmt_conf_parse() writes every field back to
+a string for a debug dump. The writer returns NULL for fields the
+config file does not set (coex_wmt_antsel_invert_support,
+coex_wmt_epa_elna, wifi_config on this phone), and that was logged as
+"failed to parse" at error level on every boot, although nothing failed
+and the defaults are used. Log it with the rest of the dump at debug
+level.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 0270632296046862903adf40d34e19ffcc135adb)
+---
+ .../mediatek/connectivity/common/common_main/core/wmt_conf.c    | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_conf.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_conf.c
+index 5d1d387c7a..96aa77be46 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_conf.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_conf.c
+@@ -568,7 +568,7 @@ static INT32 wmt_conf_parse(P_DEV_WMT pWmtDev, const PINT8 pInBuf, UINT32 size)
+ 			WMT_DBG_FUNC("#%d(%s)=>%s\n", i, field->name, pa);
+ 			osal_free(pa);
+ 		} else
+-			WMT_ERR_FUNC("failed to parse '%s'.\n", field->name);
++			WMT_DBG_FUNC("#%d(%s) not set\n", i, field->name);
+ 	}
+ 	osal_free(pBuf);
+ 	return 0;
+-- 
+2.43.0
+

@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Sat, 5 Dec 2026 06:42:06 +0800
+Subject: [PATCH 202/219] arm64: dts: mediatek: begonia: add the ambient light
+ sensor
+
+The ambient light sensor is a separate chip at 0x39 on the sensor I2C
+bus, not the ALS part of the STK3332 proximity sensor at 0x47, which
+always reads 0 on this board. The stock SCP firmware drives proximity
+with stk3332.c and light with tsl2560.c (alsps_separate.c). The chip
+is register compatible with the TSL2591, so describe it with
+"amstaos,tsl2591". Its interrupt line is not known, so the driver
+polls.
+
+Upstream sources checked: Documentation/devicetree/bindings/iio/light
+(amstaos,tsl2591.yaml has no supply properties; the chip is powered
+together with the other sensors), mt6785-mainline begonia DT.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi      | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 3c21175d54..d6bd4fbc44 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -407,6 +407,11 @@ magnetometer@c {
+ 		vid-supply = <&mt6359_vio18_ldo_reg>;
+ 	};
+ 
++	light-sensor@39 {
++		compatible = "amstaos,tsl2591";
++		reg = <0x39>;
++	};
++
+ 	proximity@47 {
+ 		compatible = "sensortek,stk3310";
+ 		reg = <0x47>;
+-- 
+2.43.0
+

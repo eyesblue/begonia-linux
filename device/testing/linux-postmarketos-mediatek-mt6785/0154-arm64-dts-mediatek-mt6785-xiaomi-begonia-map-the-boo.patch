@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 04:48:26 +0800
+Subject: [PATCH 154/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: map the
+ boot splash for the display
+
+LK keeps OVL0 and OVL0_2L scanning out its splash framebuffer (its own
+mblock reservation at 0x7d9b0000, 0x2250000 bytes) until mediatek-drm
+reprograms them. Between the IOMMU taking over and that point the
+display reads unmapped addresses, which logs about ten "mtk-iommu: fault
+type=0x5 ... larb=0 port=3 / larb=1 port=2" lines at every boot.
+
+Describe the region with the generic "iommu-addresses" property so it is
+identity-mapped for the two OVLs (referenced through memory-region).
+The node is not placed under /reserved-memory, where it would overlap
+LK's own reservation of the same memory (reported by the kernel as an
+overlapping reservation). of_iommu_get_resv_regions() only reads reg
+and iommu-addresses through the memory-region phandles, so the node can
+live outside it; it is disabled because the memory is already reserved.
+
+Needs "iommu/mediatek: add the reserved regions described in the device
+tree". Upstream searched: reserved-memory iommu-addresses binding and
+its users (Tegra, Qualcomm splash regions).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit fd9cc434106a621a40ba0c9333b3f0425185f111)
+---
+ .../mt6785-xiaomi-begonia-common.dtsi         | 23 +++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index c59d57f5c6..c6418b0cf5 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -102,6 +102,21 @@ wifi_mem: wifi-reserve-memory {
+ 		};
+ 	};
+ 
++	/*
++	 * Boot splash framebuffer. LK reserves this memory itself (its
++	 * "framebuffer" mblock) and leaves OVL0/OVL0_2L scanning it out until
++	 * the display driver takes over, so map it 1:1 for them. Kept out of
++	 * /reserved-memory, where it would overlap LK's own reservation of
++	 * the same memory. The IOMMU only reads reg and iommu-addresses
++	 * through the memory-region phandles.
++	 */
++	lk_framebuffer: lk-splash@7d9b0000 {
++		reg = <0 0x7d9b0000 0 0x2250000>;
++		iommu-addresses = <&ovl0 0x0 0x7d9b0000 0x0 0x2250000>,
++				  <&ovl_2l0 0x0 0x7d9b0000 0x0 0x2250000>;
++		status = "disabled";
++	};
++
+ 	/* needed by Little Kernel */
+ 	scp {
+ 		compatible = "mediatek,scp";
+@@ -170,6 +185,14 @@ &dither0_out {
+ 	remote-endpoint = <&dsi0_in>;
+ };
+ 
++&ovl0 {
++	memory-region = <&lk_framebuffer>;
++};
++
++&ovl_2l0 {
++	memory-region = <&lk_framebuffer>;
++};
++
+ &dsi0 {
+ 	status = "okay";
+ 
+-- 
+2.43.0
+

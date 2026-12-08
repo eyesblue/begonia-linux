@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 13:43:48 +0800
+Subject: [PATCH 135/219] begonia-wifi: set the WMT STP transport at module
+ init
+
+The headless bring-up replays the launcher's SET_CHIP_ID and
+DO_MODULE_INIT at wmt_drv init, but registered BTIF as the STP transport
+(the launcher's SET_STP_MODE) only from the /dev/wmtWifi trigger. When
+Bluetooth powered on first (btmtk_wmt loaded through modules-load.d), WMT
+power-on failed with "no hif info" and left WMT unable to start Wi-Fi.
+Register the transport right after DO_MODULE_INIT, in the launcher order.
+
+(cherry picked from commit ce7761c9959f2e62df8b4754f35570be1b906e68)
+---
+ .../connectivity/common/common_detect/wmt_detect.c  | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
+index 89c6fdf445..34f92291d9 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
++++ b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
+@@ -27,6 +27,9 @@
+ #if MTK_WCN_REMOVE_KO
+ #include "conn_drv_init.h"
+ #endif
++/* wmt_dev.c: headless replacement for WMT_IOCTL_SET_STP_MODE */
++int wmt_dev_set_hif_btif(void);
++
+ #ifdef CONFIG_COMPAT
+ #include <linux/compat.h>
+ #endif
+@@ -375,6 +378,16 @@ static int wmt_detect_driver_init(void)
+ 		goto err3;
+ 	}
+ 
++	/*
++	 * The launcher then sets the STP mode (WMT_IOCTL_SET_STP_MODE), which
++	 * registers BTIF as the STP transport, before any function is turned
++	 * on. Do it here too: otherwise only the /dev/wmtWifi trigger does it,
++	 * and Bluetooth powering on first fails with "no hif info" and leaves
++	 * WMT unable to power the chip at all. Idempotent.
++	 */
++	if (wmt_dev_set_hif_btif())
++		WMT_DETECT_PR_ERR("headless SET_STP_MODE (BTIF hif) failed\n");
++
+ 	return 0;
+ 
+ err3:
+-- 
+2.43.0
+

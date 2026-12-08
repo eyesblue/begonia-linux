@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:24:13 +0800
+Subject: [PATCH 189/219] soc: mediatek: mtk-socinfo: stay quiet when the efuse
+ has no socinfo cells
+
+mtk-efuse registers mtk-socinfo on every SoC, but only SoCs whose DT
+describes the socinfo-data1/2 efuse cells can be identified. On the
+others (here MT6785) probe fails with -ENOENT and logs
+
+  mtk-socinfo mtk-socinfo.0.auto: error -ENOENT: Failed to get socinfo data
+
+at every boot. Return -ENODEV without a message in that case, which
+the driver core treats as "not this device". An efuse that has the
+cells but matches no table entry still warns.
+
+The MT6785 cells are not added: the LK devinfo words that identify
+G90 and G90T were found for one unit only, so a table entry could not
+be verified.
+
+Upstream sources checked: torvalds/linux master mtk-socinfo.c is
+unchanged.
+---
+ drivers/soc/mediatek/mtk-socinfo.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/soc/mediatek/mtk-socinfo.c b/drivers/soc/mediatek/mtk-socinfo.c
+index cd14706c2f..56beadd8bf 100644
+--- a/drivers/soc/mediatek/mtk-socinfo.c
++++ b/drivers/soc/mediatek/mtk-socinfo.c
+@@ -144,8 +144,9 @@ static int mtk_socinfo_get_socinfo_data(struct mtk_socinfo *mtk_socinfop)
+ 			break;
+ 	}
+ 
++	/* The SoC's efuse describes no socinfo cells: nothing to report */
+ 	if (!num_cell_data)
+-		return -ENOENT;
++		return -ENODEV;
+ 
+ 	for (i = 0; i < ARRAY_SIZE(socinfo_data_table); i++) {
+ 		match_socinfo = true;
+@@ -184,6 +185,8 @@ static int mtk_socinfo_probe(struct platform_device *pdev)
+ 	mtk_socinfop->dev = &pdev->dev;
+ 
+ 	ret = mtk_socinfo_get_socinfo_data(mtk_socinfop);
++	if (ret == -ENODEV)
++		return ret;
+ 	if (ret < 0)
+ 		return dev_err_probe(mtk_socinfop->dev, ret, "Failed to get socinfo data\n");
+ 
+-- 
+2.43.0
+

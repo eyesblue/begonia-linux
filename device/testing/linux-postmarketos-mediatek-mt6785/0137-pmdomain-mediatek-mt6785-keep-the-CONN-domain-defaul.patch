@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 14:11:44 +0800
+Subject: [PATCH 137/219] pmdomain: mediatek: mt6785: keep the CONN domain
+ default off
+
+Like the CONN domains of MT6893, MT8189, MT8192, MT8196 and MT8365, mark
+MT6785 CONN as MTK_SCPD_KEEP_DEFAULT_OFF. It is powered on demand by the
+connectivity (WMT) driver through runtime PM.
+
+Without it the domain is registered as on and genpd keeps it on until
+the provider's sync_state(), which never comes on this board (the
+display dither and postmask nodes have no driver of their own), so CONN
+could never be powered off and CONNSYS could not be restarted after its
+first power off.
+
+(cherry picked from commit d1ba0f502269d2db19a2565b7ad2fa5f412c10b4)
+---
+ drivers/pmdomain/mediatek/mt6785-pm-domains.h | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/pmdomain/mediatek/mt6785-pm-domains.h b/drivers/pmdomain/mediatek/mt6785-pm-domains.h
+index 3fc55372f5..42e75da384 100644
+--- a/drivers/pmdomain/mediatek/mt6785-pm-domains.h
++++ b/drivers/pmdomain/mediatek/mt6785-pm-domains.h
+@@ -92,6 +92,7 @@ static const struct scpsys_domain_data scpsys_domain_data_mt6785[] = {
+ 		.ctl_offs = 0x320,
+ 		.pwr_sta_offs = MT6785_PWR_STATUS,
+ 		.pwr_sta2nd_offs = MT6785_PWR_STATUS_2ND,
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
+ 		.bp_cfg = {
+ 			MT6785_BUS_PROT_INFRA_WR_TOPAXI(BIT(13) | BIT(18)),
+ 			MT6785_BUS_PROT_INFRA_WR_TOPAXI_1(BIT(10)),
+-- 
+2.43.0
+

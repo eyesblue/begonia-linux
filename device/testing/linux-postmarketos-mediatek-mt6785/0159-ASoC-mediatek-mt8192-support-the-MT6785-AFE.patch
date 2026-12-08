@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 08:44:06 +0800
+Subject: [PATCH 159/219] ASoC: mediatek: mt8192: support the MT6785 AFE
+
+The MT6785 audio front end is register compatible with MT8192: of the
+598 register offsets in MediaTek's mt6785-reg.h, 587 match mt8192-reg.h
+(the rest are ASRC/MRGIF/SRAM registers this driver does not use), the
+memif, IRQ and MCK tables are the MT8192 ones minus DL9 and I2S6-9, and
+MediaTek's own MT6785 driver is built on the same mtk-afe framework.
+
+Add a "mediatek,mt6785-audio" compatible and make the infracfg phandle
+optional: it is only used to set the audio bus DCM bit at
+PERI_BUS_DCM_CTRL, which the MT6785 kernel never touches. Clocks that do
+not exist on MT6785 (I2S6-9 m_sel and dividers) are already optional.
+
+Upstream searched: torvalds master and linux-next sound/soc/mediatek (no
+MT6785/MT6779 AFE), mt6785-mainline 7.1; MiCode begonia-r-oss
+sound/soc/mediatek/mt6785 (reference only).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit fcb3ee01e697f2aad1e11f4686158dd3a579fa50)
+---
+ sound/soc/mediatek/mt8192/mt8192-afe-clk.c | 10 ++++++++++
+ sound/soc/mediatek/mt8192/mt8192-afe-pcm.c |  6 ++++--
+ 2 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/sound/soc/mediatek/mt8192/mt8192-afe-clk.c b/sound/soc/mediatek/mt8192/mt8192-afe-clk.c
+index 583ea4c483..c36e38ac61 100644
+--- a/sound/soc/mediatek/mt8192/mt8192-afe-clk.c
++++ b/sound/soc/mediatek/mt8192/mt8192-afe-clk.c
+@@ -689,6 +689,16 @@ int mt8192_init_clock(struct mtk_base_afe *afe)
+ 		return dev_err_probe(afe->dev, PTR_ERR(afe_priv->topckgen),
+ 				     "Cannot find topckgen controller\n");
+ 
++	/*
++	 * infracfg is only used to enable the audio bus DCM; MT6785 (which
++	 * shares this AFE) has no such bit at PERI_BUS_DCM_CTRL, so the
++	 * phandle is optional.
++	 */
++	if (!of_property_present(of_node, "mediatek,infracfg")) {
++		afe_priv->infracfg = NULL;
++		return 0;
++	}
++
+ 	afe_priv->infracfg = syscon_regmap_lookup_by_phandle(of_node,
+ 							     "mediatek,infracfg");
+ 	if (IS_ERR(afe_priv->infracfg))
+diff --git a/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c b/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c
+index d8d75b0b8b..1807b779e9 100644
+--- a/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c
++++ b/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c
+@@ -2111,8 +2111,9 @@ static int mt8192_afe_runtime_resume(struct device *dev)
+ 	}
+ 
+ 	/* enable audio sys DCM for power saving */
+-	regmap_update_bits(afe_priv->infracfg,
+-			   PERI_BUS_DCM_CTRL, 0x1 << 29, 0x1 << 29);
++	if (afe_priv->infracfg)
++		regmap_update_bits(afe_priv->infracfg,
++				   PERI_BUS_DCM_CTRL, 0x1 << 29, 0x1 << 29);
+ 	regmap_update_bits(afe->regmap, AUDIO_TOP_CON0, 0x1 << 29, 0x1 << 29);
+ 
+ 	/* force cpu use 8_24 format when writing 32bit data */
+@@ -2317,6 +2318,7 @@ static void mt8192_afe_pcm_dev_remove(struct platform_device *pdev)
+ }
+ 
+ static const struct of_device_id mt8192_afe_pcm_dt_match[] = {
++	{ .compatible = "mediatek,mt6785-audio", },
+ 	{ .compatible = "mediatek,mt8192-audio", },
+ 	{},
+ };
+-- 
+2.43.0
+

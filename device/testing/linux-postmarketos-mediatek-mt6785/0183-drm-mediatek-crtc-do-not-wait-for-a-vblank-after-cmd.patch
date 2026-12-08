@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 22:24:45 +0800
+Subject: [PATCH 183/219] drm/mediatek: crtc: do not wait for a vblank after
+ cmdq disabled the planes
+
+On MT6785 (Redmi Note 8 Pro, NT36672A in DSI video mode), every DPMS
+off logs "vblank wait timed out on crtc 0" with a WARN from
+drm_crtc_wait_one_vblank() and takes about 1.8 s.
+
+The panel is turned off in the bridge post_disable step, before the
+CRTC is disabled. After the panel's display-off DCS command the DSI
+host returns to video mode, but the pipeline completes no further
+frame: the OVL0 frame-done interrupt, which is the vblank source,
+stops. mtk_crtc_atomic_disable() then waits 500 ms for cmdq and a
+further second for a vblank that never comes.
+
+When cmdq is used, its callback clearing cmdq_vblank_cnt already marks
+the frame that disabled the planes, so the extra vblank wait is
+redundant; and when cmdq times out, no frame is being produced and the
+vblank wait can only time out too. Keep the vblank wait for the
+non-cmdq path, where it is the only synchronisation.
+
+Upstream sources checked: torvalds/linux master (7.4-rc5) mtk_crtc.c
+and mtk_dsi.c have no fix for this; the earlier fixes for the same
+message ("call mtk_dsi_stop() after mtk_drm_crtc_atomic_disable()",
+2019; "dsi: Move mtk_dsi_stop() call back to mtk_dsi_poweroff()",
+2022; "Fix display vblank timeout when disable dsi", 2022) are already
+in this tree. masterxq/linux (MT6785, 7.3) works around the same class
+of problem with an experimental vblank source switch instead. Why the
+video stream stops after the display-off command is not understood
+yet; this only removes the redundant wait.
+---
+ drivers/gpu/drm/mediatek/mtk_crtc.c | 24 +++++++++++++++++-------
+ 1 file changed, 17 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
+index 1941222a97..36181756da 100644
+--- a/drivers/gpu/drm/mediatek/mtk_crtc.c
++++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
+@@ -825,14 +825,24 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
+ 
+ 	mtk_crtc_update_config(mtk_crtc, false);
+ #if IS_REACHABLE(CONFIG_MTK_CMDQ)
+-	/* Wait for planes to be disabled by cmdq */
+-	if (mtk_crtc->cmdq_client.chan)
+-		wait_event_timeout(mtk_crtc->cb_blocking_queue,
+-				   mtk_crtc->cmdq_vblank_cnt == 0,
+-				   msecs_to_jiffies(500));
++	if (mtk_crtc->cmdq_client.chan) {
++		/*
++		 * Wait for planes to be disabled by cmdq. The cmdq callback
++		 * already marks the end of the frame that disabled them, so
++		 * no further vblank wait is needed. If no frame completes
++		 * (e.g. the output stopped streaming after the panel was
++		 * turned off), waiting for a vblank would only time out.
++		 */
++		if (!wait_event_timeout(mtk_crtc->cb_blocking_queue,
++					mtk_crtc->cmdq_vblank_cnt == 0,
++					msecs_to_jiffies(500)))
++			drm_dbg_driver(dev, "planes not disabled by cmdq, no frame done\n");
++	} else
+ #endif
+-	/* Wait for planes to be disabled */
+-	drm_crtc_wait_one_vblank(crtc);
++	{
++		/* Wait for planes to be disabled */
++		drm_crtc_wait_one_vblank(crtc);
++	}
+ 
+ 	drm_crtc_vblank_off(crtc);
+ 	mtk_crtc_ddp_hw_fini(mtk_crtc);
+-- 
+2.43.0
+

@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:24:29 +0800
+Subject: [PATCH 190/219] mmc: mtk-sd: do not warn about command timeouts while
+ probing a slot
+
+When the card-detect line reports a card, the core probes the slot
+with CMD8, CMD55 and others at 400, 300, 200 and 100 kHz. If nothing
+answers, each attempt is logged as a warning by msdc_track_cmd_data();
+on the Redmi Note 8 Pro, whose SD detect switch reports the SIM/SD tray
+rather than the card, that is twenty warnings at every boot with a tray
+but no card:
+
+  mtk-msdc 11240000.mmc: msdc_track_cmd_data: cmd=55 arg=00000000; host->error=0x...
+
+Timeouts before a card has been initialised are the expected outcome
+of probing, and the core reports a failure to initialise a card on its
+own. Log them at debug level; errors with an initialised card are
+logged as before.
+
+Upstream sources checked: torvalds/linux master mtk-sd.c is unchanged;
+sdhci logs initialisation timeouts at debug level only.
+---
+ drivers/mmc/host/mtk-sd.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/drivers/mmc/host/mtk-sd.c b/drivers/mmc/host/mtk-sd.c
+index c9c6367553..848b7c61f3 100644
+--- a/drivers/mmc/host/mtk-sd.c
++++ b/drivers/mmc/host/mtk-sd.c
+@@ -1298,6 +1298,19 @@ static void msdc_recheck_sdio_irq(struct msdc_host *host)
+ 
+ static void msdc_track_cmd_data(struct msdc_host *host, struct mmc_command *cmd)
+ {
++	struct mmc_host *mmc = mmc_from_priv(host);
++
++	/*
++	 * Before a card has been initialised, timeouts are how the core
++	 * learns what (if anything) is in the slot, e.g. a tray without a
++	 * card on slots whose detect switch senses the tray.
++	 */
++	if (host->error && cmd->error == -ETIMEDOUT && !mmc->card) {
++		dev_dbg(host->dev, "%s: cmd=%d arg=%08X; host->error=0x%08X\n",
++			__func__, cmd->opcode, cmd->arg, host->error);
++		return;
++	}
++
+ 	if (host->error &&
+ 	    ((!mmc_op_tuning(cmd->opcode) && !host->hs400_tuning) ||
+ 	     cmd->error == -ETIMEDOUT))
+-- 
+2.43.0
+

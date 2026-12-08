@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 16:53:54 +0800
+Subject: [PATCH 178/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: describe
+ the LK splash as simple-framebuffer
+
+LK leaves its splash scanning out of OVL0/OVL0_2L through RDMA0 and the
+PQ chain to DSI0. mediatek-drm is a module and binds around 1 s, after
+clk_disable_unused has run, so with mtk-mmsys built in the unclaimed
+engine clocks are gated mid-scanout and the system locks up; with mmsys
+as a module the whole top_mm is gated instead and the splash glitches.
+
+Describe the splash as a simple-framebuffer listing the scanout clocks
+and the MM domain so simpledrm holds them until mediatek-drm removes it
+through aperture_remove_all_conflicting_devices(). Same memory as the
+existing lk-splash IOMMU direct-mapping node; geometry as the MT6771
+Gigaset GS4 port in pmaports, which uses the same LK layout.
+
+Upstream sources checked: simpledrm clocks/power-domains handling and
+the mtk_drm_bind() aperture handover in Linux 7.3; framebuffer nodes
+with display clocks and power-domains in qcom phone DTs (e.g.
+msm8996pro-xiaomi-scorpio); pmaports linux-postmarketos-mediatek-mt6771
+gigaset-gs4 patch.
+---
+ .../mt6785-xiaomi-begonia-common.dtsi         | 28 +++++++++++++++++++
+ 1 file changed, 28 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index b7cd22372d..3a659c4f2b 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -107,6 +107,34 @@ chosen {
+ 
+ 		/* needed by Little Kernel */
+ 		bootargs = "";
++
++		/*
++		 * LK leaves its splash on screen. Keep the engines it scans out
++		 * with clocked and the MM domain on until mediatek-drm takes over
++		 * (it removes this device via the aperture helpers); otherwise
++		 * clk_disable_unused gates them mid-scanout.
++		 */
++		framebuffer@7d9b0000 {
++			compatible = "simple-framebuffer";
++			reg = <0 0x7d9b0000 0 0x2250000>;
++			width = <1080>;
++			height = <2340>;
++			stride = <(1088 * 4)>;
++			format = "a8r8g8b8";
++			clocks = <&mmsys CLK_MM_DISP_OVL0>,
++				 <&mmsys CLK_MM_DISP_OVL0_2L>,
++				 <&mmsys CLK_MM_DISP_RDMA0>,
++				 <&mmsys CLK_MM_DISP_COLOR0>,
++				 <&mmsys CLK_MM_DISP_CCORR0>,
++				 <&mmsys CLK_MM_DISP_AAL0>,
++				 <&mmsys CLK_MM_DISP_GAMMA0>,
++				 <&mmsys CLK_MM_DISP_DITHER0>,
++				 <&mmsys CLK_MM_DISP_POSTMASK0>,
++				 <&mmsys CLK_MM_DSI_MM>,
++				 <&mmsys CLK_MM_DSI_IF>,
++				 <&apmixedsys CLK_APMIXED_MIPID0>;
++			power-domains = <&spm MT6785_POWER_DOMAIN_MM>;
++		};
+ 	};
+ 
+ 	vibrator {
+-- 
+2.43.0
+

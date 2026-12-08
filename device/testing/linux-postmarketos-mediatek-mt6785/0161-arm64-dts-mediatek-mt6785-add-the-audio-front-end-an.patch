@@ -1,0 +1,309 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 08:44:06 +0800
+Subject: [PATCH 161/219] arm64: dts: mediatek: mt6785: add the audio front end
+ and begonia sound card
+
+Add the AFE as a child of audsys (driven by the MT8192 AFE driver) with
+the MT6785 clocks, the AUDIO power domain and the TOPRGU audio reset. As
+in the MediaTek MT6785 kernel, the audio intbus parent is mainpll_d2_d4
+and the engine clocks run from apll1/2_d8; the clock names follow the
+MT8192 binding.
+
+On begonia add the MT6785 + MT6359 sound card with the MTKAIF pin states
+(GPIO189-194, 143, 146) taken from the MediaTek DT.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit c62f18cccffda17c92dae1bb9a4a0dfc12c99095)
+---
+ .../mt6785-xiaomi-begonia-common.dtsi         | 143 ++++++++++++++++++
+ arch/arm64/boot/dts/mediatek/mt6785.dtsi      | 112 ++++++++++++++
+ 2 files changed, 255 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 87d2dc932f..2e016c148d 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -16,6 +16,33 @@
+ / {
+ 	chassis-type = "handset";
+ 
++	sound: sound {
++		compatible = "mediatek,mt6785-mt6359-sound";
++		model = "mt6785-mt6359";
++		mediatek,platform = <&afe>;
++
++		pinctrl-names = "aud_clk_mosi_off",
++				"aud_clk_mosi_on",
++				"aud_dat_mosi_off",
++				"aud_dat_mosi_on",
++				"aud_dat_miso_off",
++				"aud_dat_miso_on",
++				"aud_dat_mosi_ch34_off",
++				"aud_dat_mosi_ch34_on",
++				"aud_dat_miso_ch34_off",
++				"aud_dat_miso_ch34_on";
++		pinctrl-0 = <&aud_clk_mosi_off_pins>;
++		pinctrl-1 = <&aud_clk_mosi_on_pins>;
++		pinctrl-2 = <&aud_dat_mosi_off_pins>;
++		pinctrl-3 = <&aud_dat_mosi_on_pins>;
++		pinctrl-4 = <&aud_dat_miso_off_pins>;
++		pinctrl-5 = <&aud_dat_miso_on_pins>;
++		pinctrl-6 = <&aud_dat_mosi_ch34_off_pins>;
++		pinctrl-7 = <&aud_dat_mosi_ch34_on_pins>;
++		pinctrl-8 = <&aud_dat_miso_ch34_off_pins>;
++		pinctrl-9 = <&aud_dat_miso_ch34_on_pins>;
++	};
++
+ 	irled {
+ 		compatible = "pwm-ir-tx";
+ 		pwms = <&pwm0 0 26316>;
+@@ -605,6 +632,122 @@ &mt6359_vsram_others_ldo_reg {
+ };
+ 
+ &pio {
++	aud_clk_mosi_off_pins: aud-clk-mosi-off-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO189__FUNC_GPIO189>;
++			input-enable;
++			bias-pull-down;
++		};
++
++		pins-1 {
++			pinmux = <PINMUX_GPIO190__FUNC_GPIO190>;
++			input-enable;
++			bias-pull-down;
++		};
++	};
++
++	aud_clk_mosi_on_pins: aud-clk-mosi-on-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO189__FUNC_AUD_CLK_MOSI>;
++			input-schmitt-enable;
++			bias-disable;
++		};
++
++		pins-1 {
++			pinmux = <PINMUX_GPIO190__FUNC_AUD_SYNC_MOSI>;
++			input-schmitt-enable;
++			bias-disable;
++		};
++	};
++
++	aud_dat_mosi_off_pins: aud-dat-mosi-off-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO191__FUNC_GPIO191>;
++			input-enable;
++			bias-pull-down;
++		};
++
++		pins-1 {
++			pinmux = <PINMUX_GPIO192__FUNC_GPIO192>;
++			input-enable;
++			bias-pull-down;
++		};
++	};
++
++	aud_dat_mosi_on_pins: aud-dat-mosi-on-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO191__FUNC_AUD_DAT_MOSI0>;
++			input-schmitt-enable;
++			bias-disable;
++		};
++
++		pins-1 {
++			pinmux = <PINMUX_GPIO192__FUNC_AUD_DAT_MOSI1>;
++			input-schmitt-enable;
++			bias-disable;
++		};
++	};
++
++	aud_dat_miso_off_pins: aud-dat-miso-off-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO193__FUNC_GPIO193>;
++			input-enable;
++			bias-pull-down;
++		};
++
++		pins-1 {
++			pinmux = <PINMUX_GPIO194__FUNC_GPIO194>;
++			input-enable;
++			bias-pull-down;
++		};
++	};
++
++	aud_dat_miso_on_pins: aud-dat-miso-on-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO193__FUNC_AUD_DAT_MISO0>;
++			input-schmitt-enable;
++			bias-disable;
++		};
++
++		pins-1 {
++			pinmux = <PINMUX_GPIO194__FUNC_AUD_DAT_MISO1>;
++			input-schmitt-enable;
++			bias-disable;
++		};
++	};
++
++	aud_dat_mosi_ch34_off_pins: aud-dat-mosi-ch34-off-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO143__FUNC_GPIO143>;
++			input-enable;
++			bias-pull-down;
++		};
++	};
++
++	aud_dat_mosi_ch34_on_pins: aud-dat-mosi-ch34-on-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO143__FUNC_AUD_DAT_MOSI2>;
++			input-schmitt-enable;
++			bias-disable;
++		};
++	};
++
++	aud_dat_miso_ch34_off_pins: aud-dat-miso-ch34-off-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO146__FUNC_GPIO146>;
++			input-enable;
++			bias-pull-down;
++		};
++	};
++
++	aud_dat_miso_ch34_on_pins: aud-dat-miso-ch34-on-pins {
++		pins-0 {
++			pinmux = <PINMUX_GPIO146__FUNC_AUD_DAT_MISO2>;
++			input-schmitt-enable;
++			bias-disable;
++		};
++	};
++
+ 	backlight_pins: backlight-pins {
+ 		pins-enable {
+ 			pinmux = <PINMUX_GPIO22__FUNC_GPIO22>;
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+index 51e38e4ab4..8a6ae514f8 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+@@ -1426,6 +1426,118 @@ audsys: clock-controller@11210000 {
+ 			compatible = "mediatek,mt6785-audsys", "syscon";
+ 			reg = <0 0x11210000 0 0x2000>;
+ 			#clock-cells = <1>;
++
++			afe: audio-controller {
++				compatible = "mediatek,mt6785-audio";
++				interrupts = <GIC_SPI 184 IRQ_TYPE_LEVEL_LOW>;
++				resets = <&watchdog MT6785_TOPRGU_AUDIO_RST>;
++				reset-names = "audiosys";
++				mediatek,apmixedsys = <&apmixedsys>;
++				mediatek,topckgen = <&topckgen>;
++				power-domains = <&spm MT6785_POWER_DOMAIN_AUDIO>;
++				clocks = <&audsys CLK_AUD_AFE>,
++					 <&audsys CLK_AUD_DAC>,
++					 <&audsys CLK_AUD_DAC_PREDIS>,
++					 <&audsys CLK_AUD_ADC>,
++					 <&audsys CLK_AUD_ADDA6_ADC>,
++					 <&audsys CLK_AUD_22M>,
++					 <&audsys CLK_AUD_24M>,
++					 <&audsys CLK_AUD_APLL_TUNER>,
++					 <&audsys CLK_AUD_APLL2_TUNER>,
++					 <&audsys CLK_AUD_TDM>,
++					 <&audsys CLK_AUD_TML>,
++					 <&audsys CLK_AUD_NLE>,
++					 <&audsys CLK_AUD_DAC_HIRES>,
++					 <&audsys CLK_AUD_ADC_HIRES>,
++					 <&audsys CLK_AUD_ADC_HIRES_TML>,
++					 <&audsys CLK_AUD_ADDA6_ADC_HIRES>,
++					 <&audsys CLK_AUD_3RD_DAC>,
++					 <&audsys CLK_AUD_3RD_DAC_PREDIS>,
++					 <&audsys CLK_AUD_3RD_DAC_TML>,
++					 <&audsys CLK_AUD_3RD_DAC_HIRES>,
++					 <&infracfg CLK_INFRA_AUDIO>,
++					 <&infracfg CLK_INFRA_AUDIO_26M>,
++					 <&topckgen CLK_TOP_AUDIO>,
++					 <&topckgen CLK_TOP_AUDIO_INTBUS>,
++					 <&topckgen CLK_TOP_MAINPLL_D2_D4>,
++					 <&topckgen CLK_TOP_AUDIO1>,
++					 <&apmixedsys CLK_APMIXED_APLL1>,
++					 <&topckgen CLK_TOP_AUDIO2>,
++					 <&apmixedsys CLK_APMIXED_APLL2>,
++					 <&topckgen CLK_TOP_AUDIO_ENG1>,
++					 <&topckgen CLK_TOP_APLL1_D8>,
++					 <&topckgen CLK_TOP_AUDIO_ENG2>,
++					 <&topckgen CLK_TOP_APLL2_D8>,
++					 <&topckgen CLK_TOP_APLL_I2S0>,
++					 <&topckgen CLK_TOP_APLL_I2S1>,
++					 <&topckgen CLK_TOP_APLL_I2S2>,
++					 <&topckgen CLK_TOP_APLL_I2S3>,
++					 <&topckgen CLK_TOP_APLL_I2S4>,
++					 <&topckgen CLK_TOP_APLL_I2S5>,
++					 <&topckgen CLK_TOP_APLL12_DIV0>,
++					 <&topckgen CLK_TOP_APLL12_DIV1>,
++					 <&topckgen CLK_TOP_APLL12_DIV2>,
++					 <&topckgen CLK_TOP_APLL12_DIV3>,
++					 <&topckgen CLK_TOP_APLL12_DIV4>,
++					 <&topckgen CLK_TOP_APLL12_DIVB>,
++					 <&topckgen CLK_TOP_APLL12_DIV5>,
++					 <&topckgen CLK_TOP_AUDIO_HIRES>,
++					 <&clk26m>;
++				/*
++				 * Names follow the MT8192 AFE driver. As in the
++				 * MediaTek MT6785 kernel, the intbus parent is
++				 * mainpll_d2_d4 and the engine clocks use
++				 * apll1/2_d8.
++				 */
++				clock-names = "aud_afe_clk",
++					      "aud_dac_clk",
++					      "aud_dac_predis_clk",
++					      "aud_adc_clk",
++					      "aud_adda6_adc_clk",
++					      "aud_apll22m_clk",
++					      "aud_apll24m_clk",
++					      "aud_apll1_tuner_clk",
++					      "aud_apll2_tuner_clk",
++					      "aud_tdm_clk",
++					      "aud_tml_clk",
++					      "aud_nle",
++					      "aud_dac_hires_clk",
++					      "aud_adc_hires_clk",
++					      "aud_adc_hires_tml",
++					      "aud_adda6_adc_hires_clk",
++					      "aud_3rd_dac_clk",
++					      "aud_3rd_dac_predis_clk",
++					      "aud_3rd_dac_tml",
++					      "aud_3rd_dac_hires_clk",
++					      "aud_infra_clk",
++					      "aud_infra_26m_clk",
++					      "top_mux_audio",
++					      "top_mux_audio_int",
++					      "top_mainpll_d4_d4",
++					      "top_mux_aud_1",
++					      "top_apll1_ck",
++					      "top_mux_aud_2",
++					      "top_apll2_ck",
++					      "top_mux_aud_eng1",
++					      "top_apll1_d4",
++					      "top_mux_aud_eng2",
++					      "top_apll2_d4",
++					      "top_i2s0_m_sel",
++					      "top_i2s1_m_sel",
++					      "top_i2s2_m_sel",
++					      "top_i2s3_m_sel",
++					      "top_i2s4_m_sel",
++					      "top_i2s5_m_sel",
++					      "top_apll12_div0",
++					      "top_apll12_div1",
++					      "top_apll12_div2",
++					      "top_apll12_div3",
++					      "top_apll12_div4",
++					      "top_apll12_divb",
++					      "top_apll12_div5",
++					      "top_mux_audio_h",
++					      "top_clk26m_clk";
++			};
+ 		};
+ 
+ 		mmc0: mmc@11230000 {
+-- 
+2.43.0
+

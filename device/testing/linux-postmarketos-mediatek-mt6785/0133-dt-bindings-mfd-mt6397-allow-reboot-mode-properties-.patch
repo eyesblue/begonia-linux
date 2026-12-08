@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 10:13:41 +0800
+Subject: [PATCH 133/219] dt-bindings: mfd: mt6397: allow reboot-mode
+ properties on the RTC
+
+The MT6397-family RTC driver can now store a reboot mode in an RTC spare
+register (begonia uses mode-bootloader to reboot into fastboot). Reference
+reboot-mode.yaml from the rtc node, as qcom,pon.yaml does, so dtbs_check
+accepts the mode-* properties.
+
+Upstream: mainline has no reboot-mode on the mt6397 RTC; follows the
+existing reboot-mode.yaml pattern.
+
+(cherry picked from commit c84ebc706ebe0bcbafcd28c1c61af7f029b6d671)
+---
+ Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml b/Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml
+index 0556253629..5b1489eba7 100644
+--- a/Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml
++++ b/Documentation/devicetree/bindings/mfd/mediatek,mt6397.yaml
+@@ -62,7 +62,9 @@ properties:
+ 
+   rtc:
+     type: object
+-    $ref: /schemas/rtc/rtc.yaml#
++    allOf:
++      - $ref: /schemas/rtc/rtc.yaml#
++      - $ref: /schemas/power/reset/reboot-mode.yaml#
+     unevaluatedProperties: false
+     description:
+       MT6397 Real Time Clock.
+-- 
+2.43.0
+

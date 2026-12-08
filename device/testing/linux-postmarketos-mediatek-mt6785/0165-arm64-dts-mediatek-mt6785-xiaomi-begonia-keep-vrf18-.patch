@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 10:49:25 +0800
+Subject: [PATCH 165/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep
+ vrf18 on
+
+With the MT6785 audio front end and the MT6359 codec bound at boot, the
+phone reset right after the late regulator cleanup printed
+"vrf18: disabling" (31.7 s) in 2 of 5 boots; pstore stayed empty, the
+same signature as the earlier vsram_md and vapu resets. Without the audio
+drivers vrf18 had been switched off on every boot without trouble, and
+vbif28, switched off just before it, does not trigger the reset.
+
+The vendor mt6359 regulator driver refuses to disable an LDO whose
+use_count is 0, so vrf18 is never switched off there either.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 4c59004a249485ae763a9b1037fc8613e46d5b24)
+---
+ .../dts/mediatek/mt6785-xiaomi-begonia-common.dtsi     | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 7f5c1c5f1d..a8a964db04 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -589,6 +589,16 @@ &mt6359_vaud18_ldo_reg {
+ 	regulator-always-on;
+ };
+ 
++/*
++ * vrf18 has no Linux consumer, so the late regulator cleanup switched it off
++ * 30 s after boot. With the audio drivers bound before that point the phone
++ * reset right after "vrf18: disabling" in 2 of 5 boots (no pstore record,
++ * like vsram_md). The vendor regulator driver never disables an unused LDO.
++ */
++&mt6359_vrf18_ldo_reg {
++	regulator-always-on;
++};
++
+ /*
+  * Wi-Fi/BT A-die 3.3 V rails. The vendor WMT power sequence sets vcn33_1 to
+  * 3.3 V and vcn33_2 to 2.8 V; keep the 2.8-3.5 V window the old
+-- 
+2.43.0
+

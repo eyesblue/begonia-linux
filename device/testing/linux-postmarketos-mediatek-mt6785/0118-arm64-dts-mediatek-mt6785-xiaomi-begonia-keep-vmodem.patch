@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 06:42:59 +0800
+Subject: [PATCH 118/118] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep
+ vmodem on
+
+The bootloader powers up the modem and leaves it running, but Linux does
+not manage the modem yet. On 7.1 the regulator late cleanup then turns
+vmodem off as unused 30 s after boot, which resets the phone (bisected on
+hardware: keeping only vmodem on is sufficient; vsram_md, vapu, vaud18,
+vbif28 and vrf18 can be turned off). Mark it always-on, like the
+vmodem buck in mt6358.dtsi.
+
+(cherry picked from commit 60e7d7ee63dd9a4f05a1409090b5ce94e25c26e3)
+---
+ .../dts/mediatek/mt6785-xiaomi-begonia-common.dtsi     | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 81dc9c1095..fc91b55882 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -736,3 +736,13 @@ &mt6359rtc {
+ 	/* RTC_PDN1 bit 13: LK enters fastboot (as rtc_mark_fast() downstream) */
+ 	mode-bootloader = <0x2000>;
+ };
++
++&mt6359_vmodem_buck_reg {
++	/*
++	 * LK powers up the modem and leaves it running. Nothing in Linux
++	 * manages the modem yet, so switching its supply off as unused
++	 * (regulator late cleanup, 30 s after boot) resets the SoC.
++	 * Same as the always-on vmodem in mt6358.dtsi.
++	 */
++	regulator-always-on;
++};
+-- 
+2.43.0
+

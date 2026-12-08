@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:25:23 +0800
+Subject: [PATCH 191/219] begonia-bt: report the controller as able to wake the
+ system
+
+Without a wakeup callback the HCI core does not offer
+HCI_CONN_FLAG_REMOTE_WAKEUP, so when BlueZ sets remote wakeup for a
+paired HID device (it does so from the profile, before it has read the
+supported flags) the kernel logs
+
+  Bluetooth: hci0: Bad flag given (0x1) vs supported (0x6)
+
+The WMT core arms the BTIF wakeup interrupt with enable_irq_wake(), so
+the controller can wake the SoC. Report that, as hci_serdev does for
+HCI UART controllers (hci_uart_wakeup()).
+
+Wakeup from system sleep through Bluetooth has not been tested on this
+phone.
+
+Upstream sources checked: hci_serdev.c, btmtksdio.c and btusb.c
+implement hdev->wakeup; BlueZ master adapter_set_device_flags() only
+checks the supported flags once the kernel has reported them.
+---
+ drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+index 5105c23439..7e17b2dcc1 100644
+--- a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
++++ b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+@@ -219,6 +219,17 @@ static bool btmtk_wmt_default_bdaddr(const bdaddr_t *ba)
+ 		ba->b[0] == 0x01);
+ }
+ 
++/*
++ * The CONNSYS BT core can wake the SoC (WMT arms the BTIF wakeup
++ * interrupt with enable_irq_wake()). Report it like hci_serdev does for
++ * HCI UART controllers, so that remote wakeup can be set for paired HID
++ * devices.
++ */
++static bool btmtk_wmt_wakeup(struct hci_dev *hdev)
++{
++	return true;
++}
++
+ static int btmtk_wmt_setup(struct hci_dev *hdev)
+ {
+ 	struct hci_rp_read_bd_addr *rp;
+@@ -289,6 +300,7 @@ static int __init btmtk_wmt_init(void)
+ 	hdev->flush = btmtk_wmt_flush;
+ 	hdev->send = btmtk_wmt_send;
+ 	hdev->setup = btmtk_wmt_setup;
++	hdev->wakeup = btmtk_wmt_wakeup;
+ 	hdev->set_bdaddr = btmtk_set_bdaddr;
+ 
+ 	/*
+-- 
+2.43.0
+

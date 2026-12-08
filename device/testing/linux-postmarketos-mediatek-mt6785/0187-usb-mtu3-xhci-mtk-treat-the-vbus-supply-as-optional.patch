@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:23:59 +0800
+Subject: [PATCH 187/219] usb: mtu3, xhci-mtk: treat the vbus supply as
+ optional
+
+Both drivers request "vbus" with devm_regulator_get(), so on boards
+where VBUS is switched by a Type-C port controller (Redmi Note 8 Pro:
+MT6360 TCPC through TCPM) and no vbus-supply is described, every boot
+logs
+
+  supply vbus not found, using dummy regulator
+
+for both controllers. mtu3 already treats vbus as optional
+(ssusb_set_vbus(): "vbus is optional"), but that NULL check is dead
+since devm_regulator_get() never returns NULL.
+
+Request vbus with devm_regulator_get_optional() and keep NULL when it
+is not described. xhci-mtk got it through a regulator bulk together
+with vusb33; split vbus out of the bulk. vusb33 stays mandatory. The
+TCPM-controlled OTG regulator must not be given to these controllers:
+their reference would keep VBUS on while the port is a sink.
+
+Upstream sources checked: torvalds/linux master mtu3_plat.c and
+xhci-mtk.c are unchanged here.
+---
+ drivers/usb/host/xhci-mtk.c  | 25 ++++++++++++++++++++++---
+ drivers/usb/host/xhci-mtk.h  |  3 ++-
+ drivers/usb/mtu3/mtu3_plat.c |  9 ++++++---
+ 3 files changed, 30 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/usb/host/xhci-mtk.c b/drivers/usb/host/xhci-mtk.c
+index 6a5a42eccb..a9cc455a5f 100644
+--- a/drivers/usb/host/xhci-mtk.c
++++ b/drivers/usb/host/xhci-mtk.c
+@@ -442,8 +442,15 @@ static int xhci_mtk_vregs_get(struct xhci_hcd_mtk *mtk)
+ {
+ 	struct regulator_bulk_data *supplies = mtk->supplies;
+ 
+-	supplies[0].supply = "vbus";
+-	supplies[1].supply = "vusb33";
++	/* vbus is optional: it may be switched by a type-c port controller */
++	mtk->vbus = devm_regulator_get_optional(mtk->dev, "vbus");
++	if (IS_ERR(mtk->vbus)) {
++		if (PTR_ERR(mtk->vbus) != -ENODEV)
++			return PTR_ERR(mtk->vbus);
++		mtk->vbus = NULL;
++	}
++
++	supplies[0].supply = "vusb33";
+ 
+ 	return devm_regulator_bulk_get(mtk->dev, BULK_VREGS_NUM, supplies);
+ }
+@@ -575,9 +582,15 @@ static int xhci_mtk_probe(struct platform_device *pdev)
+ 	pm_runtime_enable(dev);
+ 	pm_runtime_get_sync(dev);
+ 
++	if (mtk->vbus) {
++		ret = regulator_enable(mtk->vbus);
++		if (ret)
++			goto disable_pm;
++	}
++
+ 	ret = regulator_bulk_enable(BULK_VREGS_NUM, mtk->supplies);
+ 	if (ret)
+-		goto disable_pm;
++		goto disable_vbus;
+ 
+ 	ret = clk_bulk_prepare_enable(BULK_CLKS_NUM, mtk->clks);
+ 	if (ret)
+@@ -697,6 +710,10 @@ static int xhci_mtk_probe(struct platform_device *pdev)
+ disable_ldos:
+ 	regulator_bulk_disable(BULK_VREGS_NUM, mtk->supplies);
+ 
++disable_vbus:
++	if (mtk->vbus)
++		regulator_disable(mtk->vbus);
++
+ disable_pm:
+ 	pm_runtime_put_noidle(dev);
+ 	pm_runtime_disable(dev);
+@@ -729,6 +746,8 @@ static void xhci_mtk_remove(struct platform_device *pdev)
+ 	xhci_mtk_sch_exit(mtk);
+ 	clk_bulk_disable_unprepare(BULK_CLKS_NUM, mtk->clks);
+ 	regulator_bulk_disable(BULK_VREGS_NUM, mtk->supplies);
++	if (mtk->vbus)
++		regulator_disable(mtk->vbus);
+ 
+ 	pm_runtime_disable(dev);
+ 	pm_runtime_put_noidle(dev);
+diff --git a/drivers/usb/host/xhci-mtk.h b/drivers/usb/host/xhci-mtk.h
+index 2274f59951..b056bb61f5 100644
+--- a/drivers/usb/host/xhci-mtk.h
++++ b/drivers/usb/host/xhci-mtk.h
+@@ -16,7 +16,7 @@
+ #include "xhci.h"
+ 
+ #define BULK_CLKS_NUM	6
+-#define BULK_VREGS_NUM	2
++#define BULK_VREGS_NUM	1
+ 
+ /* support at most 64 ep, use 32 size hash table */
+ #define SCH_EP_HASH_BITS	5
+@@ -165,6 +165,7 @@ struct xhci_hcd_mtk {
+ 	int u3p_dis_msk;
+ 	struct clk_bulk_data clks[BULK_CLKS_NUM];
+ 	struct regulator_bulk_data supplies[BULK_VREGS_NUM];
++	struct regulator *vbus;
+ 	unsigned int has_ippc:1;
+ 	unsigned int lpm_support:1;
+ 	unsigned int u2_lpm_disable:1;
+diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
+index 3d128126ba..be527fe999 100644
+--- a/drivers/usb/mtu3/mtu3_plat.c
++++ b/drivers/usb/mtu3/mtu3_plat.c
+@@ -294,10 +294,13 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)
+ 	of_property_read_u32(node, "mediatek,u2p-dis-msk",
+ 			     &ssusb->u2p_dis_msk);
+ 
+-	otg_sx->vbus = devm_regulator_get(dev, "vbus");
++	/* vbus is optional, see ssusb_set_vbus() */
++	otg_sx->vbus = devm_regulator_get_optional(dev, "vbus");
+ 	if (IS_ERR(otg_sx->vbus)) {
+-		dev_err(dev, "failed to get vbus\n");
+-		return PTR_ERR(otg_sx->vbus);
++		if (PTR_ERR(otg_sx->vbus) != -ENODEV)
++			return dev_err_probe(dev, PTR_ERR(otg_sx->vbus),
++					     "failed to get vbus\n");
++		otg_sx->vbus = NULL;
+ 	}
+ 
+ 	if (ssusb->dr_mode == USB_DR_MODE_HOST)
+-- 
+2.43.0
+

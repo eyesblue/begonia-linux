@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 22:36:46 +0800
+Subject: [PATCH 147/219] begonia: connectivity: do not use trace_printk()
+
+osal_ftrace_print() (WMT) and tracing_mark_write() (gen4m) call
+trace_printk(). Both are switched off at run time, but a module that
+contains trace_printk() makes the kernel allocate the trace_printk
+buffers and print the "trace_printk() being used ... DEBUG kernel"
+notice when it is loaded. trace_printk() is meant for temporary
+debugging only (include/linux/kernel.h); use pr_debug(), which can still
+be enabled through dynamic debug.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit c4a448aaa2c2264ad8d52f738f72ceb5b145900d)
+---
+ .../misc/mediatek/connectivity/common/common_main/linux/osal.c  | 2 +-
+ drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
+index 0a10fc0b4d..cab20b3d35 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
+@@ -1539,7 +1539,7 @@ INT32 osal_ftrace_print(const PINT8 str, ...)
+ 		va_end(args);
+ 
+ 		if (ret > 0)
+-			trace_printk("%s\n", tempString);
++			pr_debug("%s\n", tempString);
+ 	}
+ #endif
+ 	return ret;
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
+index 17d08ab330..2013d919a0 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
+@@ -231,7 +231,7 @@ void tracing_mark_write(const char *fmt, ...)
+ 	buf[BUFFER_SIZE - 1] = '\0';
+ 	va_end(ap);
+ 
+-	trace_printk("%s", buf);
++	pr_debug("%s", buf);
+ }
+ #endif
+ 
+-- 
+2.43.0
+

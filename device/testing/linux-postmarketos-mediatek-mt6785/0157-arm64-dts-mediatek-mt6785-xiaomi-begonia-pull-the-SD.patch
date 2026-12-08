@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 2 Dec 2026 07:52:26 +0800
+Subject: [PATCH 157/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: pull the
+ SD card detect pin down
+
+The card detect line (GPIO8) reads high with the slot empty, so the MMC
+core believes a card is present and runs a full CMD8/CMD55 init sequence
+that times out on every boot and resume.
+
+The MediaTek kernel uses the same pin with cd_level = MSDC_CD_HIGH (card
+present when high), which matches GPIO_ACTIVE_HIGH here, so the polarity
+is right but the internal pull-up overrides the idle-low level of the
+switch. Use a pull-down instead.
+
+Upstream searched: mainline mt6785 / mt6785-mainline begonia DT (pin
+already wired as cd-gpios); MiCode begonia-r-oss cust_mt6785_msdc.dtsi
+and drivers/mmc/host/mediatek/ComboA/sd.c (reference only).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 7610b6bf38bf0227a0ded5b5c074529d51ee0112)
+---
+ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 68a19755d6..9b20596570 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -679,7 +679,7 @@ pins-clk {
+ 	mmc1_pins_detect: mmc1-pins-detect {
+ 		pins-insert {
+ 			pinmux = <PINMUX_GPIO8__FUNC_GPIO8>;
+-			bias-pull-up;
++			bias-pull-down;
+ 			input-enable;
+ 		};
+ 	};
+-- 
+2.43.0
+

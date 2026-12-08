@@ -1,0 +1,158 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 4 Dec 2026 23:28:16 +0800
+Subject: [PATCH 199/219] arm64: dts: mediatek: mt6785: add PSCI CPU idle
+ states
+
+MT6785 has no idle states in its DT, so cpuidle is not used at all
+(current_driver "none") and idle CPUs only execute WFI.
+
+The stock ATF implements PSCI 1.1 CPU_SUSPEND with the original
+power_state format (platform-coordinated, OSI not supported). The
+vendor kernel enters its MCDI "CPU off" and "cluster off" states
+through plain arm_cpuidle_suspend() with 0x00010001 and 0x01010001
+(mt6785.dts idle-states, mtk_cpuidle.c, MTK_MCDI_CPU_MODE and
+MTK_MCDI_CLUSTER_MODE). Its deeper states (0x01010002..0x01010005)
+need SPM/SSPM set-up first and are not described.
+
+Describe both states in the flat form used by mt8186.dtsi, the closest
+upstream SoC (6x A55 + 2x A76 in one cluster with CPC). Latencies are
+the vendor MCDI table (mtk_mcdi_state.c: exit 150 us, residency 1600 us
+little and 1400 us big for CPU off; exit 300 us, residency 12500 us for
+cluster off), which match the upstream mt8186 CPU-off values.
+
+Cluster off stays disabled for now: the stock ATF's coordination when
+any CPU requests it, without the vendor MCDI driver, is not verified.
+The broadcast timer for local-timer-stop is mtk-clkevt (timer@10017000).
+
+Upstream sources checked: mt8183/mt8186/mt8192/mt8195 dtsi idle-states;
+masterxq/linux 7.3 and Dinolek/mt6785-mainline (no MT6785 idle states);
+MiCode/Xiaomi_Kernel_OpenSource begonia-r-oss mt6785.dts,
+drivers/cpuidle/cpuidle-mtk_acao.c and
+drivers/misc/mediatek/base/power/{cpuidle_v3,mcdi}.
+---
+ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 52 ++++++++++++++++++++++++
+ 1 file changed, 52 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+index e4f27d6d46..10d63e5938 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+@@ -368,6 +368,7 @@ cpu0: cpu@0 {
+ 			compatible = "arm,cortex-a55";
+ 			reg = <0x000>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
+ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
+ 			clock-names = "cpu", "intermediate";
+@@ -390,6 +391,7 @@ cpu1: cpu@100 {
+ 			compatible = "arm,cortex-a55";
+ 			reg = <0x100>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
+ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
+ 			clock-names = "cpu", "intermediate";
+@@ -412,6 +414,7 @@ cpu2: cpu@200 {
+ 			compatible = "arm,cortex-a55";
+ 			reg = <0x200>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
+ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
+ 			clock-names = "cpu", "intermediate";
+@@ -434,6 +437,7 @@ cpu3: cpu@300 {
+ 			compatible = "arm,cortex-a55";
+ 			reg = <0x300>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
+ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
+ 			clock-names = "cpu", "intermediate";
+@@ -456,6 +460,7 @@ cpu4: cpu@400 {
+ 			compatible = "arm,cortex-a55";
+ 			reg = <0x400>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
+ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
+ 			clock-names = "cpu", "intermediate";
+@@ -478,6 +483,7 @@ cpu5: cpu@500 {
+ 			compatible = "arm,cortex-a55";
+ 			reg = <0x500>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&cpu_off_l &cluster_off_l>;
+ 			clocks = <&mcusys CLK_MCU_ARMPLL_LL>,
+ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
+ 			clock-names = "cpu", "intermediate";
+@@ -500,6 +506,7 @@ cpu6: cpu@600 {
+ 			compatible = "arm,cortex-a76";
+ 			reg = <0x600>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&cpu_off_b &cluster_off_b>;
+ 			clocks = <&mcusys CLK_MCU_ARMPLL_BL>,
+ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
+ 			clock-names = "cpu", "intermediate";
+@@ -522,6 +529,7 @@ cpu7: cpu@700 {
+ 			compatible = "arm,cortex-a76";
+ 			reg = <0x700>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&cpu_off_b &cluster_off_b>;
+ 			clocks = <&mcusys CLK_MCU_ARMPLL_BL>,
+ 				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
+ 			clock-names = "cpu", "intermediate";
+@@ -539,6 +547,50 @@ cpu7: cpu@700 {
+ 			#cooling-cells = <2>;
+ 		};
+ 
++		idle-states {
++			entry-method = "psci";
++
++			cpu_off_l: cpu-off-l {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x00010001>;
++				local-timer-stop;
++				entry-latency-us = <50>;
++				exit-latency-us = <100>;
++				min-residency-us = <1600>;
++			};
++
++			cpu_off_b: cpu-off-b {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x00010001>;
++				local-timer-stop;
++				entry-latency-us = <50>;
++				exit-latency-us = <100>;
++				min-residency-us = <1400>;
++			};
++
++			cluster_off_l: cluster-off-l {
++				compatible = "arm,idle-state";
++				/* not enabled until cluster-off is validated on stock ATF */
++				status = "disabled";
++				arm,psci-suspend-param = <0x01010001>;
++				local-timer-stop;
++				entry-latency-us = <100>;
++				exit-latency-us = <200>;
++				min-residency-us = <12500>;
++			};
++
++			cluster_off_b: cluster-off-b {
++				compatible = "arm,idle-state";
++				/* not enabled until cluster-off is validated on stock ATF */
++				status = "disabled";
++				arm,psci-suspend-param = <0x01010001>;
++				local-timer-stop;
++				entry-latency-us = <100>;
++				exit-latency-us = <200>;
++				min-residency-us = <12500>;
++			};
++		};
++
+ 		l2_0: l2-cache0 {
+ 			compatible = "cache";
+ 			cache-level = <2>;
+-- 
+2.43.0
+

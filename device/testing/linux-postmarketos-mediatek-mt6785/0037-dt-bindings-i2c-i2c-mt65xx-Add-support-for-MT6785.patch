@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dinolek <git@dinolek.me>
+Date: Wed, 9 Jul 2025 16:55:13 +0200
+Subject: [PATCH 037/118] dt-bindings: i2c: i2c-mt65xx: Add support for MT6785
+
+Add mediatek,mt6785-i2c compatible with mediatek,mt8186-i2c fallback.
+
+Signed-off-by: Dinolek <git@dinolek.me>
+(cherry picked from commit f2ba647366eb47ca098e57758e8323d08ba630ea)
+---
+ Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml b/Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml
+index ecd5783f00..ccec8aedd6 100644
+--- a/Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml
++++ b/Documentation/devicetree/bindings/i2c/i2c-mt65xx.yaml
+@@ -31,6 +31,10 @@ properties:
+       - const: mediatek,mt8186-i2c
+       - const: mediatek,mt8188-i2c
+       - const: mediatek,mt8192-i2c
++      - items:
++          - enum:
++              - mediatek,mt6785-i2c
++          - const: mediatek,mt8186-i2c
+       - items:
+           - enum:
+               - mediatek,mt7629-i2c
+-- 
+2.43.0
+

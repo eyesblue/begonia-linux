@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 3 Dec 2026 15:21:35 +0800
+Subject: [PATCH 176/219] arm64: dts: mediatek: mt6785: drop the watchdog bark
+ interrupt
+
+The bark interrupt of the MT6785 TOPRGU (GIC_SPI 72) is taken by the
+secure firmware, which resets the SoC as soon as it fires; Linux never
+sees it. With the interrupt in the device tree, mtk_wdt enables dual
+mode and programs WDT_LENGTH to timeout - pretimeout, which is 15 s for
+the 30 s timeout systemd asks for. systemd pings every timeout / 2 =
+15 s, so any late ping resets the phone without a log.
+
+On begonia this was the idle self-reset seen shortly after boot: 8/10
+and 7/10 resets in 150 s idle runs with the interrupt, 0/10 without it.
+
+The same was found on the POCO M5s (rosemary, kalpakprod/mt6785-linux
+365ad2b4ed). Most MediaTek SoC dtsi files upstream (mt8183, mt8192,
+mt8195, ...) also describe the watchdog without an interrupt.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+index 8a6ae514f8..701b0c876f 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+@@ -1044,7 +1044,11 @@ power-domain@MT6785_POWER_DOMAIN_VENC {
+ 		watchdog: watchdog@10007000 {
+ 			compatible = "mediatek,mt6785-wdt";
+ 			reg = <0 0x10007000 0 0x1000>;
+-			interrupts = <GIC_SPI 72 IRQ_TYPE_LEVEL_LOW>;
++			/*
++			 * No bark interrupt (GIC_SPI 72): the secure firmware
++			 * resets the SoC as soon as it fires, so mtk_wdt's dual
++			 * mode would cut the timeout to timeout - pretimeout.
++			 */
+ 			#reset-cells = <1>;
+ 		};
+ 
+-- 
+2.43.0
+

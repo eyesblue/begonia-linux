@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 06:42:45 +0800
+Subject: [PATCH 117/118] rtc: mt6397: support reboot-mode for begonia fastboot
+
+The MediaTek LK bootloader on MT6785 (Redmi Note 8 Pro) enters fastboot
+when bit 13 ("Fast Boot") of the always-on RTC_PDN1 register is set, as
+the downstream kernel does in rtc_mark_fast(). Register the RTC with the
+generic reboot-mode framework when the node has mode-* properties, and
+describe mode-bootloader = <0x2000> on begonia, so that
+"systemctl reboot bootloader" enters fastboot.
+
+RTC_PDN1 is at RTC base + 0x2c (0x5b4 on MT6358/MT6359, matching the
+downstream PMIC register headers), next to the already used RTC_PDN2.
+
+(cherry picked from commit 440ff30fb653fe939037debea911739c0925a8a2)
+---
+ .../mt6785-xiaomi-begonia-common.dtsi         |  5 +++
+ drivers/rtc/rtc-mt6397.c                      | 32 +++++++++++++++++++
+ include/linux/mfd/mt6397/rtc.h                |  4 +++
+ 3 files changed, 41 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 9b9bf94f3c..81dc9c1095 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -731,3 +731,8 @@ &xhci {
+ 	vusb33-supply = <&mt6359_vusb_ldo_reg>;
+ 	status = "okay";
+ };
++
++&mt6359rtc {
++	/* RTC_PDN1 bit 13: LK enters fastboot (as rtc_mark_fast() downstream) */
++	mode-bootloader = <0x2000>;
++};
+diff --git a/drivers/rtc/rtc-mt6397.c b/drivers/rtc/rtc-mt6397.c
+index ab402f9f85..b273460ec6 100644
+--- a/drivers/rtc/rtc-mt6397.c
++++ b/drivers/rtc/rtc-mt6397.c
+@@ -13,6 +13,7 @@
+ #include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/reboot-mode.h>
+ #include <linux/regmap.h>
+ #include <linux/rtc.h>
+ #include <linux/mfd/mt6397/rtc.h>
+@@ -317,6 +318,28 @@ static int mtk_rtc_nvram_write(void *priv, unsigned int offset, void *val,
+ 	return ret;
+ }
+ 
++/*
++ * The bootloader reads boot-mode flags (for example "Fast Boot") from the
++ * always-on RTC_PDN1 register. Let the generic reboot-mode framework set
++ * them, with the magic values described by "mode-*" properties of the RTC
++ * node, so that e.g. "reboot bootloader" enters fastboot.
++ */
++static int mtk_rtc_reboot_mode_write(struct reboot_mode_driver *reboot,
++				     unsigned int magic)
++{
++	struct mt6397_rtc *rtc = container_of(reboot, struct mt6397_rtc, reboot);
++	int ret;
++
++	mutex_lock(&rtc->lock);
++	ret = regmap_update_bits(rtc->regmap, rtc->addr_base + RTC_PDN1,
++				 magic, magic);
++	if (!ret)
++		ret = mtk_rtc_write_trigger(rtc);
++	mutex_unlock(&rtc->lock);
++
++	return ret;
++}
++
+ static int mtk_rtc_probe(struct platform_device *pdev)
+ {
+ 	struct resource *res;
+@@ -376,6 +399,15 @@ static int mtk_rtc_probe(struct platform_device *pdev)
+ 	rtc->rtc_dev->start_secs = mktime64(1968, 1, 2, 0, 0, 0);
+ 	rtc->rtc_dev->set_start_time = true;
+ 
++	if (IS_REACHABLE(CONFIG_REBOOT_MODE) &&
++	    of_property_present(pdev->dev.of_node, "mode-bootloader")) {
++		rtc->reboot.dev = &pdev->dev;
++		rtc->reboot.write = mtk_rtc_reboot_mode_write;
++		ret = devm_reboot_mode_register(&pdev->dev, &rtc->reboot);
++		if (ret)
++			dev_warn(&pdev->dev, "failed to register reboot mode: %d\n", ret);
++	}
++
+ 	ret = devm_rtc_register_device(rtc->rtc_dev);
+ 	if (ret)
+ 		return ret;
+diff --git a/include/linux/mfd/mt6397/rtc.h b/include/linux/mfd/mt6397/rtc.h
+index f4da579ec6..750dcd5933 100644
+--- a/include/linux/mfd/mt6397/rtc.h
++++ b/include/linux/mfd/mt6397/rtc.h
+@@ -11,6 +11,7 @@
+ 
+ #include <linux/jiffies.h>
+ #include <linux/mutex.h>
++#include <linux/reboot-mode.h>
+ #include <linux/regmap.h>
+ #include <linux/rtc.h>
+ 
+@@ -64,6 +65,8 @@
+ #define RTC_AL_MTH_MASK        0x000f
+ #define RTC_AL_YEA_MASK        0x007f
+ 
++#define RTC_PDN1               0x002c
++
+ #define RTC_PDN2               0x002e
+ #define RTC_PDN2_PWRON_ALARM   BIT(4)
+ 
+@@ -83,6 +86,7 @@ struct mt6397_rtc {
+ 	int                     irq;
+ 	u32                     addr_base;
+ 	const struct mtk_rtc_data *data;
++	struct reboot_mode_driver reboot;
+ };
+ 
+ #endif /* _LINUX_MFD_MT6397_RTC_H_ */
+-- 
+2.43.0
+

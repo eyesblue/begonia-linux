@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 1 Dec 2026 22:39:37 +0800
+Subject: [PATCH 152/219] begonia: connectivity: do not log normal WMT steps as
+ errors
+
+Several messages on the normal power-up path are printed with
+WMT_ERR_FUNC/WMT_PLAT_PR_ERR:
+- "WMT HIF info added" when the BTIF HIF is registered;
+- "Read CONSYS version id" on each poll before CONNSYS reports its id;
+- "NULL patchinfo pointer" for driver types that have no ROM patch;
+- "not implemented yet hifType: 0x2" from opfunc_wlan_probe(): on the
+  SoC variant Wi-Fi is not reached through a WMT HIF and the probe
+  continues normally.
+Log them at info or debug level.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit 810e686ffbd2a208cdc5ccabd2013d95a80a03bb)
+---
+ .../connectivity/common/common_main/core/wmt_core.c         | 6 +++---
+ .../connectivity/common/common_main/core/wmt_ctrl.c         | 4 ++--
+ .../connectivity/common/common_main/platform/mt6785.c       | 2 +-
+ 3 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
+index 3157331597..a942c847c7 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
+@@ -1123,11 +1123,11 @@ static INT32 opfunc_hif_conf(P_WMT_OP pWmtOp)
+ 	}
+ 
+ 	if (gMtkWmtCtx.wmtInfoBit & WMT_OP_HIF_BIT) {
+-		WMT_ERR_FUNC("WMT-CORE: WMT HIF already exist. Just return\n");
++		WMT_INFO_FUNC("WMT-CORE: WMT HIF already exist. Just return\n");
+ 		return 0;
+ 	} else {
+ 		gMtkWmtCtx.wmtInfoBit |= WMT_OP_HIF_BIT;
+-		WMT_ERR_FUNC("WMT-CORE: WMT HIF info added\n");
++		WMT_INFO_FUNC("WMT-CORE: WMT HIF info added\n");
+ 	}
+ 
+ 	osal_memcpy(&gMtkWmtCtx.wmtHifConf,
+@@ -3434,7 +3434,7 @@ static INT32 opfunc_wlan_probe(P_WMT_OP pWmtOp)
+ 			goto done;
+ 		}
+ 	} else {
+-		WMT_ERR_FUNC("not implemented yet hifType: 0x%x, unspecified wifi_hif\n",
++		WMT_DBG_FUNC("no WMT HIF step for hifType 0x%x (SoC Wi-Fi)\n",
+ 				gMtkWmtCtx.wmtHifConf.hifType);
+ 		/* TODO:  Wi-Fi/WMT uses other interfaces. NOT IMPLEMENTED YET! */
+ 	}
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
+index 07f73692e5..488fbe62cd 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
+@@ -624,7 +624,7 @@ INT32 wmt_ctrl_get_patch_info(P_WMT_CTRL_DATA pWmtCtrlData)
+ 		WMT_DBG_FUNC("get 4 address bytes is 0x%2x,0x%2x,0x%2x,0x%2x", pAbuf[0], pAbuf[1],
+ 			     pAbuf[2], pAbuf[3]);
+ 	} else
+-		WMT_ERR_FUNC("NULL patchinfo pointer\n");
++		WMT_DBG_FUNC("no patch info for this type\n");
+ 
+ 	return 0;
+ }
+@@ -730,7 +730,7 @@ INT32 wmt_ctrl_get_rom_patch_info(P_WMT_CTRL_DATA pWmtCtrlData)
+ 			WMT_DBG_FUNC("get 4 address bytes is 0x%2x,0x%2x,0x%2x,0x%2x",
+ 					pAbuf[0], pAbuf[1], pAbuf[2], pAbuf[3]);
+ 		} else {
+-			WMT_ERR_FUNC("NULL patchinfo pointer\n");
++			WMT_DBG_FUNC("no patch info for this type\n");
+ 			ret = 1;
+ 		}
+ 	} else {
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
+index 9cef384ab8..6ee5787e59 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
+@@ -1006,7 +1006,7 @@ static INT32 polling_consys_chipid(VOID)
+ 			consys_dl_rom_patch(consys_ver_id, consys_fw_ver);
+ 			break;
+ 		}
+-		WMT_PLAT_PR_ERR("Read CONSYS version id(0x%08x)", consys_ver_id);
++		WMT_PLAT_PR_DBG("CONSYS version id not ready (0x%08x)\n", consys_ver_id);
+ 		msleep(20);
+ 	}
+ 	consys_ver_id = CONSYS_REG_READ(conn_reg.mcu_top_misc_off_base + CONSYS_CONF_ID_OFFSET);
+-- 
+2.43.0
+

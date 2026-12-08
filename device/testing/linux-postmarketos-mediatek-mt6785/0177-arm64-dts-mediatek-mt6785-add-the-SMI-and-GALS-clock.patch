@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 3 Dec 2026 22:07:41 +0800
+Subject: [PATCH 177/219] arm64: dts: mediatek: mt6785: add the SMI and GALS
+ clocks to the MM domain
+
+The bootloader (LK) hands over with the display pipeline still scanning
+out its splash screen through larb0/larb1. The SMI common, larb and GALS
+clocks are only referenced by the SMI/larb devices, which are runtime
+suspended until mediatek-drm binds many seconds later, so
+clk_disable_unused can gate them while OVL still has reads in flight.
+About one boot in twelve the OVL then never completes a frame
+("vblank wait timed out", black screen).
+
+Describe these clocks as subsystem clocks of the MM power domain, like
+MT8183 does for its DISP domain (same clock IDs), so they stay enabled
+whenever the domain is on, including across the handover. The vendor
+driver likewise keeps the display SMI clocks enabled from probe until
+late init.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+index 701b0c876f..da59f817f8 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+@@ -987,8 +987,20 @@ power-domain@MT6785_POWER_DOMAIN_MFG_CORE3 {
+ 
+ 				power-domain@MT6785_POWER_DOMAIN_MM {
+ 					reg = <MT6785_POWER_DOMAIN_MM>;
+-					clocks = <&topckgen CLK_TOP_MM>;
+-					clock-names = "mm";
++					clocks = <&topckgen CLK_TOP_MM>,
++						 <&mmsys CLK_MM_SMI_COMMON>,
++						 <&mmsys CLK_MM_SMI_LARB0>,
++						 <&mmsys CLK_MM_SMI_LARB1>,
++						 <&mmsys CLK_MM_GALS_COMM0>,
++						 <&mmsys CLK_MM_GALS_COMM1>,
++						 <&mmsys CLK_MM_GALS_CCU2MM>,
++						 <&mmsys CLK_MM_GALS_IPU12MM>,
++						 <&mmsys CLK_MM_GALS_IMG2MM>,
++						 <&mmsys CLK_MM_GALS_CAM2MM>,
++						 <&mmsys CLK_MM_GALS_IPU2MM>;
++					clock-names = "mm", "mm-0", "mm-1", "mm-2", "mm-3",
++						      "mm-4", "mm-5", "mm-6", "mm-7",
++						      "mm-8", "mm-9";
+ 					mediatek,infracfg-nao = <&infracfg_nao>;
+ 					mediatek,infracfg = <&infracfg>;
+ 					mediatek,smi = <&smi_common>;
+-- 
+2.43.0
+

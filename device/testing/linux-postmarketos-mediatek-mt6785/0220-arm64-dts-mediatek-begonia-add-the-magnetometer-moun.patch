@@ -1,0 +1,42 @@
+From 3fd651dfc757724f612053ba787f4f7c32bec7bd Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 8 Dec 2026 12:39:45 +0800
+Subject: [PATCH 220/221] arm64: dts: mediatek: begonia: add the magnetometer
+ mount matrix
+
+The AK09918 sits rotated on the board; without a mount-matrix the
+driver reports the identity ("mounting matrix not found").
+
+The stock firmware applies the orientation inside the SCP sensor hub
+(scp1 holds the akm09918 driver); neither the stock device tree, the
+stock dtbo nor the vendor sensor HAL carry it, so it was measured: after
+a hard-iron offset calibration (full rotation, ~50 uT radius as
+expected for the geomagnetic field) the phone was laid face up with the
+top to the north and to the east, and face down with the top to the
+north. Chip X follows the device Y axis, chip -Y the device X axis and
+chip Z the device Z axis (negative face up, positive face down, as the
+field points down here).
+
+Signed-off-by: begonia-dev <dev@redmi-nura>
+---
+ .../arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 19aa006985..a7d49f8e0d 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -445,6 +445,10 @@ magnetometer@c {
+ 
+ 		vdd-supply = <&mt6359_vio18_ldo_reg>;
+ 		vid-supply = <&mt6359_vio18_ldo_reg>;
++
++		mount-matrix = "0", "-1", "0",
++			       "1", "0", "0",
++			       "0", "0", "1";
+ 	};
+ 
+ 	light-sensor@39 {
+-- 
+2.43.0
+
