@@ -114,3 +114,17 @@
 
 - 手機上：`apk add --allow-untrusted linux-postmarketos-mediatek-mt6785-7.3.7-r21.apk`（VM `~/.local/var/pmbootstrap/packages/edge/aarch64/`）後重開。
 - 開不了機：fastboot 刷 `local/backups/boot-7.3.7-r21-d19-20261207.img`。注意 7.3 的模組已被 7.4 套件取代，刷回 boot 後還要再裝 r21 套件。
+
+### 對照 ZenFone 的「關機不正確導致 USB 插入 udev 風暴」（2026-12-08）
+
+- Z01R 報告（side-session note `dsp-shutdown-report-for-redmi-20261208.md`）的四項都是 Qualcomm 專屬：
+  q6v5 remoteproc 的 shutdown-ack、rmtfs `-s` 重複啟動數據機、停 MSS 的風險、PAS／MSS 沒有 `.shutdown`。
+  begonia（MT6785）上 `/sys/class/remoteproc` 是空的，沒有 rmtfs、沒有 q6v5／sysmon，**都不適用**。
+  MediaTek 這邊對應的是 connsys（WMT，Wi-Fi／藍牙），關機時同樣不另外停止，由 PMIC 斷電；
+  10 輪重開與多次關機充電開機後 Wi-Fi／藍牙都正常。
+- 上次關機的 journal：卸載 /boot、/tmp、swap，`Syncing filesystems`，順序正常，沒有錯誤。
+- 閒置 15 秒只有 1 個 uevent（fuel-gauge 定期 change）。
+- 插拔擴充座（device 7-r25，`udevadm monitor -k -u`，紀錄 `/var/log/udevplug.txt`）：
+  拔出 279～280 s 共 33 個 kernel uevent，插回 294～299 s 共 58 個，之後就停；udev 處理 92 筆；
+  沒有 udev 逾時或 worker 被殺，也沒有 kernel error。**沒有 udev 風暴。**
+  使用者做了兩輪，但紀錄期間（約 141～381 s）只有一輪拔插；第二輪是否落在紀錄結束後，未確認。
