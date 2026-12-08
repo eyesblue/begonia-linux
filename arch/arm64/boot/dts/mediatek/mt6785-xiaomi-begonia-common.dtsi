@@ -445,6 +445,10 @@
 
 		vdd-supply = <&mt6359_vio18_ldo_reg>;
 		vid-supply = <&mt6359_vio18_ldo_reg>;
+
+		mount-matrix = "0", "-1", "0",
+			       "1", "0", "0",
+			       "0", "0", "1";
 	};
 
 	light-sensor@39 {
