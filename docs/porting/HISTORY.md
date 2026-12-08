@@ -8,8 +8,8 @@
 
 | 功能 | 狀態 | 相關補丁／套件 | 最後驗證 |
 | --- | --- | --- | --- |
-| 目前 kernel | ✅ 可用 | 7.4_rc5-r2（實機）；7.4_rc5-r3（發布版配方，只改 config，2026-12-08 建置中） | 2026-12-08 |
-| 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r25 | 2026-12-08 |
+| 目前 kernel | ✅ 可用 | 7.4_rc5-r4（實機與發布版） | 2026-12-09 |
+| 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r26 | 2026-12-09 |
 | 韌體 | ✅ 可用 | `firmware-xiaomi-begonia` 20260618-r1 | 2026-12-08（r1 內容紀錄缺漏） |
 | 其他 | ✅ 可用 | buffybox 3.6.0-r2、postmarketos-ui-buffyboard 4-r2、networkmanager r3、temp/pulseaudio 17.0-r99、temp/onboard 1.4.4.5-r99 | 2026-12-08 |
 
@@ -173,6 +173,8 @@
 | 12-08 | kernel | 7.4_rc5-r3 | config 補齊 `pmbootstrap kconfig check` 的 9 項（nftables netdev／fib、ISO9660、JOLIET、BLK_DEV_SR、lockdown LSM、LSM 字串），連帶開 `MODULE_SIG`（未強制）；實機驗證未記錄 | [KERNEL-MIGRATION](KERNEL-MIGRATION.md) KMIG-22 |
 | 12-08 | firmware | 20260618-r1 | 紀錄缺漏（發布分支 `db95731237`「update firmware」，內容未記錄） | — |
 | 12-08 | （發布） | — | VM pmaports `begonia-release`：8 個整理過的提交（firmware、kernel、device、buffybox、ui-buffyboard、networkmanager、temp/pulseaudio、temp/onboard）；README 發布說明 | [BUILD.md](../BUILD.md)、[RELEASE.md](../RELEASE.md) |
+| 12-09 | kernel | 7.4_rc5-r4 | 0223 WMT 沒建 connsys 日誌路徑時不送 UTC 同步（開機 3 行 err 與每小時警告消失）；0224 MT6785 不宣告 UFS inline crypto（`crypto enable failed` 消失）；實機驗證通過 | [CONNECTIVITY](CONNECTIVITY.md) WIFI-20、[USB-STORAGE](USB-STORAGE.md) STOR-03 |
+| 12-09 | device | 7-r26 | UCM 新增聽筒 `Earpiece`；在場測試聲音清楚 | [AUDIO](AUDIO.md) AUD-20 |
 
 ## 試過但不採用的做法
 

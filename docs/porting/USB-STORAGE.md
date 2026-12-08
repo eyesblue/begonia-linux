@@ -29,7 +29,7 @@
 | 序列轉接器（CH341、FTDI、PL2303、CP210X） | 未測 | kernel config | — |
 | DP Alt Mode／OTG 影像輸出 | ❌ 不支援（硬體） | — | [docs/03](../03-WiFi與OTG最小整合-2026-11-30.md) |
 | USB 控制器 runtime PM | ✅ 可用 | 0187；device `60-begonia-usb-runtime-pm.rules` | 7.3.7-r16 在場（[docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md)） |
-| UFS 系統碟 | ✅ 可用（HS-G3、1 lane，inline crypto 不可用） | 0046～0051、0100、0173、0185 | 7.4_rc5（rootfs 在 UFS） |
+| UFS 系統碟 | ✅ 可用（HS-G3、1 lane；不宣告 inline crypto，0224） | 0046～0051、0100、0173、0185 | 7.4_rc5（rootfs 在 UFS） |
 | 內建 SD 卡槽 | ✅ 可用 | 0157、0190 | 7.4_rc5-r0：UHS-I SDR104、直讀 80 MB/s |
 | `/boot` 開機前 fsck | ⚠️ 部分（只在手機本機 fstab 改，安裝時產生的 fstab 仍是 `0 0`） | — | [docs/17](../17-參考原廠補齊硬體-2026-12-02.md) |
 
@@ -237,12 +237,12 @@
 | 項目 | 內容 |
 | --- | --- |
 | 症狀 | 開機（2026-12-08，7.4）：`Failed to get reset control mphy_rst: -2`、`find ti,syscon-reset fail`、`ufshcd_populate_vreg: Unable to find vdd-hba-supply regulator, assuming enabled`、`… Unable to find vccq-supply regulator`、`unable to find vcc-max-microamp`／`vccq2-max-microamp`、`ufs_mtk_crypto_enable: crypto enable failed, err: 18446744073709551614`（即 -2）。 |
-| 根因 | `mphy_rst`：DT 沒寫；原廠 `ufs-mtk-platform.h` 為 infracfg_ao 0x140 bit 9，但原廠 `SW_RST_TARGET_ALL` 不含 MPHY，平常不重置它。`ti,syscon-reset`：原廠沒有此機制，上游 MediaTek DT 也都沒有。vreg：原廠註解 MT67xx 只有 VCC（vemc）可控，VCCQ2 為外部 LDO，VCCQ 不用；已接 vcc／vccq2／va09。crypto：inline crypto 需要 ATF SMC，未評估。 |
-| 解法 | `mphy_rst` **刻意不補**：主線驅動有 mphy_rst 時每次主機重置都會重置 MPHY，風險在系統碟。`syscon-reset`、vreg：不需要。crypto：未處理。 |
-| 補丁／套件 | — |
-| 上游查證 | 原廠 `ufs-mtk-platform.h` 與程式註解、主線 ufs-mediatek 行為、上游 MediaTek DT。 |
-| 驗證 | 開機與系統碟正常。 |
-| 狀態 | 已解決（不處理）；crypto：未評估 |
+| 根因 | `mphy_rst`：DT 沒寫；原廠 `ufs-mtk-platform.h` 為 infracfg_ao 0x140 bit 9，但原廠 `SW_RST_TARGET_ALL` 不含 MPHY，平常不重置它。`ti,syscon-reset`：原廠沒有此機制，上游 MediaTek DT 也都沒有。vreg：原廠註解 MT67xx 只有 VCC（vemc）可控，VCCQ2 為外部 LDO，VCCQ 不用；已接 vcc／vccq2／va09。crypto：上游 `ufs_mtk_crypto_enable()` 以 SiP 呼叫 `MTK_SIP_UFS_CONTROL`（0x82000276）BIT(2) 開啟，但 MT6785 的 ATF 是舊介面：小米原廠 begonia-r-oss `drivers/scsi/ufs/ufs-mtk.c` 用 `MTK_SIP_KERNEL_HW_FDE_UFS_CTL`（0x82000270），(1<<2) 才是開 crypto，所以上游呼叫一定回 -2，主機控制器的 crypto 能力保持關閉。 |
+| 解法 | `mphy_rst` **刻意不補**：主線驅動有 mphy_rst 時每次主機重置都會重置 MPHY，風險在系統碟。`syscon-reset`、vreg：不需要。crypto：kernel 補丁 0224 在 `ufs_mtk_drv_data` 加 `no_crypto_sip`，MT6785 設為 true，`ufs_mtk_init()` 不宣告 `UFSHCD_CAP_CRYPTO`，就不會呼叫失敗的 SMC。不改用原廠 0x82000270：要在系統碟上驗證加解密，資料風險高，而發布版沒有用到 inline crypto（沒有 fscrypt 硬體加密）。 |
+| 補丁／套件 | crypto：0224（kernel 7.4_rc5-r4；repo `pmaports-patches/linux-7.4/0028-…`）。 |
+| 上游查證 | 原廠 `ufs-mtk-platform.h` 與程式註解、主線 ufs-mediatek 行為、上游 MediaTek DT；crypto：主線 `drivers/ufs/host/ufs-mediatek.c`、原廠 begonia-r-oss `ufs-mtk.c` 與 `mtk_secure_api.h`。上游的裝置重置（0x276 BIT(1)）在原廠是 0x270 (1<<5)，begonia 上是否真的有作用：未確認（開機正常，沒有出錯訊息）。 |
+| 驗證 | 開機與系統碟正常。2026-12-09 kernel r4：`caps: 0x102`（不含 crypto），`crypto enable failed` 不再出現，UFS 正常掛載開機。 |
+| 狀態 | 已解決（mphy_rst 等不處理）；crypto：✅ 已解決（不宣告） |
 | 原始紀錄 | [docs/15](../15-dmesg清查-2026-12-01.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 
 ### STOR-04 內建 SD 卡偵測極性（空槽誤判有卡）
@@ -321,7 +321,7 @@
 
 - USB 重新接上後的 5 秒全系統停頓（USB-12），無法重現。
 - `/boot` 的 fsck 欄位要改 pmbootstrap 才能進發布映像（STOR-07）；需使用者同意回饋上游。
-- UFS inline crypto（`crypto enable failed`，需 ATF SMC）未評估。
+- UFS inline crypto 要真的啟用，得改用原廠 SMC 0x82000270 並在系統碟上驗證加解密，未做（STOR-03）。
 - 序列轉接器未測；Sony 隨身碟慢的原因未確認。
 - 插拔擴充座 udev 紀錄的第二輪是否在紀錄範圍內未確認（USB-11）。
 - device 模式下 mtu3 擋休眠屬上游設計，未處理。

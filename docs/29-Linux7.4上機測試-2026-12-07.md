@@ -110,6 +110,22 @@
 - 尚未測：開機畫面交接 100 輪（docs/20）。
 - 接著充電器時關機：2026-12-08 起由 device 7-r25 的 initramfs 關機充電處理，使用者在場測試通過（docs/25 第七節）。
 
+### 發布前修正（kernel 7.4_rc5-r4、device 7-r26，2026-12-09）
+
+- 起因：發布前清查留下 4 個問題，使用者要求「先修，驗證過再提交」。
+  1. wlan0 MAC 不是 bootmac 設的值：不是驅動問題。pmOS 的 NetworkManager 設定 `wifi.cloned-mac-address=stable`，每個連線用固定的隨機 MAC（[CONNECTIVITY.md](porting/CONNECTIVITY.md) WIFI-16），只更正文件。
+  2. WMT `UTC_TIME_SYNC` 每次失敗：opId 30 只在沒有 Kconfig 項目的 `CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH` 下實作，必定失敗 → 0223 不送出（WIFI-20）。
+  3. UFS `crypto enable failed`：MT6785 ATF 用舊 SMC 0x82000270，上游用 0x82000276 → 0224 不宣告 inline crypto（STOR-03）。
+  4. 聽筒從沒測過：UCM 沒有聽筒裝置 → device r26 加 `Earpiece`（AUD-20）。
+- 建置：VM `~/nura/eval/wt-74`（`begonia-7.4` kernel 樹）提交 4953e49993、c6a7c83bb2；pmaports `begonia-release` fa64f16265（kernel r4）、61da886a4a（device r26），也 cherry-pick 到 `begonia-7.4`（3feca9d216、a69686bbfc）；repo `pmaports-patches/linux-7.4/0028-…`、`0029-…`。
+- 換裝前 boot 備份：`local/backups/boot-k74r2-d25-pre-r4-20261209.img`（sha256 `0f7e3074…`，與手機分割區一致）。
+- 實機 r4／r26（`apk add` 後 boot-deploy 寫入 boot，`systemctl reboot`）：
+  - 開機正常，Wi-Fi 自動連線，SSH 可連。
+  - err 等級 0 行（r2 開機固定 3 行 `opId(30)`）；warn＋err 17 行（r2 為 20 行）。`UTC_TIME_SYNC`、`crypto enable failed` 都沒有出現。
+  - UFS `caps: 0x102`，系統碟正常。
+  - 聽筒在場測試：`alsaucm set _enadev Earpiece`，`speaker-test` 440 Hz 約 9 秒，使用者確認聲音清楚、音量合理；停用後 `RCV Mux` 回 Open。
+- 注意：`begonia-7.4` 分支沒有發布分支 r3 的 config 變更（kconfig check 9 項與 `MODULE_SIG`），兩分支的 config 不同；發布以 `begonia-release` 為準。
+
 ## 五、回到 7.3 的方法
 
 - 手機上：`apk add --allow-untrusted linux-postmarketos-mediatek-mt6785-7.3.7-r21.apk`（VM `~/.local/var/pmbootstrap/packages/edge/aarch64/`）後重開。

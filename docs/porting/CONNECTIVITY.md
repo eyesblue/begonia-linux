@@ -41,7 +41,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | Wi-Fi 換群組金鑰後仍可被連入 | ✅ 可用 | 0143 | 7.4：9 小時 1434 輪、9 次換鑰全通過（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
 | Wi-Fi 開關、CONN 斷電再上電 | ✅ 可用 | 0136、0137、0138 | 7.1-r17 三種順序各一輪（[docs/11](../11-已知問題修正-2026-12-01.md)） |
 | Wi-Fi 省電 | ✅ 可用（延遲 40～110 ms） | device `60-begonia-wifi-powersave.conf`（7-r16） | 7.4_rc5-r0（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
-| Wi-Fi MAC 由 bootmac 設定 | ❌ 不支援（gen4m 不接受） | `bootmac` | 2026-12-08 手機 wlan0 仍是 `12:52:3e:5e:3d:b6` |
+| Wi-Fi MAC 位址 | ✅ pmOS 預設（每個連線固定的隨機 MAC） | `postmarketos-base-ui-networkmanager` | 2026-12-09 查明（WIFI-16） |
 | 卸載 `wlan_gen4m` 模組 | ❌ 不支援（oops） | — | 7.1-r8（[docs/11](../11-已知問題修正-2026-12-01.md)） |
 | Wi-Fi 熱點／P2P | 未測 | gen4m 有 `ap0`、`p2p0`（NetworkManager 不管理） | — |
 | 藍牙 LE（掃描、配對、HID） | ✅ 可用 | 0129、0135；`modules-load.conf`；`bootmac` | 7.4_rc5-r0 hci0 UP RUNNING（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
@@ -278,17 +278,17 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | 狀態 | 已解決（確認原因，維持省電） |
 | 原始紀錄 | [docs/13](../13-硬體盤點-2026-12-01.md)、[docs/17](../17-參考原廠補齊硬體-2026-12-02.md)、[docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 
-### WIFI-16 Wi-Fi MAC 位址：bootmac 設定不被 gen4m 接受
+### WIFI-16 Wi-Fi MAC 位址：不是 bootmac 的值（pmOS 設計，不是錯誤）
 
 | 項目 | 內容 |
 | --- | --- |
-| 症狀 | bootmac 嘗試把 Wi-Fi MAC 設成 `02:00:a2:f3:45:58`，`wlan0` 仍是 `12:52:3e:5e:3d:b6`（2026-12-08 在 7.4 上查看仍是此值，跨開機固定）。關機時 NetworkManager 也無法把 MAC 還原成 permanent（EFAULT，見 NET-03）。 |
-| 根因 | gen4m 不接受從使用者空間改 MAC，原因**未確認**（可能是驅動的 `ndo_set_mac_address` 行為，未查）。 |
-| 解法 | 未處理。固定 IP 是手機的靜態設定，不受影響。出廠 MAC（nvdata：Wi-Fi `1C:CC:D6:FD:D5:76`）依使用者決定**不讀**，維持 bootmac（與藍牙同，見 BT-04）；docs/26 對照 Z01R 時再次確認維持。 |
-| 補丁／套件 | `bootmac`（device `depends`）。 |
-| 上游查證 | pmaports `bootmac`；pmaports 沒有任何裝置讀原廠 nvram／nvdata。 |
-| 驗證 | — |
-| 狀態 | ❌ 未解決（不影響使用） |
+| 症狀 | bootmac 把 Wi-Fi MAC 設成 `02:00:a2:f3:45:58`（日誌顯示 `WLAN MAC address configured successfully`），但連線後 `wlan0` 是 `12:52:3e:5e:3d:b6`，跨開機固定；`ip link` 的 `permaddr` 是 `00:08:22:78:94:fb`。 |
+| 根因 | 早期誤判為「gen4m 不接受從使用者空間改 MAC」。2026-12-09 查明：pmOS 的 `postmarketos-base-ui-networkmanager` 安裝 `/usr/lib/NetworkManager/conf.d/50-random-mac.conf`，設定 `wifi.scan-rand-mac-address=yes` 與 `wifi.cloned-mac-address=stable`（仿 Android：掃描用隨機 MAC，每個連線用一個固定的隨機 MAC）。NetworkManager 日誌：`set-hw-addr: set MAC address to 12:2D:11:C5:CA:A6 (scanning)`，接著 `set-cloned MAC address to 12:52:3E:5E:3D:B6 (stable)`。所以 gen4m 其實接受改 MAC，連線後看到的是 NM 依連線算出的穩定位址，bootmac 的值只在 NM 接手前存在。 |
+| 解法 | 不修改，沿用 pmOS 預設（隱私保護）。需要固定、可預期的 MAC 時，對該連線設 `nmcli c modify <連線> 802-11-wireless.cloned-mac-address permanent`（用驅動的 permaddr）或指定位址。出廠 MAC（nvdata：Wi-Fi `1C:CC:D6:FD:D5:76`）依使用者決定**不讀**（與藍牙同，見 BT-04；docs/26 對照 Z01R 時再次確認）。 |
+| 補丁／套件 | 無。`bootmac`（device `depends`）仍負責藍牙位址；Wi-Fi 位址由 NetworkManager 決定。 |
+| 上游查證 | pmaports `postmarketos-base-ui-networkmanager`（`50-random-mac.conf`）、`bootmac`；pmaports 沒有任何裝置讀原廠 nvram／nvdata。 |
+| 驗證 | 2026-12-09 手機（kernel 7.4_rc5-r2）`journalctl -u NetworkManager` 兩行 `set-hw-addr` 如上；`/sys/class/net/wlan0/addr_assign_type` = 3（使用者空間設定）。 |
+| 狀態 | ✅ 已釐清（pmOS 預期行為） |
 | 原始紀錄 | [docs/10](../10-藍牙-2026-12-01.md)、[docs/26](../26-Z01R修正比對-2026-12-06.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 
 ### WIFI-17 s2idle 會被 Wi-Fi 封包喚醒；MT662x wakeup source 偏多
@@ -335,12 +335,12 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | 項目 | 內容 |
 | --- | --- |
 | 症狀 | 每次開機 dmesg 固定 3 行 err（docs/29 稱「WMT 開機逾時，已知」，7.3.7-r21 與 7.4 相同）。2026-12-08 在 7.4_rc5 手機上以 `journalctl -k -p err` 讀到的原文（開機約 8.9 秒）：`[E]osal_wait_for_signal_timeout:wait completion timeout, show mtk_wmtd backtrace:`、`[E]osal_wait_for_signal_timeout:        duration:0ms, sched(x0/r0/i0)`、`[HIF-SDIO][E]wmt_lib_put_act_op(1698):opId(30) completion timeout`。另外開機後每小時一行 warn：`[HIF-SDIO][W]wmt_lib_utc_time_sync:WMT_OPID_UTC_TIME_SYNC fail(0)`（同時有 `wmtd_thread:opid (0x1e) failed, iRet(-1)`）。 |
-| 根因 | 廠商 `wmt_core.h` 中 `WMT_OPID_UTC_TIME_SYNC = 30`（0x1e），所以開機那 3 行與每小時的警告是**同一個操作**：WMT 把系統時間同步給 conn MCU（WIFI-08 提到的 UTC 同步計時器）。為什麼開機時立即逾時（`duration:0ms`）、為什麼每小時都失敗：**未確認**。docs/29 只記為舊訊息。 |
-| 解法 | **使用者決定維持現狀，不降級**（UTC_TIME_SYNC）；開機 3 行 err 本範圍未處理。 |
-| 補丁／套件 | — |
-| 上游查證 | 廠商 WMT 原始碼（`drivers/misc/mediatek/connectivity/common/common_main/core/include/wmt_core.h`）。 |
-| 驗證 | Wi-Fi、藍牙功能不受影響；觸控在場測試後 warn＋err 20→23 增加的就是這個警告，與觸控無關。 |
-| 狀態 | 使用者決定不做（UTC_TIME_SYNC）；開機逾時：未解決（已知） |
+| 根因 | 廠商 `wmt_core.h` 中 `WMT_OPID_UTC_TIME_SYNC = 30`（0x1e），所以開機那 3 行與每小時的警告是**同一個操作**：WMT 把系統時間送給 conn MCU（WIFI-08 提到的 UTC 同步計時器）。廠商 `wmt_core.c` 裡 opId 30 的處理函式只有在 `CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH` 有定義時才實作，否則直接回傳失敗；而這個選項在樹裡**沒有任何 Kconfig 項目**，所以永遠不會成立，同步每次都必定失敗。這個時間只用來給 connsys 韌體日誌加時間戳（日誌路徑也同樣沒有建），與 Wi-Fi、藍牙功能無關。 |
+| 解法 | kernel 補丁 0223：`wmt_lib_utc_time_sync()` 在 `!IS_ENABLED(CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH)` 時直接回傳 0，不送這個必定失敗的操作。原本 2026-12-08 使用者決定「維持現狀、不降級」，2026-12-09 使用者要求發布前修掉，改為不送出而不是降低訊息等級。 |
+| 補丁／套件 | 0223（kernel 7.4_rc5-r4；repo `pmaports-patches/linux-7.4/0028-…`）。 |
+| 上游查證 | Linux 主線沒有 WMT 驅動（這是 VENDOR IMPORT 帶進來的廠商驅動，見 WIFI-01 起各節）；在廠商 `wmt_core.c`、`wmt_lib.c` 與整個 kernel 樹搜尋 `MTK_CONNSYS_DEDICATED_LOG_PATH`，只有 `#ifdef`，沒有 Kconfig 定義。原廠 begonia-r-oss 是否在 defconfig 以其他方式定義它：未確認。 |
+| 驗證 | 2026-12-09 kernel r4 實機：開機後 err 等級 0 行（r2 為這 3 行），warn＋err 17 行（r2 為 20 行）；`opId(30)`／`UTC_TIME_SYNC` 不再出現。Wi-Fi 開機自動連線正常。 |
+| 狀態 | ✅ 已解決（kernel 7.4_rc5-r4） |
 | 原始紀錄 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 
 ### WIFI-21 其他保留的 WMT／STP 訊息（`wmt_dev_rx_timeout`、STP-PSM、wakelock、STP Not Ready）
@@ -543,7 +543,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | 項目 | 內容 |
 | --- | --- |
 | 症狀 | 關機時 NetworkManager 啟動 `nm_dispatcher` 失敗（`unit is invalid`），也無法把 MAC 還原成 permanent（EFAULT）。只在關機時出現。 |
-| 根因 | **未確認**。EFAULT 可能與 gen4m 不接受改 MAC（WIFI-16）有關，未查。 |
+| 根因 | **未確認**。早期推測與「gen4m 不接受改 MAC」有關，但 WIFI-16 已查明 gen4m 接受 NetworkManager 改 MAC，這個推測不成立；EFAULT 的真正原因未查。 |
 | 解法 | 未處理。 |
 | 補丁／套件 | — |
 | 上游查證 | 文件未記載。 |
@@ -605,8 +605,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 ## 未解決與待確認
 
 - `rmmod wlan_gen4m` 的 oops（WIFI-09）未修；0130 的 WMT 卸載修正因此也未實測（WIFI-08）。
-- gen4m 不接受 bootmac 的 Wi-Fi MAC（WIFI-16）；關機時 MAC 還原 EFAULT 與 `nm_dispatcher` 失敗（NET-03）。
-- WMT 開機 3 行 err（`opId(30)`＝UTC_TIME_SYNC 逾時）與每小時 `UTC_TIME_SYNC fail` 的根因（WIFI-20）。
+- 關機時 MAC 還原 EFAULT 與 `nm_dispatcher` 失敗（NET-03）。
 - wakeup source `MT662x` 4 分鐘 172 次的原因（WIFI-17）。
 - 藍牙經 s2idle 喚醒系統未測（BT-10）。
 - vmodem 常開的耗電（WIFI-23）；需使用者在場。
@@ -627,6 +626,6 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 - **休眠測試**：測完若 Wi-Fi 沒回來，先 `nmcli radio wifi on`。s2idle 約 1～2 秒就會被 Wi-Fi 封包叫醒；USB 以 device 角色接電腦時 mtu3 會擋 suspend（見 [USB-STORAGE](USB-STORAGE.md)）。
 - **藍牙測試**：A2DP 測試前 `pulseaudio --start --exit-idle-time=-1` 並保持 ssh 連線；耳機配對用 `bluetoothctl` 的 `scan bredr`、`agent NoInputNoOutput`。位址改變（換 bootmac、換機）後已配對裝置要重新配對。
 - **升 kernel 時**：廠商驅動放在不匯出的 `VENDOR IMPORT` 提交（套件以 `minorum/linux` 壓縮檔下載後複製進樹），所以 VM 上 `git log` 的序號比套件補丁編號多 1（VENDOR IMPORT 之後的提交）。cfg80211 回呼、`ndo_*` 的 API 變動用 `KERNEL_VERSION`／`CFG80211_VERSION_CODE` 條件編譯，不影響舊版本。Image 與模組必須同版，否則 `BTF: -22` 讓 Wi-Fi 模組載不進去。
-- **dmesg 預期會看到**：`broken local ext features page 2`、3 行 `opId(30) completion timeout`、偶發 `wmt_dev_rx_timeout`、STP Not Ready、wakelock counter，都是已知訊息（WIFI-20、WIFI-21、BT-02）。
+- **dmesg 預期會看到**：`broken local ext features page 2`、偶發 `wmt_dev_rx_timeout`、STP Not Ready、wakelock counter，都是已知訊息（WIFI-21、BT-02）。
 - **一般使用者讀 kernel log**：手機上 `dmesg` 需要 root；`journalctl -k` 可用一般帳號讀。
-- **建議下一步**：1. 修 gen4m 卸載路徑（先 `wiphy_unregister()` 前移除 `p2p0`／`ap0` 的 wdev），修好後順便驗證 0130。2. 查 UTC_TIME_SYNC 為何失敗（看 `wmt_lib_utc_time_sync` 與 conn MCU 回應）。3. 查 gen4m 的 `ndo_set_mac_address`，讓 bootmac 生效。4. 使用者在場時測藍牙從 s2idle 喚醒。
+- **建議下一步**：1. 修 gen4m 卸載路徑（先 `wiphy_unregister()` 前移除 `p2p0`／`ap0` 的 wdev），修好後順便驗證 0130。2. 使用者在場時測藍牙從 s2idle 喚醒。

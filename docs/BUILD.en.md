@@ -17,8 +17,8 @@ Packages in the recipes:
 
 | Package | Version | Purpose |
 | --- | --- | --- |
-| `linux-postmarketos-mediatek-mt6785` | 7.4_rc5-r3 | Kernel (v7.4-rc5 + mt6785-mainline + begonia patches, 222 patches in total) |
-| `device-xiaomi-begonia` | 7-r25 | Device package: deviceinfo, boot parameters, firmware dependencies, UCM, services, and subpackages |
+| `linux-postmarketos-mediatek-mt6785` | 7.4_rc5-r4 | Kernel (v7.4-rc5 + mt6785-mainline + begonia patches, 224 patches in total) |
+| `device-xiaomi-begonia` | 7-r26 | Device package: deviceinfo, boot parameters, firmware dependencies, UCM, services, and subpackages |
 | `firmware-xiaomi-begonia` | 20260618-r1 | Wi-Fi/Bluetooth (CONNSYS) and touchscreen firmware |
 | `buffybox` | 3.6.0-r2 | buffyboard on-screen keyboard (with two fixes added) |
 | `postmarketos-ui-buffyboard` | 4-r2 | Text-mode UI (fixes the systemd unit) |

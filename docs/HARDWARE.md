@@ -3,7 +3,7 @@
 [English](HARDWARE.en.md) · [回首頁](../README.zh-TW.md) · [移植文件索引](porting/README.md)
 
 適用：Xiaomi Redmi Note 8 Pro（begonia），SoC MediaTek MT6785（Helio G90T）。
-最後更新：kernel `7.4_rc5-r3`、`device-xiaomi-begonia` 7-r25（2026-12-08）。實測機為 **CSOT 面板**。
+最後更新：kernel `7.4_rc5-r4`、`device-xiaomi-begonia` 7-r26（2026-12-09）。實測機為 **CSOT 面板**。
 
 狀態符號：✅ 可用並已實測 · ⚠️ 部分可用或有已知問題 · ❔ 有驅動但未驗證 · ❌ 不支援 · 🚫 決定不做
 
@@ -77,6 +77,7 @@
 | 觸控（r2） | 持續觸控下 DPMS 關開 12 輪 | 觸控正常，`slot N` 警告 0 次 |
 | 喇叭 | -20 dBFS 1 kHz／500 Hz／2 kHz | 三段清楚（兩輪） |
 | 耳機 | 插入自動切到耳機、左右聲道 | 正確；拔出切回喇叭 |
+| 聽筒（r26） | UCM 選 Earpiece，440 Hz 約 9 秒 | 聲音清楚、音量合理 |
 | 熄屏／亮屏 | 電源鍵短按 ×3 | 正常，亮度維持 |
 | s2idle | `rtcwake -m freeze -s 15` ×3 | 3/3 成功（約 1.2 秒被 Wi-Fi 喚醒，與 7.3 相同） |
 | USB OTG | 隨身碟、讀卡機 | 唯讀掛載讀檔 38／30 MB/s |

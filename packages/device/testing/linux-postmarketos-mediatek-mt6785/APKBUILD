@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=3
+pkgrel=4
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -269,6 +269,8 @@ source="
 	0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch
 	0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch
 	0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch
+	0223-connectivity-wmt-skip-the-UTC-time-sync-when-the-con.patch
+	0224-scsi-ufs-mediatek-do-not-enable-inline-crypto-on-MT6.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -527,4 +529,6 @@ cc793e1c467173364045d33ec3a624395dd174d2af2f9b1a729ff1107b00ff51d4f6aa8e8c653a06
 31c471a4d6c4cb2f3b9e60c5dcd867097d2b869e969c41857b2675249d4954b0f1448620844f43a6625aa9e25d1c4c42b05d591ca14cd2fab9e448e5cfbfd832  0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch
 66cfbed751f3ab9830d0efc70974346efbe3bb7507751ccbd1b379458aef030e05f5535a6efb68d8853fa0410ee0f6650ad44a70169be87d452d2b8ef7530a71  0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch
 14bf1093cbe531b335c8322a4d9e96041833ff53a388696287b1e999af55fffd6e9a9e90394b6f40b8fae8b2a7a5bf39816c95a8bf439776701f8609b567ce0a  0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch
+4e3a35f77aa12333ab92c252d368b840de70ed5c7ea702bb6c59147ded10ffc9fc1ecdb15b09e967c7c18b8303199e1af5696e6a84b624c97cfb33b2a0abdde2  0223-connectivity-wmt-skip-the-UTC-time-sync-when-the-con.patch
+72bcc1dfc0972665671da107c069382d667c68d2dd5a60b6e6fe56f54b80aabfb055d253e39f2a45fc8930aa8023d9849cac4c87e757117ec0e3fe8b7c98e9c9  0224-scsi-ufs-mediatek-do-not-enable-inline-crypto-on-MT6.patch
 "

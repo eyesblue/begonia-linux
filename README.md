@@ -31,7 +31,7 @@ A port of [Nura](https://nura.eco) (formerly postmarketOS) to the **Xiaomi Redmi
 | [vbmeta-disabled.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/vbmeta-disabled.img) | vbmeta with verification disabled, flash to `vbmeta` |
 | [SHA256SUMS](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/SHA256SUMS) | SHA-256 checksums |
 
-v0.1.0: kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r3, `device-xiaomi-begonia` 7-r25, UI `buffyboard`, systemd. [Release page](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.0)
+v0.1.0: kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r4, `device-xiaomi-begonia` 7-r26, UI `buffyboard`, systemd. [Release page](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.0)
 
 ## Install and first login
 
@@ -75,7 +75,7 @@ The image ships the text console only. Packages marked `@begonia` come from this
 | Networking | Wi-Fi (2.4 / 5 GHz), Bluetooth (LE, A2DP), USB networking, USB Ethernet ✅ |
 | USB and storage | USB OTG, USB-C docks, microSD (SDR104), UFS ✅ |
 | Power | Charging (5 V), battery level, thermal protection and throttling, s2idle, power off, off-mode charging ✅ · 9 V fast charging ❌ |
-| Audio | Speaker, headset, microphones, jack detection ✅ |
+| Audio | Speaker, earpiece, headset, microphones, jack detection ✅ |
 | Sensors | Accelerometer, gyroscope, magnetometer, proximity, ambient light ✅ |
 | Not provided | Calls and mobile data, cameras, GPS, FM, fingerprint, NFC (untested), hardware video decoding |
 

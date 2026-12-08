@@ -6,7 +6,7 @@
 
 ## 1. 一句話現況
 
-Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，kernel `linux-postmarketos-mediatek-mt6785` **7.4_rc5-r3**、裝置套件 `device-xiaomi-begonia`。發布版只提供 **文字介面（console + buffyboard 螢幕鍵盤）**，Xfce4 是選裝。CSOT 面板已實機驗證，Tianma 面板未驗證。
+Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，kernel `linux-postmarketos-mediatek-mt6785` **7.4_rc5-r4**、裝置套件 `device-xiaomi-begonia`。發布版只提供 **文字介面（console + buffyboard 螢幕鍵盤）**，Xfce4 是選裝。CSOT 面板已實機驗證，Tianma 面板未驗證。
 
 ## 2. 必守規則
 

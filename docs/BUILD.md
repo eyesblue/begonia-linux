@@ -17,8 +17,8 @@
 
 | 套件 | 版本 | 用途 |
 | --- | --- | --- |
-| `linux-postmarketos-mediatek-mt6785` | 7.4_rc5-r3 | Kernel（v7.4-rc5＋mt6785-mainline＋begonia 補丁，共 222 個補丁） |
-| `device-xiaomi-begonia` | 7-r25 | 裝置套件：deviceinfo、開機參數、韌體相依、UCM、服務與子套件 |
+| `linux-postmarketos-mediatek-mt6785` | 7.4_rc5-r4 | Kernel（v7.4-rc5＋mt6785-mainline＋begonia 補丁，共 224 個補丁） |
+| `device-xiaomi-begonia` | 7-r26 | 裝置套件：deviceinfo、開機參數、韌體相依、UCM、服務與子套件 |
 | `firmware-xiaomi-begonia` | 20260618-r1 | Wi-Fi／藍牙（CONNSYS）與觸控韌體 |
 | `buffybox` | 3.6.0-r2 | buffyboard 螢幕鍵盤（加了兩個修正） |
 | `postmarketos-ui-buffyboard` | 4-r2 | 文字介面 UI（修 systemd unit） |

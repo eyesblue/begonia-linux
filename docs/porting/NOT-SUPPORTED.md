@@ -248,10 +248,9 @@
 | 耳機線控按鍵在場驗證 | 0210 已實作，2026-12-06 使用者決定不測 | [docs/24](../24-周邊收尾-2026-12-05.md) 第三節 |
 | 拔耳機後麥克風不回內建 | 2026-12-06 使用者決定不測 | [docs/24](../24-周邊收尾-2026-12-05.md) 第五節 |
 | 錄音開頭爆音 | 硬體啟動暫態，與原廠相同，不修 | [docs/24](../24-周邊收尾-2026-12-05.md) 第四節 |
-| 每小時 `WMT_OPID_UTC_TIME_SYNC fail` 警告 | 使用者決定維持現狀，不降級 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | 開機時接著擴充座的 xhci 錯誤（tcpm 角色切換） | 使用者決定維持上游，不加 `role-switch-default-mode` | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | 拔 SD 卡托時 CMD13 警告 | 使用者決定維持上游 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
-| 出廠 Wi-Fi MAC／藍牙位址 | 使用者決定用 bootmac，不讀 nvdata | [docs/10](../10-藍牙-2026-12-01.md)、[docs/26](../26-Z01R修正比對-2026-12-06.md) |
+| 出廠 Wi-Fi MAC／藍牙位址 | 使用者決定不讀 nvdata；藍牙用 bootmac，Wi-Fi 用 NetworkManager 每連線固定的隨機 MAC（[CONNECTIVITY.md](CONNECTIVITY.md) WIFI-16） | [docs/10](../10-藍牙-2026-12-01.md)、[docs/26](../26-Z01R修正比對-2026-12-06.md) |
 
 ## 試過但不採用的做法
 
@@ -297,7 +296,6 @@
 | `rmmod wlan_gen4m` oops、卸載 Wi-Fi 模組會卡住 | Wi-Fi | 未修，迴避 | [docs/11](../11-已知問題修正-2026-12-01.md)、[docs/14](../14-已知問題第二輪-2026-12-01.md) |
 | wmt_drv／wmt_detect 錯誤路徑修正、0015 CONN 電源域休眠處理 | Wi-Fi | 已實作，未驗證 | [docs/11](../11-已知問題修正-2026-12-01.md) 第 1、2 節 |
 | WMT 開機逾時（3 行 err）、`wmt_dev_rx_timeout`、STP-PSM `RB_GET fail`、WMT wakelock 計數、WMT／STP `[W]` 訊息 | Wi-Fi | 既有訊息，判斷無害或記錄；7.3 是否也有 STP-PSM 未確認 | [docs/15](../15-dmesg清查-2026-12-01.md)、[docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
-| bootmac 設定的 Wi-Fi MAC 未被 gen4m 接受 | Wi-Fi | docs/10 記為未解決，後續文件未再提及（未確認現況） | [docs/10](../10-藍牙-2026-12-01.md) |
 | mt76 是否支援 MT6785／韌體相容性 | Wi-Fi | 延後評估 | [docs/06](../06-Linux7.1移植與Wi-Fi-2026-12-01.md)、[docs/16](../16-交接-2026-12-02.md) |
 | 關機時 NetworkManager `nm_dispatcher` 啟動失敗、MAC 還原 EFAULT | Wi-Fi／網路 | 只在關機時出現，原因未確認 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | 藍牙 `set_wake_allowed_complete() … Invalid Parameters`／`Bad flag given` | 藍牙 | docs/15 記為未解決，後續文件未再提及（未確認現況） | [docs/10](../10-藍牙-2026-12-01.md)、[docs/15](../15-dmesg清查-2026-12-01.md) |
@@ -325,7 +323,7 @@
 | LK 每次都傳 `androidboot.bootreason=lk_crash` | 開機 | LK 行為，不可靠 | [docs/13](../13-硬體盤點-2026-12-01.md)、[docs/25](../25-關機充電調查-2026-12-06.md) |
 | EL2 timer PPI 12（`VHE-capable CPU without EL2 virtual timer interrupt`） | 開機 | 試過退回；是否單獨可行未確認（原廠也沒有） | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | mtk-socinfo 沒有 MT6785 資料 | 開機 | 只消除錯誤訊息，`/sys/devices/soc0` 仍不存在；需 G90T efuse 識別值 | [docs/15](../15-dmesg清查-2026-12-01.md)、[docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
-| UFS inline crypto（`crypto enable failed`） | 儲存 | 未評估，需 ATF SMC | [docs/15](../15-dmesg清查-2026-12-01.md) |
+| UFS inline crypto | 儲存 | kernel r4（0224）起不宣告，錯誤訊息已消失；要真的啟用需改用原廠 SMC 0x82000270 並驗證加解密，未做（[USB-STORAGE.md](USB-STORAGE.md) STOR-03） | [docs/15](../15-dmesg清查-2026-12-01.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | 序列轉接器 | USB | 未測 | [docs/03](../03-WiFi與OTG最小整合-2026-11-30.md) |
 | 開機約 4 小時後 SSH 連不進去、停在 fastboot | 開機／穩定度 | docs/11 未解決；docs/18 之後查出閒置重置根因（看門狗 bark 中斷），是否同一問題文件未明寫（未確認） | [docs/11](../11-已知問題修正-2026-12-01.md)、[docs/18](../18-Linux7.3-rebase-2026-12-03.md) |
 | journal 累積 729 MB | 使用者空間／系統 | docs/11 記為尚未清理；pmOS 上限 1 GB 不需改（docs/14）；後續清理結果未記載 | [docs/11](../11-已知問題修正-2026-12-01.md)、[docs/14](../14-已知問題第二輪-2026-12-01.md) |

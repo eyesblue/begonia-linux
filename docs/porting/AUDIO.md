@@ -20,13 +20,13 @@ PulseAudio 17.0（pmOS 預設後端 `postmarketos-base-ui-audio-backend-pulseaud
 | 主麥克風、第二麥克風、耳機麥克風錄音 | ✅ 可用 | 7.1 系列 0056（mic-type DCC） | 7.4_rc5-r0 錄音成功 |
 | `dmic-mode` 訊息 | ✅ 已修 | 7.4 系列 0221 | 7.4_rc5-r1 |
 | MT6359 音效電源常開（vaud18、vrf18、vbif28） | ✅ 可用 | 7.1 系列 0047、0050、0055 | 7.1-r42 23 輪 |
-| ALSA UCM（HiFi：Speaker／Headphones／Mic1／Mic2／Headset） | ✅ 可用 | device 7-r10 | 7.4_rc5-r0 |
+| ALSA UCM（HiFi：Speaker／Headphones／Earpiece／Mic1／Mic2／Headset） | ✅ 可用 | device 7-r10、7-r26（Earpiece） | 7.4_rc5-r0 |
 | 拔耳機後輸入切回內建麥克風 | ❌ 不會自動切回（使用者決定不查） | — | 7.4 只驗輸出會切回 |
 | 錄音開頭爆音 | ⚠️ 查明為硬體暫態，不修 | — | 7.3.7-r19 |
 | PulseAudio 登出中止 | ⚠️ 已修未在實際登出驗證 | `temp/pulseaudio` 17.0-r99 | 3 輪啟停 |
 | 藍牙 A2DP | ✅ 可用 | — | docs/19 |
 | 藍牙通話 HFP／BTCVSD | 🚫 不做（使用者決定） | 7.3.7-r2 開 RFCOMM（只讓 profile 出現） | — |
-| 聽筒（receiver） | 未確認（文件沒有紀錄） | — | — |
+| 聽筒（receiver） | ✅ 可用（UCM `Earpiece`，需手動選） | device 7-r26 | 2026-12-09 在場：440 Hz 清楚 |
 
 ## 硬體與驅動
 
@@ -297,6 +297,19 @@ PulseAudio 17.0（pmOS 預設後端 `postmarketos-base-ui-audio-backend-pulseaud
 | 狀態 | 確認不需處理 |
 | 原始紀錄 | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md)；[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 
+### AUD-20 聽筒（receiver）沒有 UCM 裝置
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | 2026-12-09 發布前清查：聽筒從來沒有測過；`alsaucm` 只列出 Speaker／Headphones／Mic1／Mic2／Headset，沒有聽筒。 |
+| 根因 | 驅動已有路徑（MT6359 codec：DACL → `RCV Mux` → `Receiver`，音量 `Handset Volume` 0～18，-10 dB 起每格 1 dB），但 device 套件的 UCM（AUD-12，自寫）沒有寫聽筒裝置。 |
+| 解法 | device 7-r26：`ucm2/HiFi.conf` 新增 `SectionDevice."Earpiece"`（Enable 設 `RCV Mux` 為 `Voice Playback`、Disable 設回 `Open`；`PlaybackPriority 50`，比 Speaker 低，所以預設輸出仍是喇叭；`PlaybackMixerElem "Handset"`），與 Speaker、Headphones 互斥；`ucm2/init.conf` 開機時把 `RCV Mux` 設 `Open`、`Handset Volume` 設 8。要用聽筒時手動選（例如 `pactl set-sink-port` 或 `alsaucm set _enadev Earpiece`）。 |
+| 補丁／套件 | device-xiaomi-begonia 7-r26（repo `pmaports-patches/linux-7.4/0029-…`）。 |
+| 上游查證 | alsa-ucm-conf 沒有 begonia／MT6785 的 UCM（AUD-12）；控制項名稱來自主線 `sound/soc/codecs/mt6359.c`；裝置名 `Earpiece` 沿用 alsa-ucm-conf 常見命名。 |
+| 驗證 | 2026-12-09：先在 r25 手機上暫換 UCM 播放靜音，DAPM 顯示 `RCV Mux`、`Receiver`、DACL 上電，無錯誤；`alsaucm` 可列出並切換 Earpiece。裝 r26 後在場測試：`alsaucm set _enadev Earpiece` 後 `RCV Mux`＝Voice Playback，`speaker-test` 440 Hz 約 9 秒，**使用者確認聽筒聲音清楚、音量合理**；停用後 `RCV Mux` 回到 Open。 |
+| 狀態 | ✅ 已解決 |
+| 原始紀錄 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) 發布前修正一節 |
+
 ## 試過但不採用的做法
 
 - **沿用主線 mt8192-mt6359 機器驅動**：寫死 RT1015／RT5682 的 DAI 名稱，`mediatek,dai-link` 篩選只在有 ADSP 時作用；改寫 `mt6785-mt6359.c`（AUD-01）。
@@ -316,7 +329,7 @@ PulseAudio 17.0（pmOS 預設後端 `postmarketos-base-ui-audio-backend-pulseaud
 - 本機 seat session（buffyboard 或桌面登入）下的音效實際使用未測：所有 docs/19 測試都在 ssh 下暫時開放權限進行。
 - 喇叭更大音量與長時間播放未測；沒有喇叭保護（AUD-06、AUD-07）。
 - 內建麥克風用 DCC 是推定，原廠實際值未確認（AUD-08）。
-- 聽筒（receiver）文件中沒有任何測試紀錄，未確認。
+- 聽筒只驗證了 ALSA 直接播放；在 PulseAudio 下切換 port、通話情境未測（本專案不做通話）。
 - 音效驅動載入時關 LDO 為何會重置：未確認（AUD-02）。
 - `amixer` 需要 sudo（使用者不在 `audio` 群組，見接手提示），docs/17 沒有記載處理方式。
 - 可回饋上游（尚未送出，需使用者同意）：MT6785 AFE／機器驅動、TFA9874 驅動、mt6359-accdet 比對表與按鍵修正、PulseAudio UPower 修正。

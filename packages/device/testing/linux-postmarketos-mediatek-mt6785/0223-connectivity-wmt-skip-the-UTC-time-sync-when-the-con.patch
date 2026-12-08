@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 9 Dec 2026 00:08:20 +0800
+Subject: [PATCH 223/224] connectivity: wmt: skip the UTC time sync when the
+ connsys log path is not built
+
+opfunc_utc_time_sync() only sends the WMT UTC sync command when
+CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH is set; the time is used to
+timestamp the connsys firmware log on that path. Without it the op
+always returns -1. The option has no Kconfig entry in this tree, so
+every queued UTC sync op fails: at boot it times out before STP is
+ready ("opId(30) completion timeout"), and the one-hour timer and the
+daily thermal query log "WMT_OPID_UTC_TIME_SYNC fail".
+
+Return early from wmt_lib_utc_time_sync() when the log path is not
+built. The direct calls after power-on already ignore the result.
+
+Checked: the vendor begonia-r-oss driver has the same dependency;
+there is no upstream equivalent of this driver.
+
+Signed-off-by: begonia-dev <dev@redmi-nura>
+---
+ .../connectivity/common/common_main/core/wmt_lib.c   | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+index 2ef8e9f048..8930af0da0 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+@@ -2040,6 +2040,18 @@ INT32 wmt_lib_utc_time_sync(VOID)
+ 	MTK_WCN_BOOL bRet;
+ 	P_OSAL_SIGNAL pSignal;
+ 
++	/*
++	 * begonia: opfunc_utc_time_sync() only sends the command when
++	 * CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH is set (the time is only used
++	 * to timestamp the connsys firmware log on that path) and fails with
++	 * -1 otherwise. That option has no Kconfig entry here, so queuing the
++	 * op can only fail: at boot it times out before STP is ready, and the
++	 * one-hour timer and the daily thermal query log a warning each time.
++	 * Skip it when the log path is not built.
++	 */
++	if (!IS_ENABLED(CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH))
++		return 0;
++
+ 	pOp = wmt_lib_get_free_op();
+ 	if (!pOp) {
+ 		WMT_WARN_FUNC("get_free_lxop fail\n");
+-- 
+2.43.0
+

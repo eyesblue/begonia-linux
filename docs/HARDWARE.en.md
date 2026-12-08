@@ -3,7 +3,7 @@
 [繁體中文](HARDWARE.md) · [Home](../README.md) · [Porting docs index](porting/README.md) (Chinese)
 
 Applies to: Xiaomi Redmi Note 8 Pro (begonia), SoC MediaTek MT6785 (Helio G90T).
-Last updated: kernel `7.4_rc5-r3`, `device-xiaomi-begonia` 7-r25 (2026-12-08). The test device has a **CSOT panel**.
+Last updated: kernel `7.4_rc5-r4`, `device-xiaomi-begonia` 7-r26 (2026-12-09). The test device has a **CSOT panel**.
 
 Status symbols: ✅ works and tested · ⚠️ partly works or has known issues · ❔ driver exists but unverified · ❌ not supported · 🚫 decided not to do
 
@@ -77,6 +77,7 @@ Tests with the user present:
 | Touch (r2) | DPMS off/on for 12 rounds while touching continuously | Touch normal, 0 `slot N` warnings |
 | Speaker | -20 dBFS 1 kHz / 500 Hz / 2 kHz | All three tones clear (two rounds) |
 | Headphone | Insert: auto-switch to headphone, left/right channels | Correct; unplugging switches back to speaker |
+| Earpiece (r26) | Select Earpiece in UCM, 440 Hz for about 9 seconds | Clear, reasonable volume |
 | Screen off / on | Power key short press x3 | Normal, brightness kept |
 | s2idle | `rtcwake -m freeze -s 15` x3 | 3/3 succeeded (woken by Wi-Fi after about 1.2 seconds, same as 7.3) |
 | USB OTG | USB stick, card reader | Mounted read-only, read files at 38/30 MB/s |

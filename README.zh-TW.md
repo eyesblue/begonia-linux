@@ -31,7 +31,7 @@
 | [vbmeta-disabled.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/vbmeta-disabled.img) | 停用驗證的 vbmeta，刷到 `vbmeta` |
 | [SHA256SUMS](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/SHA256SUMS) | 映像檔的 SHA-256 校驗值 |
 
-v0.1.0 內容：kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r3、`device-xiaomi-begonia` 7-r25、UI `buffyboard`、systemd。[GitHub 發布頁](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.0)
+v0.1.0 內容：kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r4、`device-xiaomi-begonia` 7-r26、UI `buffyboard`、systemd。[GitHub 發布頁](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.0)
 
 ## 安裝與首次登入
 
@@ -78,7 +78,7 @@ fastboot reboot
 | 網路 | Wi-Fi（2.4／5 GHz）、藍牙（LE、A2DP）、USB 網路、USB 有線網卡 ✅ |
 | USB 與儲存 | USB OTG、USB-C 擴充座、microSD（SDR104）、UFS ✅ |
 | 電源 | 充電（5 V）、電量、溫度保護與降頻、s2idle 休眠、關機、關機充電 ✅ · 9 V 快充 ❌ |
-| 音效 | 喇叭、耳機、麥克風、耳機偵測 ✅ |
+| 音效 | 喇叭、聽筒、耳機、麥克風、耳機偵測 ✅ |
 | 感測器 | 加速度、陀螺儀、磁力、距離、環境光 ✅ |
 | 不提供 | 通話與行動數據、相機、GPS、FM、指紋、NFC（未驗證）、影片硬解 |
 
