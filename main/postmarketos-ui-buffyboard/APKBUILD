@@ -2,7 +2,7 @@
 maintainer="exkc <exkc@exkc.moe>"
 pkgname=postmarketos-ui-buffyboard
 pkgver=4
-pkgrel=0
+pkgrel=2
 pkgdesc="Plain framebuffer console with modern touchscreen keyboard support"
 url="https://gitlab.postmarketos.org/postmarketOS/buffybox"
 arch="all"
@@ -33,5 +33,5 @@ openrc() {
 
 sha512sums="
 73f5259eefb08d2c1782e7803c120e2e4c4ec16d362e312dcc730089c66696d2b3caf6c01be3c5154a7f78adf4a4c2ceedb9e35e8b601f5fd35fce25b4c85125  buffyboard.init
-3d5e7295db30310dc20815ad199c82e93e29e546af04631303c1a8749d7648136854dce2dabe97edc06d6d13caedd6a72c33b2079e59ae8817d7a4ad5bbb1f5c  buffyboard.service
+9bb962651a71ad6d39086a07a72534dac52241521285b344ed60fb440f633f463b832784cfa08508e5144908a41dde190f62e7a0f391be01a00b259cea7a683c  buffyboard.service
 "
