@@ -107,17 +107,22 @@ static int nvt_ts_start(struct input_dev *dev)
 		return ret;
 	}
 
-	enable_irq(data->irq);
 	gpiod_set_value_cansleep(data->reset_gpio, 0);
 
+	/*
+	 * Keep the interrupt off until the uploaded firmware has booted:
+	 * the controller toggles its interrupt line while it starts, and
+	 * the touch buffer then holds boot data, not touch reports.
+	 */
 	ret = nvt_ts_upload_firmware(data);
 	if (ret) {
 		dev_err(data->dev, "failed to upload firmware: %d\n", ret);
-		disable_irq(data->irq);
 		gpiod_set_value_cansleep(data->reset_gpio, 1);
 		regulator_bulk_disable(ARRAY_SIZE(data->regulators), data->regulators);
 		return ret;
 	}
+
+	enable_irq(data->irq);
 
 	return 0;
 }
