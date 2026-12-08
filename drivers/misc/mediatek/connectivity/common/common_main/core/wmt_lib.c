@@ -2040,6 +2040,18 @@ INT32 wmt_lib_utc_time_sync(VOID)
 	MTK_WCN_BOOL bRet;
 	P_OSAL_SIGNAL pSignal;
 
+	/*
+	 * begonia: opfunc_utc_time_sync() only sends the command when
+	 * CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH is set (the time is only used
+	 * to timestamp the connsys firmware log on that path) and fails with
+	 * -1 otherwise. That option has no Kconfig entry here, so queuing the
+	 * op can only fail: at boot it times out before STP is ready, and the
+	 * one-hour timer and the daily thermal query log a warning each time.
+	 * Skip it when the log path is not built.
+	 */
+	if (!IS_ENABLED(CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH))
+		return 0;
+
 	pOp = wmt_lib_get_free_op();
 	if (!pOp) {
 		WMT_WARN_FUNC("get_free_lxop fail\n");
