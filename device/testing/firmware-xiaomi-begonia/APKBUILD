@@ -1,16 +1,18 @@
 maintainer="Dinolek <git@dinolek.me>"
 pkgname=firmware-xiaomi-begonia
-pkgver=20250810
+pkgver=20260618
 pkgrel=1
 pkgdesc="Firmware for Xiaomi Redmi Note 8 Pro"
 subpackages="
+	$pkgname-connectivity
 	$pkgname-touchscreen
 "
 url="https://gitlab.postmarketos.org/mt6785-mainline/firmware"
 arch="aarch64"
 license="proprietary"
 options="!check !strip !archcheck !tracedeps pmb:cross-native"
-_commit="d62a654f9f84344571cbf5a306d33869d49aa70b"
+# mt6785-mainline/firmware MR !1 (begonia-connectivity, draft)
+_commit="33aa9fe1db0079945fa272e42f04db732489319d"
 source="
 	https://gitlab.postmarketos.org/mt6785-mainline/firmware/-/archive/$_commit/firmware-$_commit.tar.gz
 	10-touch-firmware.files
@@ -22,16 +24,31 @@ package() {
 	mkdir -p "$pkgdir"
 }
 
+connectivity() {
+	pkgdesc="Xiaomi Redmi Note 8 Pro WiFi/Bluetooth connectivity firmware"
+
+	# The WMT/gen4m forward-port requests these by bare file name, so
+	# they must be in the firmware root, not in a mediatek/ subdirectory.
+	local _f
+	for _f in WIFI_RAM_CODE_soc1_0_2a_1.bin WMT_SOC.cfg \
+		soc1_0_patch_mcu_2a_1_hdr.bin soc1_0_ram_bt_2a_1_hdr.bin \
+		soc1_0_ram_mcu_2a_1_hdr.bin soc1_0_ram_wifi_2a_1_hdr.bin \
+		wifi.cfg; do
+		install -Dm644 "$builddir/mediatek/$_f.zst" -t \
+			"$subpkgdir/usr/lib/firmware/"
+	done
+}
+
 touchscreen() {
 	pkgdesc="Xiaomi Redmi Note 8 Pro touchscreen firmware"
 
-	install -Dm644 "$builddir/novatek/nt36672a_begonia_csot.bin.zst" -t \
+	install -Dm644 "$builddir"/novatek/nt36672a_begonia_*.bin.zst -t \
 		"$subpkgdir/usr/lib/firmware/novatek/"
 	install -Dm644 "$srcdir/10-touch-firmware.files" -t \
 		"$subpkgdir/usr/share/mkinitfs/files/"
 }
 
 sha512sums="
-230a2acca5cf5d179c30338416dad01c14c0e8bf73e8034855c39a16757394c0d0fb8b924eead93cc873ffe50ba97faf5c3aea9034ac3ba31ff55c04185a9f80  firmware-d62a654f9f84344571cbf5a306d33869d49aa70b.tar.gz
-66916979325c0fd382564dcfefc30491dfd416a258da5a04bb8aacf4b8ca9a1a3bfefad6c2d0279f979ca9ef6ce5eb2fe47447a7762d0fcadbf85a7af5198298  10-touch-firmware.files
+88be19d00b39d7724b1b75c66b3c648c854f9d2e9ecac39c389345e53c7c957069a365e9f0c7731cfb3c03de1d052ab6dc63331ea51d957591a8922f332e9ffb  firmware-33aa9fe1db0079945fa272e42f04db732489319d.tar.gz
+a6eed45f75f67a504dcfd7157ab68353a92e883dc7dafe8e2f2a33fd7bd6e92e13360436151eca1bccc989b912f63b84539219465ce7cc09937f9a900f2bd389  10-touch-firmware.files
 "
