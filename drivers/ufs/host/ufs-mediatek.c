@@ -50,6 +50,13 @@ static const struct ufs_dev_quirk ufs_mtk_dev_fixups[] = {
 
 static const struct ufs_mtk_drv_data ufs_mtk_mt6785_drv_data = {
 	.ref_clk_ctrl_mode = REF_CLK_CTRL_HALF_HW_MODE,
+	/*
+	 * The MT6785 vendor TF-A handles UFS crypto on the older
+	 * HW_FDE_UFS_CTL SiP call (0x82000270), not on MTK_SIP_UFS_CONTROL
+	 * (0x82000276); the crypto enable call below returns -2 and the
+	 * capability is dropped anyway.
+	 */
+	.no_crypto_sip = true,
 };
 
 static const struct ufs_mtk_drv_data ufs_mtk_mt8183_drv_data = {
@@ -1299,7 +1306,8 @@ static int ufs_mtk_init(struct ufs_hba *hba)
 	hba->caps |= UFSHCD_CAP_CLK_GATING;
 
 	/* Enable inline encryption */
-	hba->caps |= UFSHCD_CAP_CRYPTO;
+	if (!host->drv_data->no_crypto_sip)
+		hba->caps |= UFSHCD_CAP_CRYPTO;
 
 	/* Enable WriteBooster */
 	hba->caps |= UFSHCD_CAP_WB_EN;

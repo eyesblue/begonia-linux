@@ -187,6 +187,7 @@ enum ufs_mtk_ref_clk_ctrl_mode {
 
 struct ufs_mtk_drv_data {
 	enum ufs_mtk_ref_clk_ctrl_mode ref_clk_ctrl_mode;
+	bool no_crypto_sip;
 };
 
 struct ufs_mtk_host {
