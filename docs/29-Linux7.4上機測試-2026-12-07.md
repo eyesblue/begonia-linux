@@ -176,3 +176,25 @@
 - 換裝前 boot 備份：`local/backups/boot-7.4rc5-r0-d25-20261208.img`（sha256 `bac097e1…`）、
   測試 dtb 版 `local/backups/boot-7.4rc5-r0-d25-magtest-20261208.img`（`696d357e…`）。
 - 7.3 套件尚未加入這兩個補丁（只在 kernel 樹）。
+
+### 發布前事件量檢查（2026-12-08，kernel 7.4_rc5-r1、device 7-r25）
+
+- 開機後閒置取樣 60 秒（停在 lightdm greeter、螢幕亮）：
+  - arch_timer 約 650～850/s（8 核合計）。
+  - Function call IPI 約 250～320/s，Timer broadcast 約 145/s，systimer（timer@10017000）約 110/s。
+  - wlan0 約 6/s，panfrost 約 6/s，ufshcd 約 2/s，i2c-4（mt6360）約 0.6/s。
+  - softirq：RCU 410/s、SCHED 250/s、TIMER 110/s。
+  - context switch 約 5,500/s；30 秒內 udev kernel 事件 1 個；wakeup source 只有 MT662x 偏多（4 分鐘 172 次）。
+- 大部分負載來自 `/usr/local` 的使用者工具，不屬於 pmaports：
+  - `rustdesk-focus-fix` 停在 greeter 時每秒執行 2 次 `loginctl`，加上 `xdotool`，每 10 秒約產生 490 個程序；system bus 每秒約 4 個新連線。
+  - RustDesk 本身透過 flatpak 執行（xdg-dbus-proxy、flatpak-session-helper），佔 CPU 約 3%。
+  - `nura-console`（ZenFone 專案的面板）每約 6 秒探測一次本機 sshd，3 小時留下 1,747 行 `Connection closed by 127.0.0.1 [preauth]`。
+  - ttyd 的 libwebsockets 連線紀錄約每秒 1 行。
+- kernel 長時間紀錄（boot -1，3 小時，開機 300 秒後）：只有 WMT 開關 Wi-Fi 和關機訊息，沒有重複錯誤。
+- 套件層的小問題：
+  - 關機時 NetworkManager 啟動 `nm_dispatcher` 失敗（`unit is invalid`），也無法把 MAC 還原成 permanent（EFAULT）。兩者都只在關機時出現。
+  - systemd-resolved 的 DNSSEC／EDNS0 降級訊息，是區網 DNS 環境造成的。
+- 待查：觸控（`novatek-nvt-ts-spi`，mt6785-mainline 的 SPI 補丁，不在上游）偶爾連續出現 8 行 `slot N out of range`／`unknown state`。
+  - boot -4 共出現 3 次，每次內容相同，都緊接在螢幕切換或關機之後。
+  - 用 DPMS 和 fb0 blank 各試 5 次與 3 次都沒有重現。
+  - 推測原因：`nvt_ts_start()` 先 `enable_irq()`，之後才放開 reset 並上傳韌體，可能讀到韌體開機期間的資料。需要在場觸控重現。
