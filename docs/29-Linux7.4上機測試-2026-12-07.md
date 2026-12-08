@@ -128,3 +128,20 @@
   拔出 279～280 s 共 33 個 kernel uevent，插回 294～299 s 共 58 個，之後就停；udev 處理 92 筆；
   沒有 udev 逾時或 worker 被殺，也沒有 kernel error。**沒有 udev 風暴。**
   使用者做了兩輪，但紀錄期間（約 141～381 s）只有一輪拔插；第二輪是否落在紀錄結束後，未確認。
+
+### 開機時接著擴充座的 USB 錯誤（2026-12-08，使用者決定維持上游）
+
+現象：開機時就接著擴充座，dmesg 多 1～3 行 `xhci-mtk: ERROR: unexpected setup address/context command completion code 0x11`、
+`device not accepting address`／`hub failed to enable device`，裝置最後都正常辨識。
+
+依 dmesg 與 `/sys/kernel/debug/usb/tcpm-mt6360-tcpc.5.auto/log` 的時序：
+1. 0.66 s：擴充座持續供電，mtu3 依預設角色（DT 沒有 `role-switch-default-mode`，即 host）讓 xhci 開始辨識擴充座。
+2. 2.28 s：tcpm 以 sink 接上，依 Type-C 規範先要求 usb-role device；mtu3 切到裝置（`gadget pullup D+`），
+   正在辨識的裝置被中斷 → `0x11` 錯誤、整個擴充座斷線。
+3. 2.60 s：擴充座仍保留上次開機的 PD 合約（手機為 DFP），沒有送 Source_Capabilities；tcpm 軟重置後收到
+   對方也是 UFP 的訊息，`Data role mismatch, initiating error recovery`（tcpm.c，PD 規範行為）→ port reset，擴充座斷電約 1 s。
+4. 3.62 s 重新接上、協商；4.61 s 擴充座發起 DR_SWAP，手機轉為 host（`pullup D-`），全部裝置一次辨識成功。
+
+- 與 ZenFone「重開後對方保留舊狀態」類似，但這裡是上游 tcpm 依規範處理，結果只是多幾行訊息；上游 tcpm／tcpci 沒有 shutdown 時重置 port 的處理。
+- 可行的修法是 DT 加 `role-switch-default-mode = "peripheral"`，讓 tcpm 決定前不先當 host；但上游 MediaTek DT 只有設 `"host"` 的例子，
+  且要驗證無線時 runtime PM、接電腦、OTG。**使用者決定維持上游**，不修改。
