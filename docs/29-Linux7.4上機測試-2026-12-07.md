@@ -145,3 +145,34 @@
 - 與 ZenFone「重開後對方保留舊狀態」類似，但這裡是上游 tcpm 依規範處理，結果只是多幾行訊息；上游 tcpm／tcpci 沒有 shutdown 時重置 port 的處理。
 - 可行的修法是 DT 加 `role-switch-default-mode = "peripheral"`，讓 tcpm 決定前不先當 host；但上游 MediaTek DT 只有設 `"host"` 的例子，
   且要驗證無線時 runtime PM、接電腦、OTG。**使用者決定維持上游**，不修改。
+
+### dmesg「DT 沒寫」逐項對照原廠（2026-12-08）
+
+| dmesg 訊息 | 原廠資料 | 處置 |
+|---|---|---|
+| `ak8975: mounting matrix not found` | stock dtbo、原廠 kernel（AgentFabulous/begonia 78b3211b）都沒有磁力計節點；原廠由 SCP 感測器中樞（`scp1`，有 `akm09918` 驅動與 `invalid direction` 字串）處理方向；vendor 的 `libsensor_custom.so` 只有感測器清單，`sensors.mt6785.so` 無軸向設定 | 實測補上（0220） |
+| `mt6359-sound: failed to read dmic-mode` | 原廠 DT 沒有；全部是類比麥克風（DCC） | 照上游 `mt6358.dtsi` 寫 `mediatek,dmic-mode = <0>`（0221），行為不變 |
+| `ufshcd-mtk: Failed to get reset control mphy_rst` | 原廠 `ufs-mtk-platform.h`：infracfg_ao 0x140 bit 9；但原廠 `SW_RST_TARGET_ALL` 不含 MPHY，平常不重置它 | 不補：主線驅動有 mphy_rst 時每次主機重置都會重置 MPHY，風險在系統碟 |
+| `ufshcd-mtk: find ti,syscon-reset fail` | 原廠無此機制；上游 MediaTek DT 也都沒有 | 不補 |
+| `ufshcd_populate_vreg: Unable to find vdd-hba／vccq…` | 原廠註解：MT67xx 只有 VCC（vemc）可控，VCCQ2 為外部 LDO，VCCQ 不用 | 不需要（已接 vcc／vccq2／va09） |
+| `mediatek-mipi-tx: can't get nvmem_cell_get` | 原廠 kernel 不讀 efuse，只備份 LK 寫好的阻抗暫存器、斷電後寫回（`ddp_dsi.c` `backup_mipitx_impedance`） | efuse 位置只在 LK；畫面正常，不處理 |
+| `VHE-capable CPU without EL2 virtual timer interrupt` | 原廠 `armv8-timer` 也只有 PPI 13／14／11／10 | 原廠同樣沒有 |
+| `audio-routing not found: using legacy probe` | 與原廠無關，主線較新的 DT 寫法 | 不處理 |
+
+### 磁力計 mount-matrix 實測（使用者在場，`local/logs/mag20261208/`）
+
+- 方法：`magtest.sh` 讀 `in_magn_*_raw`（約 18 Hz）。先 45 秒全方向轉動做硬鐵偏移校正：三軸範圍 660～675 LSB（×0.15 µT ≈ 半徑 50 µT，
+  符合地磁），偏移 (22.5, -53, -1178)。之後靜置 5 秒取平均（以另一支手機的指南針定向）：
+  - 螢幕朝上、頂端朝北：chip (20.7, 6.9, -16.1) µT
+  - 螢幕朝上、頂端朝東：chip (-5.0, 36.0, -16.6) µT
+  - 螢幕朝下、頂端朝北：chip (30.1, 5.7, 16.9) µT
+- 推得 device X = -chip Y、device Y = chip X、device Z = chip Z（朝上為負、朝下為正，地磁向下），
+  `mount-matrix = "0","-1","0", "1","0","0", "0","0","1"`（IIO 慣例，列 = 裝置軸；加速度計是反方向旋轉 `0,1,0;-1,0,0`）。
+- 先只換 dtb 測試（boot-deploy 取 `/boot/dtbs/mediatek/` 的檔案，`/boot` 根目錄那份會被覆蓋）；驗證頂端朝西：北方在頂端順時針 92°（預期 90°）。
+- 仍有約 260 µT 的固定偏移（機內磁鐵），系統沒有自動校正；指南針 app 需自行校正。
+- kernel：`begonia-7.4` 3fd651dfc7、b47c765efb（同步 cherry-pick 到 `begonia-7.3` a48229fd5b、a2510448c6）；
+  pmaports `begonia-7.4` 78433e6fc7（7.4_rc5-r1，增量建置 32 分鐘），repo `pmaports-patches/linux-7.4/0026-…`。
+- 實機 r1：兩行訊息消失，warn＋err 20 行（沒接擴充座），`running`。
+- 換裝前 boot 備份：`local/backups/boot-7.4rc5-r0-d25-20261208.img`（sha256 `bac097e1…`）、
+  測試 dtb 版 `local/backups/boot-7.4rc5-r0-d25-magtest-20261208.img`（`696d357e…`）。
+- 7.3 套件尚未加入這兩個補丁（只在 kernel 樹）。

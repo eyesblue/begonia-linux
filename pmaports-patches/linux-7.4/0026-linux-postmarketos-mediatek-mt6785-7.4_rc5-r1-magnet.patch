@@ -1,0 +1,153 @@
+From 78433e6fc7f7537df541c0d321a06398b182bd5a Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 8 Dec 2026 15:36:01 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: 7.4_rc5-r1, magnetometer
+ mount matrix
+
+- 0220 arm64: dts: mediatek: begonia: add the magnetometer mount matrix
+  The AK09918 is rotated on the board. The stock firmware handles the
+  orientation inside the SCP sensor hub (scp1); the stock device tree,
+  dtbo and vendor sensor HAL do not carry it, so it was measured on the
+  phone against the geomagnetic field after a hard-iron calibration:
+  "0, -1, 0; 1, 0, 0; 0, 0, 1". Checked afterwards with the top to the
+  west: north computed at 92 degrees clockwise from the top.
+- 0221 arm64: dts: mediatek: begonia: set the MT6359 dmic-mode
+  No digital mics; state the unused wiring mode (driver default 0) as
+  mt6358.dtsi does.
+
+Upstream searched: Linux v7.4-rc5 (asahi-kasei,ak8975.yaml mount-matrix,
+sysfs-bus-iio mount matrix convention, mt6358.dtsi dmic-mode, mt6359.c);
+stock begonia kernel source (AgentFabulous/begonia 78b3211b, no
+magnetometer node), stock dtbo and vendor partitions on the phone.
+
+Tested on begonia: "mounting matrix not found" and "failed to read
+dmic-mode" are gone, in_mount_matrix as above, system running.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-begonia-add-the-magnetometer-moun.patch | 42 +++++++++++++++++++
+ ...tek-begonia-set-the-MT6359-dmic-mode.patch | 33 +++++++++++++++
+ .../APKBUILD                                  |  6 ++-
+ 3 files changed, 80 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch
+new file mode 100644
+index 0000000000..bb2977ed6c
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch
+@@ -0,0 +1,42 @@
++From 3fd651dfc757724f612053ba787f4f7c32bec7bd Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 8 Dec 2026 12:39:45 +0800
++Subject: [PATCH 220/221] arm64: dts: mediatek: begonia: add the magnetometer
++ mount matrix
++
++The AK09918 sits rotated on the board; without a mount-matrix the
++driver reports the identity ("mounting matrix not found").
++
++The stock firmware applies the orientation inside the SCP sensor hub
++(scp1 holds the akm09918 driver); neither the stock device tree, the
++stock dtbo nor the vendor sensor HAL carry it, so it was measured: after
++a hard-iron offset calibration (full rotation, ~50 uT radius as
++expected for the geomagnetic field) the phone was laid face up with the
++top to the north and to the east, and face down with the top to the
++north. Chip X follows the device Y axis, chip -Y the device X axis and
++chip Z the device Z axis (negative face up, positive face down, as the
++field points down here).
++
++Signed-off-by: begonia-dev <dev@redmi-nura>
++---
++ .../arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 4 ++++
++ 1 file changed, 4 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 19aa006985..a7d49f8e0d 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -445,6 +445,10 @@ magnetometer@c {
++ 
++ 		vdd-supply = <&mt6359_vio18_ldo_reg>;
++ 		vid-supply = <&mt6359_vio18_ldo_reg>;
+++
+++		mount-matrix = "0", "-1", "0",
+++			       "1", "0", "0",
+++			       "0", "0", "1";
++ 	};
++ 
++ 	light-sensor@39 {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch
+new file mode 100644
+index 0000000000..c74d77a571
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch
+@@ -0,0 +1,33 @@
++From b47c765efb1ca2df59b7cf1275320c23188cb45f Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Tue, 8 Dec 2026 12:39:46 +0800
++Subject: [PATCH 221/221] arm64: dts: mediatek: begonia: set the MT6359
++ dmic-mode
++
++All microphones are analog (DCC, mic-type 3), so the digital mic wiring
++mode is unused; state it as mt6358.dtsi does instead of letting the
++codec log "failed to read dmic-mode, use default (0)". The value is the
++driver default, so nothing changes.
++
++Signed-off-by: begonia-dev <dev@redmi-nura>
++---
++ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 3 +++
++ 1 file changed, 3 insertions(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index a7d49f8e0d..ec63b13500 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -755,6 +755,9 @@ &mt6359codec {
++ 	mediatek,mic-type-0 = <3>; /* DCC, main mic (AIN0) */
++ 	mediatek,mic-type-1 = <3>; /* DCC, headset mic (AIN1) */
++ 	mediatek,mic-type-2 = <3>; /* DCC, second mic (AIN2/AIN3) */
+++
+++	/* no digital mics, the wiring mode is unused */
+++	mediatek,dmic-mode = <0>; /* two-wires */
++ };
++ 
++ &mt6359_vaud18_ldo_reg {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 6d0937a8c6..701ae2d952 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4_rc5
+-pkgrel=0
++pkgrel=1
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -266,6 +266,8 @@ source="
+ 	0217-arm64-dts-mediatek-begonia-let-the-MT6359-power-off-.patch
+ 	0218-arm64-dts-mediatek-begonia-raise-the-default-backlig.patch
+ 	0219-begonia-wifi-gen4m-build-on-Linux-7.4.patch
++	0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch
++	0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -521,4 +523,6 @@ d7144a3dd7a52398f4aab1a62cf88f0681226f869ee34ae827517609b111b911821308917656d824
+ 16749ca6b724372c0af867e18bb95ceb1d145f066c6d603d9eb67c0b5ba353038b9e51f69dedfd08835d45dc980ae6f2c5ad1a8896feb9f69a346abf0a859b06  0217-arm64-dts-mediatek-begonia-let-the-MT6359-power-off-.patch
+ cc793e1c467173364045d33ec3a624395dd174d2af2f9b1a729ff1107b00ff51d4f6aa8e8c653a06d229c08df69c9542b2204a51e7b7a09644ff0128782455d9  0218-arm64-dts-mediatek-begonia-raise-the-default-backlig.patch
+ 60c7460e0486c97ff23997b129de43ca18e90cd7d92ab6258aef2962227b1ea45aee25c7356510d51000728b2a0f18fd41bc2ed4812cad4ff3d987ca65b40a81  0219-begonia-wifi-gen4m-build-on-Linux-7.4.patch
++31c471a4d6c4cb2f3b9e60c5dcd867097d2b869e969c41857b2675249d4954b0f1448620844f43a6625aa9e25d1c4c42b05d591ca14cd2fab9e448e5cfbfd832  0220-arm64-dts-mediatek-begonia-add-the-magnetometer-moun.patch
++66cfbed751f3ab9830d0efc70974346efbe3bb7507751ccbd1b379458aef030e05f5535a6efb68d8853fa0410ee0f6650ad44a70169be87d452d2b8ef7530a71  0221-arm64-dts-mediatek-begonia-set-the-MT6359-dmic-mode.patch
+ "
+-- 
+2.43.0
+
