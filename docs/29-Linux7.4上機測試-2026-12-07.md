@@ -93,7 +93,21 @@
   資料另外讀取，前後 Wi-Fi／藍牙無異常。每小時的 `WMT_OPID_UTC_TIME_SYNC fail` 警告亦為舊訊息。
   **使用者決定兩者維持現狀，不降級。**
 - 結論：7.4 的 Wi-Fi 長時間連線與換鑰正常。
-- 尚未測：接著充電器時關機（預期依 docs/25 會自行開機）。
+### 連續重開＋閒置 10 輪（2026-12-08 08:01～08:32 台灣時間，`local/logs/stab74/`）
+
+- 方法同 docs/18「套件版閒置測試」：每輪從 ssh 重開，以 boot_id 確認新開機後只用 ping 監看 150 秒（連續 20 秒不通判定重置），
+  再 ssh 讀 uptime、開機次數、dmesg warn／err、vblank 逾時、pstore、timesyncd 校時、系統狀態與 Wi-Fi。
+  NTP 校時照常開著（docs/18 的觸發條件）。擴充座 eth0 會自動連線，網路回覆可能走有線，不影響本測試。
+- 結果：**10/10 通過**。每輪 uptime 163～181 秒連續、每輪開機次數只加 1、沒有 ping 中斷、
+  vblank 逾時 0、pstore 0、每輪 timesyncd 都有校時、`running`、Wi-Fi 已連線。
+- dmesg warn＋err：20 行 7 輪、22～23 行 2 輪，err 3 行（WMT 開機逾時，已知）；7.3.7-r21 開機為 25 行。
+  - 第 4 輪多出的是 WMT wakelock 計數（warn）。
+  - 第 5 輪一次 STP-PSM `psm_core.c, 228, (!RB_EMPTY(pOpQ))`／`RB_GET fail`／`Get op from activeQ fail, maybe disable/enable psm`
+    （開機約 10 秒）：PSM 執行緒被喚醒時 active 佇列已空，取不到工作就回到迴圈等待，不做其他處理；
+    開機時 WMT 反覆開關 PSM，屬時序訊息。repo 內先前紀錄沒有出現過，是否 7.3 也會偶發，未確認。10 輪 1 次，之後 Wi-Fi 正常。
+- 腳本第一版的開機偵測有錯（第 7 輪誤判 NO_BOOT，手機實際 00:19:11 UTC 正常開機），改用 boot_id 後重跑第 7～10 輪。
+
+- 尚未測：接著充電器時關機、開機畫面交接 100 輪（docs/20）（預期依 docs/25 會自行開機）。
 
 ## 五、回到 7.3 的方法
 
