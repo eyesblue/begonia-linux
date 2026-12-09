@@ -60,7 +60,7 @@ The image ships the text console only. Packages marked `@begonia` come from this
 
 | Package | What it does | Install |
 | --- | --- | --- |
-| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce on Xorg + LightDM; install this project's display setup (`-x11`) and auto-rotation (`-xfce4`) with it, tagged `@begonia`; without `-x11` Xorg does not start. Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia` |
+| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce on Xorg + LightDM; pulls in this project's display setup (`-x11`) and auto-rotation (`-xfce4`). On the v0.1.0 image, first add the untagged repository line ([setup](docs/PACKAGES.en.md#2-set-up-the-begonia-repository)), otherwise they are not pulled in and Xorg does not start. Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
 | `onboard@begonia` | On-screen keyboard for Xfce, with a fix for the crash on udev events. | `sudo apk add onboard@begonia` |
 | `pulseaudio@begonia`, `pulseaudio-bluez@begonia` | Sound server with a fix for the abort at logout; needed for the Xfce volume control and Bluetooth headphones. | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | `bluez` | Bluetooth pairing and management (`bluetoothctl`). | `sudo apk add bluez` |

@@ -55,8 +55,12 @@
 
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
-   echo "@begonia https://eyesblue.github.io/begonia-linux/apk" | sudo tee /etc/apk/repositories.d/begonia.list
+   printf '%s\n@begonia %s\n' https://eyesblue.github.io/begonia-linux/apk https://eyesblue.github.io/begonia-linux/apk | sudo tee /etc/apk/repositories.d/begonia.list
    ```
+
+   兩行指向同一個套件庫：不加標籤的一行讓 `apk upgrade` 與 install_if（例如裝 Xfce 時自動帶入 `device-xiaomi-begonia-x11`）會使用本專案的套件，與 postmarketOS 自己的套件庫相同；`@begonia` 這行讓 `套件名稱@begonia` 的寫法繼續可用。
+
+   **v0.1.0 映像的使用者**：映像只寫了 `@begonia` 一行，裝 Xfce 時不會自動帶入 `-x11`（Xorg 起不來，畫面停在空白的 tty7），裝置套件與 kernel 也不會跟著 `apk upgrade` 更新。請執行一次上面的指令補上不加標籤的一行，再 `sudo apk update && sudo apk upgrade`。
 4. **更新索引**：`sudo apk update`。輸出要包含 `eyesblue.github.io/begonia-linux/apk`，而且不能出現 `UNTRUSTED signature`。
 
 之後更新全部套件：
@@ -83,9 +87,9 @@ sudo apk del <套件名稱>          # 移除
 
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
-| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。`device-xiaomi-begonia-x11`（DRM 節點設定）與 `device-xiaomi-begonia-xfce4`（自動旋轉）要加 `@begonia` 一起安裝：`@begonia` 是加標籤的套件庫，apk 的 install_if 不會從這裡自動拉套件。少了 `-x11`，Xorg 會因「Cannot run in framebuffer mode」起不來，畫面停在空白的 tty7。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia` |
-| `device-xiaomi-begonia-x11@begonia` | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。與 Xfce 一起安裝（見上列指令）。 | `sudo apk add device-xiaomi-begonia-x11@begonia` |
-| `device-xiaomi-begonia-xfce4@begonia` | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。與 Xfce 一起安裝（見上列指令）。 | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
+| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。裝了之後 `device-xiaomi-begonia-x11`（DRM 節點設定）與 `device-xiaomi-begonia-xfce4`（自動旋轉）會自動帶入（套件庫須依第 2 節設定兩行；少了 `-x11`，Xorg 會因「Cannot run in framebuffer mode」起不來，畫面停在空白的 tty7）。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
+| `device-xiaomi-begonia-x11`（自動） | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。裝 `xorg-server` 時自動安裝。 | 自動 |
+| `device-xiaomi-begonia-xfce4`（自動） | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。裝 `postmarketos-ui-xfce4` 時自動安裝。 | 自動 |
 | `onboard@begonia`（1.4.4.5-r99） | Xfce 的螢幕鍵盤。官方版在 udev 事件時會因 Python GIL 問題當掉（SIGSEGV），本專案版移植了修正。 | `sudo apk add onboard@begonia` |
 | `pulseaudio@begonia`（17.0-r99） | 音效伺服器。官方版在登出時會中止（abort），本專案版移除了造成問題的 bluetooth upower D-Bus 監聽。Xfce 的音量控制與藍牙耳機（A2DP）需要它。 | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | 藍牙工具：`bluez`、`bluez-btmgmt` | 藍牙配對與管理（`bluetoothctl`）。 | `sudo apk add bluez` |

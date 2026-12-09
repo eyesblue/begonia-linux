@@ -55,8 +55,12 @@ On the phone (console or SSH):
 
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
-   echo "@begonia https://eyesblue.github.io/begonia-linux/apk" | sudo tee /etc/apk/repositories.d/begonia.list
+   printf '%s\n@begonia %s\n' https://eyesblue.github.io/begonia-linux/apk https://eyesblue.github.io/begonia-linux/apk | sudo tee /etc/apk/repositories.d/begonia.list
    ```
+
+   Both lines point to the same repository. The untagged line lets `apk upgrade` and install_if (for example `device-xiaomi-begonia-x11` pulled in with Xfce) use this project's packages, as with the postmarketOS repositories; the `@begonia` line keeps `package@begonia` working.
+
+   **Users of the v0.1.0 image**: the image only has the `@begonia` line, so installing Xfce does not pull in `-x11` (Xorg does not start and the screen stays on an empty tty7), and device and kernel packages are not updated by `apk upgrade`. Run the command above once to add the untagged line, then `sudo apk update && sudo apk upgrade`.
 4. **Update the index**: `sudo apk update`. The output must include `eyesblue.github.io/begonia-linux/apk` and must not show `UNTRUSTED signature`.
 
 To update all packages afterwards:
@@ -83,9 +87,9 @@ Packages maintained by this project need `@begonia` after the name (for example 
 
 | Package | Purpose | Install command |
 | --- | --- | --- |
-| **Xfce desktop**: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce desktop running on Xorg + LightDM. Install `device-xiaomi-begonia-x11` (DRM node configuration) and `device-xiaomi-begonia-xfce4` (auto-rotation) with it, tagged `@begonia`: `@begonia` is a tagged repository, and apk's install_if does not pull packages from it. Without `-x11`, Xorg fails with "Cannot run in framebuffer mode" and the screen stays on an empty tty7. `xf86-input-libinput` must be installed, otherwise touch does not respond in X. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia` |
-| `device-xiaomi-begonia-x11@begonia` | Makes Xorg use the correct graphics device: after the boot screen is taken over by simpledrm, `mediatek-drm` becomes card1 and `panfrost` is card0, so modesetting and the GPU node must be specified. Install it together with Xfce (see the command above). | `sudo apk add device-xiaomi-begonia-x11@begonia` |
-| `device-xiaomi-begonia-xfce4@begonia` | Makes the Xfce display and touch rotate with the phone orientation: reads the accelerometer through iio-sensor-proxy, rotates the screen with XRandR, and remaps touch with `xinput`. Install it together with Xfce (see the command above). | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
+| **Xfce desktop**: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce desktop running on Xorg + LightDM. Once installed, `device-xiaomi-begonia-x11` (DRM node configuration) and `device-xiaomi-begonia-xfce4` (auto-rotation) are pulled in automatically (the repository needs both lines from section 2; without `-x11`, Xorg fails with "Cannot run in framebuffer mode" and the screen stays on an empty tty7). `xf86-input-libinput` must be installed, otherwise touch does not respond in X. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
+| `device-xiaomi-begonia-x11` (automatic) | Makes Xorg use the correct graphics device: after the boot screen is taken over by simpledrm, `mediatek-drm` becomes card1 and `panfrost` is card0, so modesetting and the GPU node must be specified. Installed automatically when `xorg-server` is installed. | Automatic |
+| `device-xiaomi-begonia-xfce4` (automatic) | Makes the Xfce display and touch rotate with the phone orientation: reads the accelerometer through iio-sensor-proxy, rotates the screen with XRandR, and remaps touch with `xinput`. Installed automatically when `postmarketos-ui-xfce4` is installed. | Automatic |
 | `onboard@begonia` (1.4.4.5-r99) | On-screen keyboard for Xfce. The official build crashes (SIGSEGV) on udev events because of a Python GIL problem; this project's build ports the fix. | `sudo apk add onboard@begonia` |
 | `pulseaudio@begonia` (17.0-r99) | Sound server. The official build aborts at logout; this project's build removes the bluetooth upower D-Bus listener that caused the problem. Xfce volume control and Bluetooth headsets (A2DP) need it. | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | Bluetooth tools: `bluez`, `bluez-btmgmt` | Bluetooth pairing and management (`bluetoothctl`). | `sudo apk add bluez` |
