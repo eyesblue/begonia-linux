@@ -61,7 +61,7 @@ fastboot reboot
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
 | Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` | Xorg＋LightDM 的 Xfce 桌面；會自動帶入本專案的顯示設定（`-x11`）與自動旋轉（`-xfce4`）。v0.1.0 映像要先依[設定方法](docs/PACKAGES.md#2-設定-begonia-套件庫)補上不加標籤的套件庫，否則不會帶入，Xorg 起不來。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
-| `onboard@begonia` | Xfce 的螢幕鍵盤，修正官方版在 udev 事件時當掉的問題。 | `sudo apk add onboard@begonia` |
+| `onboard` | Xfce 的螢幕鍵盤（Alpine 官方版；1.4.4.6 起已含 udev 事件當掉的修正）。 | `sudo apk add onboard` |
 | `pulseaudio@begonia`、`pulseaudio-bluez@begonia` | 音效伺服器，修正官方版登出時中止的問題；Xfce 音量控制與藍牙耳機需要。 | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | `bluez` | 藍牙配對與管理（`bluetoothctl`）。 | `sudo apk add bluez` |
 | `iio-sensor-proxy` | 感測器服務，`monitor-sensor` 可看加速度、光感、距離、磁力讀值。 | `sudo apk add iio-sensor-proxy` |

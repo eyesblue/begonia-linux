@@ -5,7 +5,7 @@
 本頁涵蓋預製映像的文字主控台（`postmarketos-ui-buffyboard`）、選裝的 Xfce 桌面、本專案自己寫的使用者空間機制與清查結果、「修正要寫回 pmaports」的原則，以及與 ZenFone 5Z（Z01R）共用使用者空間的評估。
 電源鍵在 kernel 端的驅動與 keyd 設定細節見 [觸控、按鍵與感測器](INPUT-SENSORS.md) 的 KEY-01～04。
 
-目前版本：`device-xiaomi-begonia` 7-r25（`-buffyboard`、`-x11`、`-xfce4` 子套件）、buffybox 3.6.0-r2、`postmarketos-ui-buffyboard` 4-r2、`temp/onboard` pkgrel 99。
+目前版本：`device-xiaomi-begonia` 7-r25（`-buffyboard`、`-x11`、`-xfce4` 子套件）、buffybox 3.6.0-r2、`postmarketos-ui-buffyboard` 4-r2；onboard 已改回 Alpine 官方 1.4.4.6-r0（UI-15）。
 
 ## 現況一覽
 
@@ -21,7 +21,7 @@
 | Xfce 桌面（選裝） | ✅ 可用 | `postmarketos-ui-xfce4`、`xf86-input-libinput`、`device-xiaomi-begonia-x11` | 7.4_rc5-r0 在場 |
 | Xfce 自動旋轉＋觸控對齊 | ✅ 可用（沒有旋轉鎖定） | `device-xiaomi-begonia-xfce4`（7-r19 起） | 7.4_rc5-r0 在場 |
 | Xfce 電源鍵／DPMS | ✅ 可用 | `console-power-key`（xset） | docs/07；vblank 逾時 7.3.7-r16 修 |
-| Xfce 螢幕鍵盤 onboard | ✅ 可用 | `onboard@begonia`（`temp/onboard` r99） | docs/24 |
+| Xfce 螢幕鍵盤 onboard | ✅ 可用 | Alpine 官方 `onboard` 1.4.4.6-r0（上游已修，`temp/onboard` 已移除） | UI-15 |
 | 使用者自裝測試工具（RustDesk 等） | 🚫 不放進發布映像 | — | docs/29 |
 | 「越來越慢」回報與 journal 大小 | ✅ 已診斷 | 見 UI-19 | docs/11、14 |
 | 首次開機 plymouthd 結束時 SIGSEGV | 🚫 維持原狀（上游 plymouth bug，無功能影響） | 見 UI-20 | 2026-12-09 v0.1.0 實機 |
@@ -246,11 +246,11 @@
 | --- | --- |
 | 症狀 | Xfce 下的 onboard 在藍牙輸入裝置連線（udev 事件）時 SIGSEGV；core dump 在 `osk` C 擴充的 `on_udev_event()` 呼叫 `Py_BuildValue`。 |
 | 根因 | GLib 主迴圈呼叫 callback 時沒有持有 GIL（PyGObject 在 `Gtk.main()` 釋放），Python 3.14 必定崩潰。docs/23 時判為應用程式本身的錯誤、未處理。 |
-| 解法 | pmaports `temp/onboard`（pkgrel 99）原樣帶入上游 commit `41c4def990`（2026-11-17，「osk_udev: hold the GIL in the udev monitor callback」，尚未發行）。使用者以 `onboard@begonia` 安裝。 |
-| 補丁／套件 | `temp/onboard` 1.4.4.5-r99 |
-| 上游查證 | onboard-osk/onboard 上游已修，未發行。上游發行後應改回 Alpine 官方套件。 |
-| 驗證 | onboard 開在 X 畫面上，`udevadm trigger --subsystem-match=input` 三輪無崩潰。沒有用舊版對照確認這個觸發方式會重現崩潰。 |
-| 狀態 | 已解決（重現方式未對照確認） |
+| 解法 | pmaports `temp/onboard`（pkgrel 99）原樣帶入上游 commit `41c4def990`（2026-11-17，「osk_udev: hold the GIL in the udev monitor callback」，尚未發行）。使用者以 `onboard@begonia` 安裝。2026-12-09：上游 v1.4.4-6 已含 `41c4def990`，Alpine community 1.4.4.6-r0 無額外補丁、版本高於本專案，pmaports 移除 `temp/onboard`（`6bfc00da38`，開發分支 `5e988a64b2`），改用官方套件。 |
+| 補丁／套件 | `temp/onboard` 1.4.4.5-r99（已移除）→ Alpine `onboard` 1.4.4.6-r0 |
+| 上游查證 | onboard-osk/onboard v1.4.4-6 包含 `41c4def990`（GitHub compare：tag 領先該 commit 2 個、落後 0 個）；Alpine aports `community/onboard` 1.4.4.6-r0 直接用該 tag 建置。 |
+| 驗證 | onboard 開在 X 畫面上，`udevadm trigger --subsystem-match=input` 三輪無崩潰。沒有用舊版對照確認這個觸發方式會重現崩潰。2026-12-09 以 Alpine 1.4.4.6-r0（`osk` 擴充含 `PyGILState_Ensure`）在 lightdm 畫面重跑同樣三輪，無崩潰。 |
+| 狀態 | 已解決，上游修正已發行（重現方式未對照確認） |
 | 原始紀錄 | [docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) 第九節、[docs/24](../24-周邊收尾-2026-12-05.md) 第九節 |
 
 ### UI-16 buffybox 熱插拔補丁（Z01R）begonia 不需要
@@ -350,7 +350,7 @@
 - `/etc/fstab` 的 `/boot` fsck 欄位要改 pmbootstrap 才能進安裝流程（UI-10）。
 - Xfce 熄屏時背光是否關閉，文件沒有明確結論（UI-13）。
 - Xfce 自動旋轉沒有鎖定開關（UI-14）。
-- onboard 修正沒有用舊版對照確認重現方式；上游發行後應改回官方套件（UI-15）。
+- onboard 修正沒有用舊版對照確認重現方式（UI-15；已改回官方套件）。
 - 首次開機 plymouthd 結束時 SIGSEGV 是上游 plymouth drm renderer 的 bug，是否回報上游待使用者決定（UI-20）。
 - `-x11` 子套件寫死 `card1`，前提是 simpledrm 先註冊；若之後拿掉 simpledrm 或 DRM 註冊順序改變，Xorg 會再次 `no screens found`（UI-12）。
 

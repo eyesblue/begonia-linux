@@ -8,7 +8,7 @@
 
 | 內容 | 位置 | 說明 |
 | --- | --- | --- |
-| 套件配方（pmaports） | 分支 [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | 官方 Nura pmaports `main` 加上本專案的 8 個 commit。**建置映像只需要這個分支**，kernel 補丁都在配方裡 |
+| 套件配方（pmaports） | 分支 [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | 官方 Nura pmaports `main` 加上本專案的 9 個 commit（第 9 個移除 temp/onboard）。**建置映像只需要這個分支**，kernel 補丁都在配方裡 |
 | 配方快照 | 本分支 [`packages/`](../packages/) | 與 `begonia/pmaports` 同步的套件目錄副本，方便直接瀏覽與比對 |
 | Kernel 原始碼樹 | 分支 [`begonia/kernel`](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) | Linux v7.4-rc5 快照加上全部 begonia 補丁（每個補丁一個 commit），方便閱讀、bisect 或單獨編 kernel |
 | 歷次補丁 | [`pmaports-patches/`](../pmaports-patches/) | 開發過程中每次改版從 pmaports 匯出的補丁，依 kernel 系列分資料夾 |
@@ -24,7 +24,6 @@
 | `postmarketos-ui-buffyboard` | 4-r2 | 文字介面 UI（修 systemd unit） |
 | `networkmanager`（systemd extra repo） | 99991.58.0-r3 | 修 nm-initrd-generator 在 POSIX sh 下執行 |
 | `pulseaudio`（temp/） | 17.0-r99 | 修登出時中止（只有裝圖形介面才會用到） |
-| `onboard`（temp/） | 1.4.4.5-r99 | 修 udev 事件的 GIL 問題（Xfce 螢幕鍵盤） |
 
 各項修改的原因與證據見 [移植問題索引](porting/README.md)。
 
@@ -69,7 +68,7 @@ pmb init
 pmb build linux-postmarketos-mediatek-mt6785      # 最久，冷建置需數小時
 pmb build device-xiaomi-begonia firmware-xiaomi-begonia
 pmb build buffybox postmarketos-ui-buffyboard
-pmb build networkmanager pulseaudio onboard
+pmb build networkmanager pulseaudio
 ```
 
 其實 `pmb install` 會自動建置缺少或過時的套件（`build_pkgs_on_install = True`）。分開建置比較容易看出是哪個套件失敗。

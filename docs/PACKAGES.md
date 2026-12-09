@@ -81,7 +81,7 @@ apk info -v <套件名稱>           # 查看已安裝的版本
 sudo apk del <套件名稱>          # 移除
 ```
 
-本專案自己維護的套件要在名稱後加 `@begonia`（例如 `onboard@begonia`），apk 才會從本專案的套件庫取用；其他套件直接來自 Nura／Alpine 官方套件庫。
+套件庫依第 2 節設定兩行後，本專案維護的套件只要版本較高就會自動採用；名稱後加 `@begonia`（例如 `pulseaudio@begonia`）則指定從本專案的套件庫取用。其他套件直接來自 Nura／Alpine 官方套件庫。
 
 ### 套件一覽
 
@@ -90,7 +90,7 @@ sudo apk del <套件名稱>          # 移除
 | **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。裝了之後 `device-xiaomi-begonia-x11`（DRM 節點設定）與 `device-xiaomi-begonia-xfce4`（自動旋轉）會自動帶入（套件庫須依第 2 節設定兩行；少了 `-x11`，Xorg 會因「Cannot run in framebuffer mode」起不來，畫面停在空白的 tty7）。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
 | `device-xiaomi-begonia-x11`（自動） | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。裝 `xorg-server` 時自動安裝。 | 自動 |
 | `device-xiaomi-begonia-xfce4`（自動） | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。裝 `postmarketos-ui-xfce4` 時自動安裝。 | 自動 |
-| `onboard@begonia`（1.4.4.5-r99） | Xfce 的螢幕鍵盤。官方版在 udev 事件時會因 Python GIL 問題當掉（SIGSEGV），本專案版移植了修正。 | `sudo apk add onboard@begonia` |
+| `onboard` | Xfce 的螢幕鍵盤。Alpine 官方 1.4.4.6-r0 起已含 udev 事件 GIL 當掉的修正，本專案不再另外提供。曾以 `onboard@begonia` 安裝的請執行一次右列指令改回官方版。 | `sudo apk add onboard` |
 | `pulseaudio@begonia`（17.0-r99） | 音效伺服器。官方版在登出時會中止（abort），本專案版移除了造成問題的 bluetooth upower D-Bus 監聽。Xfce 的音量控制與藍牙耳機（A2DP）需要它。 | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | 藍牙工具：`bluez`、`bluez-btmgmt` | 藍牙配對與管理（`bluetoothctl`）。 | `sudo apk add bluez` |
 | 感測器服務：`iio-sensor-proxy` | 加速度計、光感、距離、磁力計，提供給桌面環境使用；`monitor-sensor` 可查看讀值。 | `sudo apk add iio-sensor-proxy` |

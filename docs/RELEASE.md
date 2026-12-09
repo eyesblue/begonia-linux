@@ -9,7 +9,7 @@
 | 位置 | 內容 | 每次發布要更新 |
 | --- | --- | --- |
 | 分支 `begonia/pmaports` | 完整 pmaports：官方 Nura `main`＋本專案 commit | 是 |
-| `main` 的 `packages/` | 本專案維護的 8 個套件目錄快照，`packages/SOURCE` 記錄對應 commit | 是 |
+| `main` 的 `packages/` | 本專案維護的 7 個套件目錄快照，`packages/SOURCE` 記錄對應 commit | 是 |
 | `main` 的 `pmaports-patches/` | 這次改版從 pmaports 匯出的補丁 | 是 |
 | 分支 `begonia/kernel` | kernel 原始碼樹（v7.4-rc5 快照＋begonia commit） | kernel 有改時 |
 | GitHub Release `vX.Y.Z` | `begonia-{csot,tianma}-boot.img`、`begonia-{csot,tianma}-rootfs.img`、`vbmeta-disabled.img`、`SHA256SUMS` | 是 |

@@ -16,7 +16,6 @@ main/buffybox
 main/postmarketos-ui-buffyboard
 extra-repos/systemd/networkmanager
 temp/pulseaudio
-temp/onboard
 "
 rm -rf "$top/packages"
 mkdir -p "$top/packages"

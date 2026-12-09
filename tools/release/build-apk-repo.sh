@@ -23,7 +23,6 @@ main/buffybox
 main/postmarketos-ui-buffyboard
 extra-repos/systemd/networkmanager
 temp/pulseaudio
-temp/onboard
 "
 
 stage="$work/chroot_native/home/pmos/apkrepo"
