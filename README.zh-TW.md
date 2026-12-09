@@ -60,7 +60,7 @@ fastboot reboot
 
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
-| Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` | Xorg＋LightDM 的 Xfce 桌面；會自動帶入本專案的顯示設定（`-x11`）與自動旋轉（`-xfce4`）。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
+| Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` | Xorg＋LightDM 的 Xfce 桌面；本專案的顯示設定（`-x11`）與自動旋轉（`-xfce4`）要一併指定 `@begonia` 安裝，少了 `-x11` Xorg 起不來。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia` |
 | `onboard@begonia` | Xfce 的螢幕鍵盤，修正官方版在 udev 事件時當掉的問題。 | `sudo apk add onboard@begonia` |
 | `pulseaudio@begonia`、`pulseaudio-bluez@begonia` | 音效伺服器，修正官方版登出時中止的問題；Xfce 音量控制與藍牙耳機需要。 | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | `bluez` | 藍牙配對與管理（`bluetoothctl`）。 | `sudo apk add bluez` |

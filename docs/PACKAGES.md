@@ -83,9 +83,9 @@ sudo apk del <套件名稱>          # 移除
 
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
-| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。裝了之後 `device-xiaomi-begonia-x11`（DRM 節點設定）與 `device-xiaomi-begonia-xfce4`（自動旋轉）會自動帶入。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
-| `device-xiaomi-begonia-x11`（自動） | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。裝 `xorg-server` 時自動安裝。 | 自動 |
-| `device-xiaomi-begonia-xfce4`（自動） | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。裝 `postmarketos-ui-xfce4` 時自動安裝。 | 自動 |
+| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。`device-xiaomi-begonia-x11`（DRM 節點設定）與 `device-xiaomi-begonia-xfce4`（自動旋轉）要加 `@begonia` 一起安裝：`@begonia` 是加標籤的套件庫，apk 的 install_if 不會從這裡自動拉套件。少了 `-x11`，Xorg 會因「Cannot run in framebuffer mode」起不來，畫面停在空白的 tty7。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia` |
+| `device-xiaomi-begonia-x11@begonia` | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。與 Xfce 一起安裝（見上列指令）。 | `sudo apk add device-xiaomi-begonia-x11@begonia` |
+| `device-xiaomi-begonia-xfce4@begonia` | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。與 Xfce 一起安裝（見上列指令）。 | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
 | `onboard@begonia`（1.4.4.5-r99） | Xfce 的螢幕鍵盤。官方版在 udev 事件時會因 Python GIL 問題當掉（SIGSEGV），本專案版移植了修正。 | `sudo apk add onboard@begonia` |
 | `pulseaudio@begonia`（17.0-r99） | 音效伺服器。官方版在登出時會中止（abort），本專案版移除了造成問題的 bluetooth upower D-Bus 監聽。Xfce 的音量控制與藍牙耳機（A2DP）需要它。 | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | 藍牙工具：`bluez`、`bluez-btmgmt` | 藍牙配對與管理（`bluetoothctl`）。 | `sudo apk add bluez` |
