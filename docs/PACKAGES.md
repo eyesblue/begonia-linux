@@ -55,12 +55,10 @@
 
    ```sh
    sudo mkdir -p /etc/apk/repositories.d
-   printf '%s\n@begonia %s\n' https://eyesblue.github.io/begonia-linux/apk https://eyesblue.github.io/begonia-linux/apk | sudo tee /etc/apk/repositories.d/begonia.list
+   echo "@begonia https://eyesblue.github.io/begonia-linux/apk" | sudo tee /etc/apk/repositories.d/begonia.list
    ```
 
-   兩行指向同一個套件庫：不加標籤的一行讓 `apk upgrade` 與 install_if（例如裝 Xfce 時自動帶入 `device-xiaomi-begonia-x11`）會使用本專案的套件，與 postmarketOS 自己的套件庫相同；`@begonia` 這行讓 `套件名稱@begonia` 的寫法繼續可用。
-
-   **v0.1.0 映像的使用者**：映像只寫了 `@begonia` 一行，裝 Xfce 時不會自動帶入 `-x11`（Xorg 起不來，畫面停在空白的 tty7），裝置套件與 kernel 也不會跟著 `apk upgrade` 更新。請執行一次上面的指令補上不加標籤的一行，再 `sudo apk update && sudo apk upgrade`。
+   這是加標籤的套件庫：apk 只在套件名稱後寫 `@begonia` 時才會從這裡取用，**不會自動帶入裡面的子套件**（install_if）。要用的子套件請明確寫出，見第 3 節的 X11 與藍牙提醒。
 4. **更新索引**：`sudo apk update`。輸出要包含 `eyesblue.github.io/begonia-linux/apk`，而且不能出現 `UNTRUSTED signature`。
 
 之後更新全部套件：
@@ -81,18 +79,27 @@ apk info -v <套件名稱>           # 查看已安裝的版本
 sudo apk del <套件名稱>          # 移除
 ```
 
-套件庫依第 2 節設定兩行後，本專案維護的套件只要版本較高就會自動採用；名稱後加 `@begonia`（例如 `pulseaudio@begonia`）則指定從本專案的套件庫取用。其他套件直接來自 Nura／Alpine 官方套件庫。
+本專案維護的套件要在名稱後加 `@begonia`（例如 `pulseaudio@begonia`），apk 才會從本專案的套件庫取用；其他套件直接來自 Nura／Alpine 官方套件庫。
+
+> [!IMPORTANT]
+> **要使用 X11（Xfce），務必連同下列選裝套件一起安裝，否則無法正常執行**：
+>
+> ```sh
+> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia
+> ```
+>
+> apk 不會從加標籤的套件庫自動帶入子套件；少了 `device-xiaomi-begonia-x11@begonia`，Xorg 會因「Cannot run in framebuffer mode」起不來，畫面停在空白的 tty7，電源鍵看起來也沒反應。藍牙同理：`sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia`。
 
 ### 套件一覽
 
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
-| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。裝了之後 `device-xiaomi-begonia-x11`（DRM 節點設定）與 `device-xiaomi-begonia-xfce4`（自動旋轉）會自動帶入（套件庫須依第 2 節設定兩行；少了 `-x11`，Xorg 會因「Cannot run in framebuffer mode」起不來，畫面停在空白的 tty7）。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
-| `device-xiaomi-begonia-x11`（自動） | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。裝 `xorg-server` 時自動安裝。 | 自動 |
-| `device-xiaomi-begonia-xfce4`（自動） | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。裝 `postmarketos-ui-xfce4` 時自動安裝。 | 自動 |
+| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。必須連同 `device-xiaomi-begonia-x11@begonia`（DRM 節點設定，必要）、`device-xiaomi-begonia-xfce4@begonia`（自動旋轉）、`pulseaudio-utils-x11@begonia`（X 工作階段音效整合）一起安裝，見上方提醒。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia` |
+| `device-xiaomi-begonia-x11@begonia` | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。**使用 X11 必裝**，不會自動安裝。 | 見 Xfce 列 |
+| `device-xiaomi-begonia-xfce4@begonia` | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。不會自動安裝。 | 見 Xfce 列 |
 | `onboard` | Xfce 的螢幕鍵盤。Alpine 官方 1.4.4.6-r0 起已含 udev 事件 GIL 當掉的修正，本專案不再另外提供。曾以 `onboard@begonia` 安裝的請執行一次右列指令改回官方版。 | `sudo apk add onboard` |
 | `pulseaudio@begonia`（17.0-r99） | 音效伺服器。官方版在登出時會中止（abort），本專案版移除了造成問題的 bluetooth upower D-Bus 監聽。Xfce 的音量控制與藍牙耳機（A2DP）需要它。 | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
-| 藍牙工具：`bluez`、`bluez-btmgmt` | 藍牙配對與管理（`bluetoothctl`）。 | `sudo apk add bluez` |
+| 藍牙工具：`bluez`、`bluez-btmgmt` ＋ `networkmanager-bluetooth@begonia`、`pulseaudio-bluez@begonia` | 藍牙配對與管理（`bluetoothctl`）、藍牙網路與藍牙耳機；兩個 `@begonia` 子套件不會自動安裝。 | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |
 | 感測器服務：`iio-sensor-proxy` | 加速度計、光感、距離、磁力計，提供給桌面環境使用；`monitor-sensor` 可查看讀值。 | `sudo apk add iio-sensor-proxy` |
 | 中文輸入：`fcitx5`、`fcitx5-chewing`、`font-noto-cjk` | Xfce 下的注音輸入與中文字型。 | `sudo apk add fcitx5 fcitx5-chewing fcitx5-gtk font-noto-cjk` |
 

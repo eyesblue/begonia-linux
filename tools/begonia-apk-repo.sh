@@ -15,9 +15,5 @@ wget -qO "$tmp" "$repo/$key"
 printf '%s  %s\n' "$key_sha256" "$tmp" | sha256sum -c -
 install -d -m 0755 /etc/apk/keys /etc/apk/repositories.d
 install -m 0644 "$tmp" "/etc/apk/keys/$key"
-# Both lines: untagged, so that apk upgrade and install_if (e.g.
-# device-xiaomi-begonia-x11 with xorg-server) use this repository, as
-# with the postmarketOS repositories; tagged, so that name@begonia and
-# @begonia world entries keep working.
-printf '%s\n@begonia %s\n' "$repo" "$repo" > /etc/apk/repositories.d/begonia.list
+printf '@begonia %s\n' "$repo" > /etc/apk/repositories.d/begonia.list
 apk update

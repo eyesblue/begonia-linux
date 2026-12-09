@@ -58,12 +58,25 @@ Backup list, rescue steps and details: [install guide](docs/INSTALL.en.md).
 
 The image ships the text console only. Packages marked `@begonia` come from this project's signed repository on GitHub Pages (preconfigured in the image; otherwise see [setup](docs/PACKAGES.en.md#2-set-up-the-begonia-repository)); the others come from the Nura / Alpine repositories.
 
+> [!IMPORTANT]
+> **To use X11 (the Xfce desktop), install these optional `@begonia` packages with it, otherwise it does not work** (Xorg does not start, the screen stays blank and the power key seems to do nothing):
+>
+> ```sh
+> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia
+> ```
+>
+> - `device-xiaomi-begonia-x11@begonia`: graphics device setup for Xorg, **required**.
+> - `device-xiaomi-begonia-xfce4@begonia`: display and touch auto-rotation.
+> - `pulseaudio-utils-x11@begonia`: sound integration for the X session.
+>
+> This project's repository is tagged `@begonia`, and apk does not pull in its subpackages automatically; name them with `@begonia` as above. Bluetooth likewise: `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia`.
+
 | Package | What it does | Install |
 | --- | --- | --- |
-| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce on Xorg + LightDM; pulls in this project's display setup (`-x11`) and auto-rotation (`-xfce4`). On the v0.1.0 image, first add the untagged repository line ([setup](docs/PACKAGES.en.md#2-set-up-the-begonia-repository)), otherwise they are not pulled in and Xorg does not start. Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
+| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` + the three `@begonia` packages above | Xfce on Xorg + LightDM. Without `device-xiaomi-begonia-x11@begonia` Xorg does not start. Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia` |
 | `onboard` | On-screen keyboard for Xfce (Alpine's build; 1.4.4.6 and later include the fix for the crash on udev events). | `sudo apk add onboard` |
 | `pulseaudio@begonia`, `pulseaudio-bluez@begonia` | Sound server with a fix for the abort at logout; needed for the Xfce volume control and Bluetooth headphones. | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
-| `bluez` | Bluetooth pairing and management (`bluetoothctl`). | `sudo apk add bluez` |
+| `bluez` + `networkmanager-bluetooth@begonia`, `pulseaudio-bluez@begonia` | Bluetooth pairing and management (`bluetoothctl`), Bluetooth networking and headphones. | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |
 | `iio-sensor-proxy` | Sensor service; `monitor-sensor` shows accelerometer, light, proximity and compass readings. | `sudo apk add iio-sensor-proxy` |
 | System and kernel updates | Newer kernel and device packages than the image. Rewrites the boot partition; keep the phone charging and reboot afterwards. | `sudo apk update && sudo apk upgrade` |
 

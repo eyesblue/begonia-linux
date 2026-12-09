@@ -35,15 +35,14 @@ for panel in csot tianma; do
 	$pmb -y install --no-sparse --password "$password"
 	img="$work/chroot_native/home/pmos/rootfs/xiaomi-begonia.img"
 
-	# Add this project's repository to the root partition (p2), untagged
-	# and tagged as @begonia (see tools/begonia-apk-repo.sh). The image
+	# Add the @begonia repository to the root partition (p2). The image
 	# uses 4096-byte sectors (deviceinfo_rootfs_image_sector_size).
 	loop=$(sudo losetup -fP -b 4096 --show "$img")
 	mnt=$(mktemp -d)
 	sudo mount "${loop}p2" "$mnt"
 	sudo install -d -m 0755 "$mnt/etc/apk/keys" "$mnt/etc/apk/repositories.d"
 	sudo install -m 0644 "$work/config_abuild/$key" "$mnt/etc/apk/keys/$key"
-	printf '%s\n@begonia %s\n' "$repo" "$repo" | sudo tee "$mnt/etc/apk/repositories.d/begonia.list" >/dev/null
+	printf '@begonia %s\n' "$repo" | sudo tee "$mnt/etc/apk/repositories.d/begonia.list" >/dev/null
 	printf '%s\n' "$ver" | sudo tee "$mnt/etc/begonia-release" >/dev/null
 	sudo umount "$mnt"; rmdir "$mnt"
 	# The mount above makes the last mount time newer than the last check

@@ -58,12 +58,25 @@ fastboot reboot
 
 映像只內建文字主控台。下列套件可依需要安裝；標 `@begonia` 的來自本專案在 GitHub Pages 的簽章套件庫（映像已預先設定，其他情況見[設定方法](docs/PACKAGES.md#2-設定-begonia-套件庫)），其餘來自 Nura／Alpine 官方套件庫。
 
+> [!IMPORTANT]
+> **要使用 X11（Xfce 桌面），務必連同下列 `@begonia` 選裝套件一起安裝，否則無法正常執行**（Xorg 起不來，畫面停在空白，電源鍵看起來沒反應）：
+>
+> ```sh
+> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia
+> ```
+>
+> - `device-xiaomi-begonia-x11@begonia`：Xorg 的顯示卡設定，**必要**。
+> - `device-xiaomi-begonia-xfce4@begonia`：畫面與觸控自動旋轉。
+> - `pulseaudio-utils-x11@begonia`：X 工作階段的音效整合。
+>
+> 本專案套件庫是加標籤的 `@begonia`，apk 不會自動帶入裡面的子套件，必須像上面一樣寫出 `@begonia`。藍牙也一樣：`sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia`。
+
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
-| Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` | Xorg＋LightDM 的 Xfce 桌面；會自動帶入本專案的顯示設定（`-x11`）與自動旋轉（`-xfce4`）。v0.1.0 映像要先依[設定方法](docs/PACKAGES.md#2-設定-begonia-套件庫)補上不加標籤的套件庫，否則不會帶入，Xorg 起不來。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
+| Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` ＋ 上方三個 `@begonia` 選裝套件 | Xorg＋LightDM 的 Xfce 桌面。少了 `device-xiaomi-begonia-x11@begonia` Xorg 起不來。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia` |
 | `onboard` | Xfce 的螢幕鍵盤（Alpine 官方版；1.4.4.6 起已含 udev 事件當掉的修正）。 | `sudo apk add onboard` |
 | `pulseaudio@begonia`、`pulseaudio-bluez@begonia` | 音效伺服器，修正官方版登出時中止的問題；Xfce 音量控制與藍牙耳機需要。 | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
-| `bluez` | 藍牙配對與管理（`bluetoothctl`）。 | `sudo apk add bluez` |
+| `bluez` ＋ `networkmanager-bluetooth@begonia`、`pulseaudio-bluez@begonia` | 藍牙配對與管理（`bluetoothctl`）、藍牙網路與藍牙耳機。 | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |
 | `iio-sensor-proxy` | 感測器服務，`monitor-sensor` 可看加速度、光感、距離、磁力讀值。 | `sudo apk add iio-sensor-proxy` |
 | `fcitx5-chewing`、`font-noto-cjk` | Xfce 下的注音輸入與中文字型。 | `sudo apk add fcitx5 fcitx5-chewing fcitx5-gtk font-noto-cjk` |
 | 系統與 kernel 更新 | 取得比映像更新的 kernel 與裝置套件。會改寫開機分割區，請接著電源，完成後重開。 | `sudo apk update && sudo apk upgrade` |
