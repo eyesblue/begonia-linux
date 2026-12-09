@@ -61,7 +61,7 @@ Every file must show `OK`. If any file does not match, download it again and do 
    fastboot getvar product
    ```
 
-   Confirm that it reports a Redmi Note 8 Pro (begonia). The project has not yet recorded the exact string this phone reports; if it is clearly a different model, stop.
+   Confirm that it reports `product: begonia` (verified 2026-12-09). Any other value means it is not a Redmi Note 8 Pro; stop. `fastboot flash` itself does **not** check the model.
 3. Flash in this order (CSOT version as the example):
 
    ```sh
@@ -76,7 +76,7 @@ Notes:
 
 - **You must flash vbmeta.** Without the verification-disabled vbmeta, the phone reboots at the Redmi logo.
 - This phone's bootloader **does not support `fastboot boot`** (booting from memory); it reports `Booting FAILED` and stays at the logo screen. Always use `fastboot flash boot`.
-- On first boot, the system automatically expands the root filesystem to fill `userdata`, so wait a little longer.
+- On first boot, the system automatically expands the root filesystem to fill `userdata` (sized to the actual phone, so 64/128 GB variants all work), so wait a little longer. After logging in, check with `df -h /`: the size should be close to the `userdata` capacity, not the 2.7G of the image. If it is still 2.7G, please report it.
 
 ## 6. First login
 

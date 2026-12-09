@@ -31,9 +31,10 @@ sudo rm -rf "$stage"
 sudo install -d -o 12345 -g 12345 "$stage/$arch"
 
 for d in $pkgdirs; do
-	# pkgver/pkgrel as abuild computes them (pkgver may use variables).
-	v=$(cd "$ports/$d" && sh -c '. ./APKBUILD; echo "$pkgver-r$pkgrel"')
-	names=$(cd "$ports/$d" && sh -c '. ./APKBUILD; echo $pkgname; for s in $subpackages; do echo "${s%%:*}"; done')
+	# pkgver/pkgrel as abuild computes them (pkgver may use variables;
+	# APKBUILDs may use bash syntax, so source them with bash).
+	v=$(cd "$ports/$d" && bash -c '. ./APKBUILD; echo "$pkgver-r$pkgrel"')
+	names=$(cd "$ports/$d" && bash -c '. ./APKBUILD; echo $pkgname; for s in $subpackages; do echo "${s%%:*}"; done')
 	for n in $names; do
 		n=$(eval echo "$n")
 		f=$(ls "$work"/packages/*/"$arch/$n-$v.apk" 2>/dev/null | head -n1)
@@ -42,7 +43,7 @@ for d in $pkgdirs; do
 	done
 done
 
-$pmb chroot --user -- sh -ec "cd /home/pmos/apkrepo/$arch &&
+$pmb chroot --add abuild --user -- sh -ec "cd /home/pmos/apkrepo/$arch &&
 	apk index --allow-untrusted --rewrite-arch $arch -o APKINDEX.tar.gz *.apk &&
 	abuild-sign -k /home/pmos/.abuild/$key APKINDEX.tar.gz"
 

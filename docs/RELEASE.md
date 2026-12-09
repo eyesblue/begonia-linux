@@ -63,12 +63,26 @@ Kernel 有改時，同步更新 `begonia/kernel`（在 VM 的 kernel 樹用 comm
 
 ```sh
 cd ~/nura/pmaports
+~/nura/venv/bin/pmbootstrap shutdown      # 先放掉殘留的 loop 裝置與掛載
+~/nura/venv/bin/pmbootstrap -y zap        # 清掉舊 chroot
 sh ~/release-tools/build-images.sh vX.Y.Z ~/release/vX.Y.Z
 ```
 
+產映像前也要確認本機套件庫（`~/.local/var/pmbootstrap/packages/*/aarch64/`）沒有比配方新的撤回版本，有就移到 `~/nura/stale-pkgs-*/` 再 `pmbootstrap index`。2026-12-09 就發現 buffybox 3.6.0-r3 的子套件（`f0rmz`、`unl0kr*`）還留在套件庫。
+
+注意（2026-12-09 第一次實際執行時修正）：deviceinfo 設了 sparse 與 4096 位元組扇區，`pmbootstrap install` 預設產出 Android sparse 映像，無法直接 loop 掛載。腳本因此以 `--no-sparse` 安裝、用 `losetup -b 4096` 掛載 p2 寫入套件庫設定，最後用 `img2simg` 轉回 sparse（fastboot 刷 `userdata` 用）。上一次失敗的安裝留下 loop 裝置時，下一次會在 `mkfs.ext4 /dev/installp2` 失敗，先 `pmbootstrap shutdown`。
+
 腳本會分別以 `kernel=csot`、`kernel=tianma` 執行 `pmbootstrap install --password 00000000`，在 rootfs 加入 `@begonia` 套件庫與公鑰、寫入 `/etc/begonia-release`，匯出 boot 與 rootfs 映像，產生 `vbmeta-disabled.img` 與 `SHA256SUMS`。
 
-**至少要把 CSOT 版刷進手機驗證一次**：開機、登入（`user`／`00000000`）、Wi-Fi、`apk update` 能讀到 `@begonia`。
+**至少要把 CSOT 版刷進手機驗證一次**：開機、登入（`user`／`00000000`）、Wi-Fi、`apk update` 能讀到 `@begonia`，以及**根檔案系統有沒有擴展到整個 `userdata`**：
+
+```sh
+df -h /                                   # 應接近 userdata 大小（約 52G），不是映像的 2.7G
+lsblk -o NAME,SIZE,MOUNTPOINTS | grep loop0
+journalctl -b | grep -i -A1 resize2fs     # 不可出現 "Please run 'e2fsck -f' first"
+```
+
+這個問題開機、登入、服務都看起來正常，不檢查就不會發現（2026-12-09 v0.1.0 第一次刷測、以及過去 ZenFone 5Z 都發生過）。原因：建映像後再掛載 rootfs 會讓最後掛載時間晚於最後檢查時間；initramfs 只跑 `e2fsck -p`（clean 時跳過），`resize2fs` 就拒絕擴展。`build-images.sh` 在卸載後跑 `e2fsck -fy` 避免；之後若再加任何修改映像的步驟，也要放在 `e2fsck -fy` 之前。
 
 ### 5. 更新 `@begonia` 套件庫
 

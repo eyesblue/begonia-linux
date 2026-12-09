@@ -5,7 +5,8 @@
 #
 # For each panel (csot, tianma): pmbootstrap install with the release
 # password, add the @begonia repository and its public key to the rootfs,
-# export boot.img and the userdata image. Then write vbmeta-disabled.img
+# export boot.img and the userdata image (Android sparse, for fastboot).
+# Needs img2simg (android-tools) on the VM. Then write vbmeta-disabled.img
 # and SHA256SUMS. Uses the pmbootstrap configuration of the VM (device
 # xiaomi-begonia, UI buffyboard, systemd, ssh_keys = False).
 set -eu
@@ -25,11 +26,18 @@ test "$($pmb config ssh_keys)" = False || {
 orig_kernel=$($pmb config kernel)
 for panel in csot tianma; do
 	$pmb config kernel "$panel"
-	$pmb -y install --password "$password"
+	# Release the loop device of the previous install; otherwise mkfs on
+	# /dev/installp2 fails with "No such device or address".
+	$pmb shutdown
+	# --no-sparse: the image is changed below and made sparse afterwards
+	# (deviceinfo_flash_sparse would otherwise give an Android sparse
+	# image that cannot be loop-mounted).
+	$pmb -y install --no-sparse --password "$password"
 	img="$work/chroot_native/home/pmos/rootfs/xiaomi-begonia.img"
 
-	# Add the @begonia repository to the root partition (p2).
-	loop=$(sudo losetup -fP --show "$img")
+	# Add the @begonia repository to the root partition (p2). The image
+	# uses 4096-byte sectors (deviceinfo_rootfs_image_sector_size).
+	loop=$(sudo losetup -fP -b 4096 --show "$img")
 	mnt=$(mktemp -d)
 	sudo mount "${loop}p2" "$mnt"
 	sudo install -d -m 0755 "$mnt/etc/apk/keys" "$mnt/etc/apk/repositories.d"
@@ -37,17 +45,29 @@ for panel in csot tianma; do
 	printf '@begonia %s\n' "$repo" | sudo tee "$mnt/etc/apk/repositories.d/begonia.list" >/dev/null
 	printf '%s\n' "$ver" | sudo tee "$mnt/etc/begonia-release" >/dev/null
 	sudo umount "$mnt"; rmdir "$mnt"
+	# The mount above makes the last mount time newer than the last check
+	# time. The initramfs only runs "e2fsck -p" (skipped on a clean fs),
+	# and resize2fs then refuses to grow the root filesystem on first boot
+	# ("Please run 'e2fsck -f' first"). A full check resets the time.
+	sudo e2fsck -fy "${loop}p2"
+	# The phone RTC is often behind; if the boot-time e2fsck runs a full
+	# check, it stores that older time as the last check time. Clear the
+	# last mount time (as after mkfs) so that resize2fs works regardless
+	# of the clock.
+	sudo debugfs -w -R "ssv mtime 0" "${loop}p2"
 	sudo losetup -d "$loop"
 
 	exp=$(mktemp -d)
 	$pmb export --no-install "$exp"
 	cp -L "$exp/boot.img" "$out/begonia-$panel-boot.img"
-	cp -L "$exp/xiaomi-begonia.img" "$out/begonia-$panel-rootfs.img"
 	rm -rf "$exp"
+	# Sparse image for fastboot (the LK download buffer is smaller than
+	# the raw image).
+	img2simg "$img" "$out/begonia-$panel-rootfs.img"
 done
 $pmb config kernel "$orig_kernel"
 
-$pmb chroot --add avbtool -- avbtool make_vbmeta_image --flags 2 \
+$pmb chroot --add android-tools-avbtool -- avbtool make_vbmeta_image --flags 2 \
 	--padding_size 2048 --output /home/pmos/vbmeta-disabled.img
 cp "$work/chroot_native/home/pmos/vbmeta-disabled.img" "$out/"
 

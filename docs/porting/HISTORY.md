@@ -175,6 +175,7 @@
 | 12-08 | （發布） | — | VM pmaports `begonia-release`：8 個整理過的提交（firmware、kernel、device、buffybox、ui-buffyboard、networkmanager、temp/pulseaudio、temp/onboard）；README 發布說明 | [BUILD.md](../BUILD.md)、[RELEASE.md](../RELEASE.md) |
 | 12-09 | kernel | 7.4_rc5-r4 | 0223 WMT 沒建 connsys 日誌路徑時不送 UTC 同步（開機 3 行 err 與每小時警告消失）；0224 MT6785 不宣告 UFS inline crypto（`crypto enable failed` 消失）；實機驗證通過 | [CONNECTIVITY](CONNECTIVITY.md) WIFI-20、[USB-STORAGE](USB-STORAGE.md) STOR-03 |
 | 12-09 | device | 7-r26 | UCM 新增聽筒 `Earpiece`；在場測試聲音清楚 | [AUDIO](AUDIO.md) AUD-20 |
+| 12-09 | （發布） | v0.1.0 | 預製映像（kernel r4、device r26）；修正映像腳本（sparse、loop、avbtool、首次開機 rootfs 擴展）；CSOT 刷測通過 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md)、[RELEASE.md](../RELEASE.md) |
 
 ## 試過但不採用的做法
 

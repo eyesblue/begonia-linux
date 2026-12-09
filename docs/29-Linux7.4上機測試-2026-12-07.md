@@ -126,6 +126,21 @@
   - 聽筒在場測試：`alsaucm set _enadev Earpiece`，`speaker-test` 440 Hz 約 9 秒，使用者確認聲音清楚、音量合理；停用後 `RCV Mux` 回 Open。
 - 注意：`begonia-7.4` 分支沒有發布分支 r3 的 config 變更（kconfig check 9 項與 `MODULE_SIG`），兩分支的 config 不同；發布以 `begonia-release` 為準。
 
+### v0.1.0 預製映像刷測（2026-12-09）
+
+- 建置：`tools/release/build-images.sh` 第一次實際執行，修了四個問題：
+  1. deviceinfo 設定 sparse，`pmbootstrap install` 產出 Android sparse 映像，無法 loop 掛載 → 改 `--no-sparse`、`losetup -b 4096`，最後 `img2simg`。
+  2. 第二次安裝（tianma）時 `mkfs.ext4 /dev/installp2` 失敗（上一次的 loop 還掛著）→ 每次安裝前 `pmbootstrap shutdown`。
+  3. vbmeta：套件名是 `android-tools-avbtool`（pmaports.cfg 的 `supported_fastboot_depends`），不是 `avbtool`。
+  4. **首次開機根檔案系統沒有擴展**（見下）。
+- 另外發現本機套件庫還有已撤回的 buffybox 3.6.0-r3 子套件（`f0rmz`、`unl0kr`、`unl0kr-agent`、`unl0kr-agent-systemd`），比配方 r2 新，移到 `~/nura/stale-pkgs-20261208/` 後 `pmbootstrap index`。
+- 刷測前備份：`local/backups/boot-k74r4-d26-pre-v010-20261209.img`（sha256 `0fd453cf…`）、`local/backups/vbmeta-pre-v010-20261209.img`（`2e6cbeb1…`，與 `vbmeta-disabled.img` 內容相同）。
+- 第一次刷測：開機、登入（`user`／`00000000`）、服務都正常，但 `df -h /` 只有 2.7G（分割區已擴到 51.8G）。開機紀錄：`pmOS_root: clean` 後 `resize2fs` 回 `Please run 'e2fsck -f /dev/loop0p2' first.`。
+  - 根因：建映像時腳本掛載 rootfs 寫入 `@begonia` 設定，last mount time 晚於 last check time；initramfs 的 `check_filesystem` 只跑 `e2fsck -p`（clean 就跳過），`resize_root_filesystem` 的 `resize2fs` 不加 `-f`，於是拒絕擴展。開機、登入看起來都正常，不檢查 `df` 不會發現（使用者在 ZenFone 5Z 也遇過同樣問題）。
+  - 修正：卸載後 `e2fsck -fy`，再 `debugfs -w -R "ssv mtime 0"` 清除 last mount time（手機 RTC 常落後，避免開機時完整檢查把 last check 寫成較舊的時間）。
+  - VM 模擬（取出 p2、放大成 20G、跑 `e2fsck -p`／`-fp` 再 `resize2fs`）：舊映像重現失敗；新做法在正常時鐘、落後 7 天、超前 400 天、強制完整檢查加時鐘落後都能擴展。
+- 第二次刷測（最終映像）：`product: begonia`；照 README 刷 vbmeta／boot／userdata；首次開機 `df -h /` 為 50.2G（userdata 52.3G）；`running`、沒有失敗服務；kernel err 0 行、warn＋err 22 行；映像內沒有任何 SSH 金鑰（使用者以密碼登入後用 `ssh-copy-id` 加入）；`nmcli device wifi connect` 連上 Wi-Fi，外網正常，官方套件庫 `apk update` 正常。
+
 ## 五、回到 7.3 的方法
 
 - 手機上：`apk add --allow-untrusted linux-postmarketos-mediatek-mt6785-7.3.7-r21.apk`（VM `~/.local/var/pmbootstrap/packages/edge/aarch64/`）後重開。

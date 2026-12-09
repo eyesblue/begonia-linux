@@ -61,7 +61,7 @@ shasum -a 256 -c SHA256SUMS      # macOS
    fastboot getvar product
    ```
 
-   確認回報的是 Redmi Note 8 Pro（begonia）。本專案尚未記錄這台手機的確切回報字串；若明顯是別的機型，請停止。
+   確認回報 `product: begonia`（2026-12-09 實測）。若是其他值，代表不是 Redmi Note 8 Pro，請停止。`fastboot flash` 本身**不會**檢查機型。
 3. 依序刷入（以 CSOT 版為例）：
 
    ```sh
@@ -76,7 +76,7 @@ shasum -a 256 -c SHA256SUMS      # macOS
 
 - **vbmeta 一定要刷**。不刷停用驗證的 vbmeta，手機會在 Redmi 標誌處重開機。
 - 這台手機的 bootloader **不支援 `fastboot boot`**（從記憶體開機），會回報 `Booting FAILED`、停在標誌畫面。一定要用 `fastboot flash boot`。
-- 第一次開機時，系統會自動把根檔案系統擴展到整個 `userdata`，需要多等一會兒。
+- 第一次開機時，系統會自動把根檔案系統擴展到整個 `userdata`（依手機實際容量，64／128 GB 等版本都適用），需要多等一會兒。登入後可用 `df -h /` 確認：大小應接近 `userdata` 容量，而不是映像的 2.7G。若仍是 2.7G，請回報問題。
 
 ## 6. 首次登入
 
