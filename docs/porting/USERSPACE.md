@@ -24,6 +24,7 @@
 | Xfce 螢幕鍵盤 onboard | ✅ 可用 | `onboard@begonia`（`temp/onboard` r99） | docs/24 |
 | 使用者自裝測試工具（RustDesk 等） | 🚫 不放進發布映像 | — | docs/29 |
 | 「越來越慢」回報與 journal 大小 | ✅ 已診斷 | 見 UI-19 | docs/11、14 |
+| 首次開機 plymouthd 結束時 SIGSEGV | 🚫 維持原狀（上游 plymouth bug，無功能影響） | 見 UI-20 | 2026-12-09 v0.1.0 實機 |
 
 ## 硬體與驅動
 
@@ -319,6 +320,20 @@
 | 狀態 | ✅ 診斷完成。「開機約 4 小時後 SSH 連不進去」當時未查出原因，見 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 未解決清單與 [BOOT.md](BOOT.md) 的自行重置項目。journal 後續是否清理未記載。 |
 | 原始紀錄 | [docs/11](../11-已知問題修正-2026-12-01.md)「資源使用觀察」；[docs/14](../14-已知問題第二輪-2026-12-01.md) |
 
+### UI-20 首次開機時 plymouthd 在結束時 SIGSEGV（上游 plymouth bug，維持原狀）
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | v0.1.0 刷完後第一次開機，journal 出現 `Process 257 (plymouthd) of user 0 terminated abnormally with signal 11/SEGV`，接著 `plymouth[877]: error: unexpectedly disconnected from boot status daemon`，時間點是 `plymouth-quit.service`（約開機 9 秒）。之後開機畫面照常結束，Wi-Fi、登入都正常，只留下一筆 coredump 紀錄。 |
+| 觸發條件 | 只在 systemd 判定為首次開機（`Detected first boot`）時出現。一般開機連續重開 10 次都沒有當機；把 `/etc/machine-id` 改成 `uninitialized` 模擬首次開機，第一次重開就重現。當機的是 pmOS initramfs 啟動的 `plymouthd --mode=boot --attach-to-session`（一般開機 boot_mode 0，device 套件的 `initfs-hook.sh` 一開頭就結束，沒有碰 plymouth）。 |
+| 根因 | 重現時用 `prlimit --core=unlimited` 打開該行程的 core dump，backtrace：`ply_event_loop_stop_watching_fd`（libply）← drm renderer `close_input_source` ← `ply_renderer_close_input_source` ← `ply_keyboard_stop_watching_for_input` ← `ply_device_manager_deactivate_keyboards` ← 結束處理。對照原始碼：drm renderer 的 `on_input_source_disconnected` 在終端機斷線時只呼叫 `open_input_source` 重新開啟，沒有清掉舊的 `terminal_input_watch`；event loop 在呼叫完斷線處理後就釋放該來源的 watch 與 destination，renderer 留下的是失效指標，結束時 `close_input_source` 再拿它呼叫 `ply_event_loop_stop_watching_fd` 而當掉。首次開機時 tty 比較可能被掛斷（hangup），所以只在那次觸發。沒有除錯符號，這條路徑是依 backtrace 與原始碼推論，未逐行證實。 |
+| 解法 | 依「上游維持這樣就維持」原則不修補。 |
+| 補丁／套件 | —（plymouth 26.134.222-r1，來自 Alpine／pmOS，未改） |
+| 上游查證 | plymouth 上游（gitlab.freedesktop.org/plymouth/plymouth）：26.134.222 之後的 event loop 修正（`11a90cd` 忽略已停止來源的事件、`4378f80`／`d742858`／`7d61e50` watch 釋放）與 drm 修正（`ce2b6db` 等）都沒有改 `on_input_source_disconnected`；main 分支的 drm 與 frame-buffer renderer 斷線處理和 26.134 相同，仍未修。Fedora Bug 2383662 是同一條路徑（`on_quit` → `deactivate_keyboards` → drm `close_input_source`，那邊是 SIGABRT）；Bug 2370979、2368186 是 drm 輸入來源開關的其他當機。pmOS 問題追蹤沒有找到對應 issue。 |
+| 驗證 | 2026-12-09：一般開機 12 次 0 次當機；模擬首次開機 1 次即當機並取得 core。測試用的 drop-in（`plymouth-quit.service.d/zz-begonia-gdb.conf`）與 gdb 已移除。 |
+| 狀態 | 🚫 維持原狀（上游 bug）。可考慮回報上游，需使用者同意。 |
+| 原始紀錄 | 本頁（2026-12-09 調查，未另立 docs 編號） |
+
 ## 試過但不採用的做法
 
 - **buffyboard `fbdev_force_refresh=true`**（pmOS 給 unl0kr／f0rmz 的 quirk）：每次刷新都呼叫 `FBIOPUT_VSCREENINFO`，fbcon 整個重繪並把 tty1 恢復全螢幕，鍵盤只剩按下的那一鍵短暫出現，反而更糟。MediaTek DRM 的 fbdev 不需要這個 quirk（[docs/07](../07-console電源鍵熄屏字型-2026-12-01.md)）。
@@ -336,6 +351,7 @@
 - Xfce 熄屏時背光是否關閉，文件沒有明確結論（UI-13）。
 - Xfce 自動旋轉沒有鎖定開關（UI-14）。
 - onboard 修正沒有用舊版對照確認重現方式；上游發行後應改回官方套件（UI-15）。
+- 首次開機 plymouthd 結束時 SIGSEGV 是上游 plymouth drm renderer 的 bug，是否回報上游待使用者決定（UI-20）。
 - `-x11` 子套件寫死 `card1`，前提是 simpledrm 先註冊；若之後拿掉 simpledrm 或 DRM 註冊順序改變，Xorg 會再次 `no screens found`（UI-12）。
 
 ## 接手提示

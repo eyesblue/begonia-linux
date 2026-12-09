@@ -264,7 +264,7 @@ PulseAudio 17.0（pmOS 預設後端 `postmarketos-base-ui-audio-backend-pulseaud
 | --- | --- |
 | 症狀 | docs/18 驗證時 `wpctl status` 是空的，被記為「PipeWire 沒有 sink」；docs/23 記錄手機同時裝了 pipewire 與 pulseaudio。 |
 | 根因 | 手機的音效後端是 PulseAudio（`postmarketos-base-ui-audio-backend-pulseaudio`）；`pulseaudio-wireplumber` 的 `51-pulseaudio.conf` 關閉 WirePlumber 的 `hardware.audio`／`hardware.bluetooth`，所以 wpctl 一定是空的。pipewire 只是 base-ui 的相依。 |
-| 解法 | 不需處理；檢查音效改用 PulseAudio 工具（`pactl`、`paplay`）。 |
+| 解法 | 不需處理；檢查音效改用 PulseAudio 工具（`pactl`、`paplay`）。同一原因，每次登入 journal 會有 `pipewire-pulse.socket: Socket service pipewire-pulse.service not loaded, refusing.` 與 `Failed to listen on PipeWire PulseAudio.`：`pipewire-systemd` 預設啟用這個使用者 socket，但 PulseAudio 後端不裝 `pipewire-pulse`。PulseAudio 由用戶端自動啟動（`pactl info` 正常回應 `/run/user/10000/pulse/native`），可忽略；這是 pmOS 套件組合本身的行為，維持原狀（2026-12-09 v0.1.0 實機確認）。 |
 | 補丁／套件 | — |
 | 上游查證 | pmOS `pulseaudio-wireplumber` 設定與預設後端。 |
 | 驗證 | PulseAudio 看得到音效卡。 |
