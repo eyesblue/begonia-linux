@@ -93,8 +93,10 @@ sudo apk del <套件名稱>          # 移除
 > **要使用 X11（Xfce），務必連同下列選裝套件一起安裝，否則無法正常執行**：
 >
 > ```sh
-> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia
+> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia
 > ```
+>
+> v0.1.0 之後的映像已預裝 `-x11` 與 `pulseaudio-utils-x11`，指令裡照寫也沒關係。想讓畫面隨手機方向旋轉，再加裝 `device-xiaomi-begonia-xfce4@begonia`（見下表）。
 >
 > apk 不會從加標籤的套件庫自動帶入子套件；少了 `device-xiaomi-begonia-x11@begonia`，Xorg 會因「Cannot run in framebuffer mode」起不來，畫面停在空白的 tty7，電源鍵看起來也沒反應。藍牙同理：`sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia`。
 
@@ -102,9 +104,9 @@ sudo apk del <套件名稱>          # 移除
 
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
-| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。必須連同 `device-xiaomi-begonia-x11@begonia`（DRM 節點設定，必要）、`device-xiaomi-begonia-xfce4@begonia`（自動旋轉）、`pulseaudio-utils-x11@begonia`（X 工作階段音效整合）一起安裝，見上方提醒。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia` |
-| `device-xiaomi-begonia-x11@begonia` | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。**使用 X11 必裝**，不會自動安裝。 | 見 Xfce 列 |
-| `device-xiaomi-begonia-xfce4@begonia` | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。不會自動安裝。 | 見 Xfce 列 |
+| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。必須連同 `device-xiaomi-begonia-x11@begonia`（DRM 節點設定，必要）、`pulseaudio-utils-x11@begonia`（X 工作階段音效整合）一起安裝，見上方提醒；自動旋轉另裝下方 `-xfce4`。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia` |
+| `device-xiaomi-begonia-x11@begonia` | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。**使用 X11 必裝**，不會自動安裝；v0.1.0 之後的映像已預裝。 | 見 Xfce 列 |
+| `device-xiaomi-begonia-xfce4@begonia` | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。**選裝**，想要畫面隨方向旋轉才裝；會一併安裝 python3 與 iio-sensor-proxy（約 38 MiB）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
 | `onboard` | Xfce 的螢幕鍵盤。Alpine 官方 1.4.4.6-r0 起已含 udev 事件 GIL 當掉的修正，本專案不再另外提供。曾以 `onboard@begonia` 安裝的請執行一次右列指令改回官方版。 | `sudo apk add onboard` |
 | `pulseaudio@begonia`（17.0-r99） | 音效伺服器。官方版在登出時會中止（abort），本專案版移除了造成問題的 bluetooth upower D-Bus 監聽。Xfce 的音量控制與藍牙耳機（A2DP）需要它。 | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | 藍牙工具：`bluez`、`bluez-btmgmt` ＋ `networkmanager-bluetooth@begonia`、`pulseaudio-bluez@begonia` | 藍牙配對與管理（`bluetoothctl`）、藍牙網路與藍牙耳機；兩個 `@begonia` 子套件不會自動安裝。 | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |

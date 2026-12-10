@@ -93,8 +93,10 @@ Packages maintained by this project need `@begonia` after the name (for example 
 > **To use X11 (Xfce), install these optional packages with it, otherwise it does not work**:
 >
 > ```sh
-> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia
+> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia
 > ```
+>
+> Images after v0.1.0 already include `-x11` and `pulseaudio-utils-x11`; keeping them in the command does no harm. To rotate the screen with the phone, also install `device-xiaomi-begonia-xfce4@begonia` (see the table).
 >
 > apk does not pull subpackages in from a tagged repository. Without `device-xiaomi-begonia-x11@begonia`, Xorg fails with "Cannot run in framebuffer mode", the screen stays on an empty tty7 and the power key seems to do nothing. Bluetooth likewise: `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia`.
 
@@ -102,9 +104,9 @@ Packages maintained by this project need `@begonia` after the name (for example 
 
 | Package | Purpose | Install command |
 | --- | --- | --- |
-| **Xfce desktop**: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce desktop running on Xorg + LightDM. Install it together with `device-xiaomi-begonia-x11@begonia` (DRM node configuration, required), `device-xiaomi-begonia-xfce4@begonia` (auto-rotation) and `pulseaudio-utils-x11@begonia` (sound integration for the X session); see the note above. `xf86-input-libinput` must be installed, otherwise touch does not respond in X. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia` |
-| `device-xiaomi-begonia-x11@begonia` | Makes Xorg use the correct graphics device: after the boot screen is taken over by simpledrm, `mediatek-drm` becomes card1 and `panfrost` is card0, so modesetting and the GPU node must be specified. **Required for X11**; not installed automatically. | See the Xfce row |
-| `device-xiaomi-begonia-xfce4@begonia` | Makes the Xfce display and touch rotate with the phone orientation: reads the accelerometer through iio-sensor-proxy, rotates the screen with XRandR, and remaps touch with `xinput`. Not installed automatically. | See the Xfce row |
+| **Xfce desktop**: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce desktop running on Xorg + LightDM. Install it together with `device-xiaomi-begonia-x11@begonia` (DRM node configuration, required) and `pulseaudio-utils-x11@begonia` (sound integration for the X session); see the note above. Auto-rotation is the separate `-xfce4` package below. `xf86-input-libinput` must be installed, otherwise touch does not respond in X. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia` |
+| `device-xiaomi-begonia-x11@begonia` | Makes Xorg use the correct graphics device: after the boot screen is taken over by simpledrm, `mediatek-drm` becomes card1 and `panfrost` is card0, so modesetting and the GPU node must be specified. **Required for X11**; not installed automatically. Preinstalled in images after v0.1.0. | See the Xfce row |
+| `device-xiaomi-begonia-xfce4@begonia` | Makes the Xfce display and touch rotate with the phone orientation: reads the accelerometer through iio-sensor-proxy, rotates the screen with XRandR, and remaps touch with `xinput`. **Optional**: install it if you want the screen to follow the orientation; it pulls in python3 and iio-sensor-proxy (about 38 MiB). Without it the screen stays in portrait. | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
 | `onboard` | On-screen keyboard for Xfce. Alpine's onboard 1.4.4.6-r0 and later include the fix for the GIL crash on udev events, so this project no longer ships its own build. If you installed `onboard@begonia`, run the command on the right once to switch back to the official package. | `sudo apk add onboard` |
 | `pulseaudio@begonia` (17.0-r99) | Sound server. The official build aborts at logout; this project's build removes the bluetooth upower D-Bus listener that caused the problem. Xfce volume control and Bluetooth headsets (A2DP) need it. | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | Bluetooth tools: `bluez`, `bluez-btmgmt` + `networkmanager-bluetooth@begonia`, `pulseaudio-bluez@begonia` | Bluetooth pairing and management (`bluetoothctl`), Bluetooth networking and headphones; the two `@begonia` subpackages are not installed automatically. | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |

@@ -4,7 +4,7 @@
 #   tools/release/build-images.sh <version> <output dir>
 #
 # For each panel (csot, tianma): pmbootstrap install with the release
-# password, add the @begonia repository and its public key to the rootfs,
+# password and the X11 subpackages (see below), add the @begonia repository and its public key to the rootfs,
 # export boot.img and the userdata image (Android sparse, for fastboot).
 # Needs img2simg (android-tools) on the VM. Then write vbmeta-disabled.img
 # and SHA256SUMS. Uses the pmbootstrap configuration of the VM (device
@@ -32,7 +32,13 @@ for panel in csot tianma; do
 	# --no-sparse: the image is changed below and made sparse afterwards
 	# (deviceinfo_flash_sparse would otherwise give an Android sparse
 	# image that cannot be loop-mounted).
-	$pmb -y install --no-sparse --password "$password"
+	# The @begonia repository is tagged, so its install_if subpackages are
+	# not pulled in by Xorg later. Preinstall the two X11 ones that have
+	# no effect without Xorg (two xorg.conf.d files; pax11publish and
+	# start-pulseaudio-x11). device-xiaomi-begonia-xfce4 (auto-rotation,
+	# pulls python3 and iio-sensor-proxy) stays optional.
+	$pmb -y install --no-sparse --password "$password" \
+		--add device-xiaomi-begonia-x11,pulseaudio-utils-x11
 	img="$work/chroot_native/home/pmos/rootfs/xiaomi-begonia.img"
 
 	# Add the @begonia repository to the root partition (p2). The image

@@ -62,18 +62,25 @@ fastboot reboot
 > **要使用 X11（Xfce 桌面），務必連同下列 `@begonia` 選裝套件一起安裝，否則無法正常執行**（Xorg 起不來，畫面停在空白，電源鍵看起來沒反應）：
 >
 > ```sh
-> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia
+> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia
 > ```
 >
 > - `device-xiaomi-begonia-x11@begonia`：Xorg 的顯示卡設定，**必要**。
-> - `device-xiaomi-begonia-xfce4@begonia`：畫面與觸控自動旋轉。
 > - `pulseaudio-utils-x11@begonia`：X 工作階段的音效整合。
+> - v0.1.0 之後的映像已預裝這兩個；指令裡照寫也沒關係。
+>
+> **想讓 Xfce 畫面隨手機方向旋轉**，再加裝自動旋轉套件（會一併安裝 python3 與 iio-sensor-proxy，約 38 MiB）：
+>
+> ```sh
+> sudo apk add device-xiaomi-begonia-xfce4@begonia
+> ```
 >
 > 本專案套件庫是加標籤的 `@begonia`，apk 不會自動帶入裡面的子套件，必須像上面一樣寫出 `@begonia`。藍牙也一樣：`sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia`。
 
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
-| Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` ＋ 上方三個 `@begonia` 選裝套件 | Xorg＋LightDM 的 Xfce 桌面。少了 `device-xiaomi-begonia-x11@begonia` Xorg 起不來。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia` |
+| Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` ＋ 上方兩個 `@begonia` 選裝套件 | Xorg＋LightDM 的 Xfce 桌面。少了 `device-xiaomi-begonia-x11@begonia` Xorg 起不來。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia` |
+| `device-xiaomi-begonia-xfce4@begonia` | Xfce 畫面與觸控隨手機方向自動旋轉（沒有旋轉鎖定）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
 | `onboard` | Xfce 的螢幕鍵盤（Alpine 官方版；1.4.4.6 起已含 udev 事件當掉的修正）。 | `sudo apk add onboard` |
 | `pulseaudio@begonia`、`pulseaudio-bluez@begonia` | 音效伺服器，修正官方版登出時中止的問題；Xfce 音量控制與藍牙耳機需要。 | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | `bluez` ＋ `networkmanager-bluetooth@begonia`、`pulseaudio-bluez@begonia` | 藍牙配對與管理（`bluetoothctl`）、藍牙網路與藍牙耳機。 | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |

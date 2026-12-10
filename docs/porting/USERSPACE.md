@@ -18,8 +18,8 @@
 | 熄屏後觸碰只喚醒不打字 | ✅ 可用 | buffybox 3.6.0-r2 | docs/14 |
 | 非電源鍵喚醒後重畫鍵盤（console-unblank-watch） | ✅ 可用（自寫輪詢，待上游） | `device-xiaomi-begonia-buffyboard` | device 7-r12 |
 | 喚醒時鍵盤區短暫閃一下 | 🚫 不做 | — | docs/07 |
-| Xfce 桌面（選裝） | ✅ 可用 | `postmarketos-ui-xfce4`、`xf86-input-libinput`、`device-xiaomi-begonia-x11` | 7.4_rc5-r0 在場 |
-| Xfce 自動旋轉＋觸控對齊 | ✅ 可用（沒有旋轉鎖定） | `device-xiaomi-begonia-xfce4`（7-r19 起） | 7.4_rc5-r0 在場 |
+| Xfce 桌面（選裝） | ✅ 可用 | `postmarketos-ui-xfce4`、`xf86-input-libinput`、`device-xiaomi-begonia-x11`、`pulseaudio-utils-x11`（後兩者 v0.1.0 之後的映像預裝） | 7.4_rc5-r0 在場 |
+| Xfce 自動旋轉＋觸控對齊 | ✅ 可用（沒有旋轉鎖定；選裝，不預裝） | `device-xiaomi-begonia-xfce4`（7-r19 起） | 7.4_rc5-r0 在場 |
 | Xfce 電源鍵／DPMS | ✅ 可用 | `console-power-key`（xset） | docs/07；vblank 逾時 7.3.7-r16 修 |
 | Xfce 螢幕鍵盤 onboard | ✅ 可用 | Alpine 官方 `onboard` 1.4.4.6-r0（上游已修，`temp/onboard` 已移除） | UI-15 |
 | 使用者自裝測試工具（RustDesk 等） | 🚫 不放進發布映像 | — | docs/29 |

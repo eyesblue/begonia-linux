@@ -62,18 +62,25 @@ The image ships the text console only. Packages marked `@begonia` come from this
 > **To use X11 (the Xfce desktop), install these optional `@begonia` packages with it, otherwise it does not work** (Xorg does not start, the screen stays blank and the power key seems to do nothing):
 >
 > ```sh
-> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia
+> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia
 > ```
 >
 > - `device-xiaomi-begonia-x11@begonia`: graphics device setup for Xorg, **required**.
-> - `device-xiaomi-begonia-xfce4@begonia`: display and touch auto-rotation.
 > - `pulseaudio-utils-x11@begonia`: sound integration for the X session.
+> - Images after v0.1.0 already include these two; keeping them in the command does no harm.
+>
+> **To make the Xfce screen rotate with the phone**, also install the auto-rotation package (it pulls in python3 and iio-sensor-proxy, about 38 MiB):
+>
+> ```sh
+> sudo apk add device-xiaomi-begonia-xfce4@begonia
+> ```
 >
 > This project's repository is tagged `@begonia`, and apk does not pull in its subpackages automatically; name them with `@begonia` as above. Bluetooth likewise: `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia`.
 
 | Package | What it does | Install |
 | --- | --- | --- |
-| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` + the three `@begonia` packages above | Xfce on Xorg + LightDM. Without `device-xiaomi-begonia-x11@begonia` Xorg does not start. Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia device-xiaomi-begonia-xfce4@begonia pulseaudio-utils-x11@begonia` |
+| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` + the two `@begonia` packages above | Xfce on Xorg + LightDM. Without `device-xiaomi-begonia-x11@begonia` Xorg does not start. Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia` |
+| `device-xiaomi-begonia-xfce4@begonia` | Rotates the Xfce display and touch with the phone orientation (no rotation lock). Without it the screen stays in portrait. | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
 | `onboard` | On-screen keyboard for Xfce (Alpine's build; 1.4.4.6 and later include the fix for the crash on udev events). | `sudo apk add onboard` |
 | `pulseaudio@begonia`, `pulseaudio-bluez@begonia` | Sound server with a fix for the abort at logout; needed for the Xfce volume control and Bluetooth headphones. | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | `bluez` + `networkmanager-bluetooth@begonia`, `pulseaudio-bluez@begonia` | Bluetooth pairing and management (`bluetoothctl`), Bluetooth networking and headphones. | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |
