@@ -8,7 +8,7 @@ This page explains how to download this project's Nura (postmarketOS) package re
 
 | Content | Location | Description |
 | --- | --- | --- |
-| Package recipes (pmaports) | Branch [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | Official Nura pmaports `main` plus this project's 10 commits (the 9th drops temp/onboard, the 10th adds the login hints and `begonia-upgrade`). **Building an image needs only this branch**; the kernel patches are all inside the recipes |
+| Package recipes (pmaports) | Branch [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | Official Nura pmaports `main` plus this project's 11 commits (the 9th drops temp/onboard, the 10th adds the login hints and `begonia-upgrade`, the 11th publishes the patched official packages as separate files). **Building an image needs only this branch**; the kernel patches are all inside the recipes |
 | Recipe snapshot | [`packages/`](../packages/) on this branch | A copy of the package directories kept in sync with `begonia/pmaports`, for easy browsing and comparison |
 | Kernel source tree | Branch [`begonia/kernel`](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) | A Linux v7.4-rc5 snapshot plus all begonia patches (one commit per patch), for reading, bisecting, or building the kernel on its own |
 | Past patches | [`pmaports-patches/`](../pmaports-patches/) | Patches exported from pmaports at each revision during development, in folders by kernel series |
@@ -23,7 +23,9 @@ Packages in the recipes:
 | `buffybox` | 3.6.0-r2 | buffyboard on-screen keyboard (with two fixes added) |
 | `postmarketos-ui-buffyboard` | 4-r2 | Text-mode UI (fixes the systemd unit) |
 | `networkmanager` (systemd extra repo) | 99991.58.0-r3 | Fixes nm-initrd-generator running under POSIX sh |
-| `pulseaudio` (temp/) | 17.0-r99 | Fixes an abort at logout (only used when a graphical UI is installed) |
+| `pulseaudio` (temp/) | 17.0-r12 | Fixes an abort at logout (Bluetooth audio module; only used with a graphical UI or Bluetooth headphones) |
+
+The last four are patched official packages with a pkgrel 1–2 above the official one. They are not in the `@begonia` repository index and are published as separate files (see [PACKAGES](PACKAGES.en.md#patched-official-packages)).
 
 The reason and evidence for each change are in the [porting issue index](porting/README.md) (Chinese).
 

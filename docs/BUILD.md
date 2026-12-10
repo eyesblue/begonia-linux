@@ -8,7 +8,7 @@
 
 | 內容 | 位置 | 說明 |
 | --- | --- | --- |
-| 套件配方（pmaports） | 分支 [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | 官方 Nura pmaports `main` 加上本專案的 10 個 commit（第 9 個移除 temp/onboard，第 10 個加入登入提示與 `begonia-upgrade`）。**建置映像只需要這個分支**，kernel 補丁都在配方裡 |
+| 套件配方（pmaports） | 分支 [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | 官方 Nura pmaports `main` 加上本專案的 11 個 commit（第 9 個移除 temp/onboard，第 10 個加入登入提示與 `begonia-upgrade`，第 11 個把修補過的官方套件改以單獨檔案發布）。**建置映像只需要這個分支**，kernel 補丁都在配方裡 |
 | 配方快照 | 本分支 [`packages/`](../packages/) | 與 `begonia/pmaports` 同步的套件目錄副本，方便直接瀏覽與比對 |
 | Kernel 原始碼樹 | 分支 [`begonia/kernel`](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) | Linux v7.4-rc5 快照加上全部 begonia 補丁（每個補丁一個 commit），方便閱讀、bisect 或單獨編 kernel |
 | 歷次補丁 | [`pmaports-patches/`](../pmaports-patches/) | 開發過程中每次改版從 pmaports 匯出的補丁，依 kernel 系列分資料夾 |
@@ -23,7 +23,9 @@
 | `buffybox` | 3.6.0-r2 | buffyboard 螢幕鍵盤（加了兩個修正） |
 | `postmarketos-ui-buffyboard` | 4-r2 | 文字介面 UI（修 systemd unit） |
 | `networkmanager`（systemd extra repo） | 99991.58.0-r3 | 修 nm-initrd-generator 在 POSIX sh 下執行 |
-| `pulseaudio`（temp/） | 17.0-r99 | 修登出時中止（只有裝圖形介面才會用到） |
+| `pulseaudio`（temp/） | 17.0-r12 | 修登出時中止（藍牙音訊模組；只有裝圖形介面或藍牙耳機才會用到） |
+
+後四個是修補過的官方套件，pkgrel 比官方高 1～2，不放進 `@begonia` 套件庫索引，以單獨檔案發布（原因見 [PACKAGES](PACKAGES.md#修補過的官方套件)）。
 
 各項修改的原因與證據見 [移植問題索引](porting/README.md)。
 

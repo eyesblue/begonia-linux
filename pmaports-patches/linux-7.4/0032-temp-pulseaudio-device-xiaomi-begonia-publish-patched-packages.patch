@@ -1,0 +1,193 @@
+From b3a77b57f2fed888d3be9f4cdbaaf21aacb444d5 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Thu, 10 Dec 2026 21:38:57 +0800
+Subject: [PATCH] temp/pulseaudio, device-xiaomi-begonia: publish patched
+ packages as files (17.0-r12, 7-r28)
+
+Patched official packages (PulseAudio, NetworkManager, buffybox,
+postmarketos-ui-buffyboard) leave the @begonia repository index. They are
+published as standalone signed .apk files (apk/patches/ on the Pages
+site) and preinstalled in the image. apk keeps an installed package that
+no repository provides while it is newer than the official one, and takes
+the official package once that reaches its version, so the patches do not
+block official updates and need no rebuilds.
+
+Tested on the phone (apk-tools 3.0.11):
+- a copy in the tagged repository is replaced by the official build as
+  soon as its world entry is untagged, even at official pkgrel + 1;
+- the same build installed from a file (in no index) is kept, and
+  pulseaudio-bluez 17.0-r12 works with the official pulseaudio 17.0-r11;
+- "apk upgrade --available <names>" resets every package that no
+  repository provides, not only the named ones;
+- "apk add <URL>" is not supported.
+
+temp/pulseaudio: pkgrel 99 -> 12 (official r11 + 1). NetworkManager r3,
+buffybox r2 and postmarketos-ui-buffyboard r2 are unchanged since v0.1.0
+and keep their released files.
+
+begonia-upgrade: tag only this port's packages (device, kernel,
+firmware) in world and drop @begonia from other entries; replace the
+v0.1.0 PulseAudio 17.0-r99 build with the official packages via
+"apk add name<17.0-r99", and pulseaudio-bluez with the r12 file. Tested
+on the phone from a v0.1.0-like state: PulseAudio back to r11, bluez r12,
+other patches kept, nothing to do on a second run.
+
+Upstream checked: apk-tools 3.0.11 has no option that keeps a build from
+a tagged repository while following official updates. The patches
+themselves are unchanged; their upstream search is in 8ac3bf5ab1,
+7c80f1a236, 8f8ab8664b and 73a597e192.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD |  4 +-
+ .../device-xiaomi-begonia/begonia-upgrade     | 82 ++++++++++++++++---
+ temp/pulseaudio/APKBUILD                      | 10 ++-
+ 3 files changed, 81 insertions(+), 15 deletions(-)
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 6bd2effb3d..b5b82b6c93 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=27
++pkgrel=28
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -201,7 +201,7 @@ ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5
+ 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
+ 448a8ee31a5b443db5c6f18b56ec0df379deba3cc24d0b080e4c7d290712586c3e19e3a650610dcfe5d75da7f5f3c84c3fbfdf0e4750db6d3272a791f0abda62  NetworkManager-conf.d-wifi-powersave.conf
+ fe2fac60768d06b7f4d8df633474775b29872cdcb90ecfbb670637e9da8228e7c074ba9c3b0d8ac055231db4088a1cfb9d8397d34d01470c2e598a66be3028f8  begonia-update-hint.sh
+-068b70f8382af148f4c6d998690845768e7fe3543dd5d15dc57d42f35955f38a5dc930c08058b89ddcba420d9f82616f598314484279d65681beb1350c6fda75  begonia-upgrade
++936f17a32e7817450402a9f11757172245880634ab896191e4231b3c700870a16a70000f300433ada73ceb317d49a0c383bfcb081bd593868ce74d627eafd97d  begonia-upgrade
+ 2678a422007e2427009d95d98c8a19e8dc28dbd27a139297f30d677f5f7905fc90ccd012f0e96c5a0057180b7805bd09776c68b8c4e101397891ecfbd8a245ea  console-power-key
+ 3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
+ d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
+diff --git a/device/testing/device-xiaomi-begonia/begonia-upgrade b/device/testing/device-xiaomi-begonia/begonia-upgrade
+index d1ed31528e..81d93ed4c5 100644
+--- a/device/testing/device-xiaomi-begonia/begonia-upgrade
++++ b/device/testing/device-xiaomi-begonia/begonia-upgrade
+@@ -1,26 +1,84 @@
+ #!/bin/sh
+-# Update the system, including the packages installed from the @begonia
+-# repository. apk only takes a tagged repository for world entries that
+-# carry the tag, and dependencies do not inherit it, so every installed
+-# package that the @begonia repository has is added as name@begonia.
++# Update the system together with the begonia packages.
++#
++# The @begonia repository is tagged: apk takes it only for world entries
++# written as name@begonia, and dependencies do not inherit the tag.
++# - Packages this port maintains (device, kernel, firmware) are in that
++#   repository; this script writes them as name@begonia so that
++#   "apk upgrade" updates them.
++# - Patched builds of official packages (PulseAudio, NetworkManager,
++#   buffybox) are not in any repository index. They are standalone .apk
++#   files (apk/patches/ on the Pages site, or preinstalled in the image)
++#   with a pkgrel above the official one: apk keeps them while they are
++#   newer and takes the official package once it reaches their version.
++#   This script only removes a leftover @begonia tag from their world
++#   entries.
++# - v0.1.0 installed PulseAudio 17.0-r99, newer than any official release
++#   for a long time. It is replaced with the official packages, and
++#   pulseaudio-bluez (the only one with the fix) with the patched file.
+ set -eu
+ 
+ [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+ 
+ repo=$(cat /etc/apk/repositories /etc/apk/repositories.d/*.list 2>/dev/null |
+-	awk "\$1 == \"@begonia\" { print \$2; exit }")
++	awk '$1 == "@begonia" { print $2; exit }')
+ if [ -z "$repo" ]; then
+ 	echo "begonia-upgrade: no @begonia repository in /etc/apk" >&2
+ 	exit 1
+ fi
++# Keep in step with temp/pulseaudio (pkgrel).
++bluez=pulseaudio-bluez-17.0-r12.apk
++patches=${repo%/}/patches/$(apk --print-arch)
+ 
+ apk update
+-pkgs=$(apk query --from none --repository "$repo" --summarize name "*" |
+-	while read -r p; do
+-		if apk info -e "$p" >/dev/null 2>&1; then
+-			printf "%s@begonia\n" "$p"
++
++tmp=$(mktemp -d)
++trap 'rm -rf "$tmp"' EXIT
++
++installed_version() {
++	apk query --from installed --fields version "$1" 2>/dev/null |
++		sed -n 's/^Version: //p'
++}
++
++own=
++for p in $(apk query --from none --repository "$repo" --summarize name "*"); do
++	case $p in
++	device-xiaomi-begonia*|firmware-xiaomi-begonia*|linux-postmarketos-mediatek-mt6785*)
++		apk info -e "$p" >/dev/null 2>&1 && own="$own $p" ;;
++	esac
++done
++
++# World: own packages tagged; any other @begonia tag removed.
++awk -v own="$own" '
++	BEGIN { n = split(own, a, " "); for (i = 1; i <= n; i++) o[a[i]] = 1 }
++	{ name = $0; sub(/[@<>=~].*/, "", name) }
++	name in o { next }
++	/@begonia/ { w[name] = 1; next }
++	{ w[$0] = 1 }
++	END { for (p in o) w[p "@begonia"] = 1; for (x in w) print x }
++' /etc/apk/world | LC_ALL=C sort > "$tmp/world"
++install -m 0644 "$tmp/world" /etc/apk/world
++
++legacy=
++for p in $(apk info 2>/dev/null | grep -E '^(pulseaudio|libpulse)'); do
++	[ "$(installed_version "$p")" = 17.0-r99 ] && legacy="$legacy $p"
++done
++if [ -n "$legacy" ]; then
++	echo "Replacing the v0.1.0 PulseAudio build (17.0-r99) with the official packages"
++	# shellcheck disable=SC2086
++	apk upgrade --available $legacy
++	case " $legacy " in
++	*" pulseaudio-bluez "*)
++		echo "Installing the patched $bluez"
++		if wget -q -O "$tmp/$bluez" "$patches/$bluez"; then
++			apk add "$tmp/$bluez"
++			# "apk add file" pins the world entry to the file; restore it.
++			install -m 0644 "$tmp/world" /etc/apk/world
++		else
++			echo "begonia-upgrade: could not download $patches/$bluez;" 				"keeping the official pulseaudio-bluez" >&2
+ 		fi
+-	done)
+-# shellcheck disable=SC2086
+-[ -z "$pkgs" ] || apk add $pkgs
++		;;
++	esac
++fi
++
+ apk upgrade
+diff --git a/temp/pulseaudio/APKBUILD b/temp/pulseaudio/APKBUILD
+index 5ca2dd3f3d..f74a678e13 100644
+--- a/temp/pulseaudio/APKBUILD
++++ b/temp/pulseaudio/APKBUILD
+@@ -11,7 +11,15 @@
+ maintainer="Achill Gilgenast <achill@achill.org>"
+ pkgname=pulseaudio
+ pkgver=17.0
+-pkgrel=99
++# begonia: pkgrel is the official pkgrel + 1 on purpose. This fork is not
++# in the @begonia repository index; it is published as standalone .apk
++# files (apk/patches/ on the Pages site). apk keeps an installed package
++# that no repository has while it is newer than the official one, and takes
++# the official package once that reaches or passes this version, so official
++# updates are not blocked and the fork needs no rebuilds. (A copy in the
++# tagged @begonia repository is replaced by the official build as soon as
++# its world entry is untagged, even when the copy is newer.)
++pkgrel=12
+ pkgdesc="featureful, general-purpose sound server"
+ provider_priority=10
+ url="https://www.freedesktop.org/wiki/Software/PulseAudio/"
+-- 
+2.43.0
+

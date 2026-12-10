@@ -23,7 +23,7 @@ PulseAudio 17.0（pmOS 預設後端 `postmarketos-base-ui-audio-backend-pulseaud
 | ALSA UCM（HiFi：Speaker／Headphones／Earpiece／Mic1／Mic2／Headset） | ✅ 可用 | device 7-r10、7-r26（Earpiece） | 7.4_rc5-r0 |
 | 拔耳機後輸入切回內建麥克風 | ❌ 不會自動切回（使用者決定不查） | — | 7.4 只驗輸出會切回 |
 | 錄音開頭爆音 | ⚠️ 查明為硬體暫態，不修 | — | 7.3.7-r19 |
-| PulseAudio 登出中止 | ⚠️ 已修未在實際登出驗證 | `temp/pulseaudio` 17.0-r99 | 3 輪啟停 |
+| PulseAudio 登出中止 | ⚠️ 已修未在實際登出驗證 | `temp/pulseaudio` 17.0-r12（2026-12-10 前為 r99；修正在 `pulseaudio-bluez`，以單獨檔案發布） | 3 輪啟停 |
 | 藍牙 A2DP | ✅ 可用 | — | docs/19 |
 | 藍牙通話 HFP／BTCVSD | 🚫 不做（使用者決定） | 7.3.7-r2 開 RFCOMM（只讓 profile 出現） | — |
 | 聽筒（receiver） | ✅ 可用（UCM `Earpiece`，需手動選） | device 7-r26 | 2026-12-09 在場：440 Hz 清楚 |

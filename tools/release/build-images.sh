@@ -7,11 +7,12 @@
 # password and the X11 subpackages (see below), add the @begonia repository and its public key to the rootfs,
 # export boot.img and the userdata image (Android sparse, for fastboot).
 # Needs img2simg (android-tools) on the VM. Then write vbmeta-disabled.img
-# and SHA256SUMS. World entries of packages that the @begonia repository
-# has are written as name@begonia (see below); the package names come from
-# the APKINDEX of build-apk-repo.sh ($APKREPO, default ~/release/apk), so
-# build the repository first. Uses the pmbootstrap configuration of the VM (device
-# xiaomi-begonia, UI buffyboard, systemd, ssh_keys = False).
+# and SHA256SUMS. World entries of the packages this port maintains are
+# written as name@begonia (see below). The package lists come from the
+# output of build-apk-repo.sh ($APKREPO, default ~/release/apk: the
+# APKINDEX and patches/aarch64/PACKAGES), so build the repository first.
+# Uses the pmbootstrap configuration of the VM (device xiaomi-begonia,
+# UI buffyboard, systemd, ssh_keys = False).
 set -eu
 
 ver=${1:?version}
@@ -26,10 +27,38 @@ mkdir -p "$out"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-tar -xzOf "$apkrepo/aarch64/APKINDEX.tar.gz" APKINDEX |
-	sed -n 's/^P://p' | sort -u > "$tmp/begonia"
+# name and checksum of each package of an APKINDEX or installed database
+pkgsums() {
+	awk 'BEGIN { RS = "" } {
+		c = p = ""; n = split($0, l, "\n")
+		for (i = 1; i <= n; i++) {
+			if (l[i] ~ /^C:/) c = substr(l[i], 3)
+			if (l[i] ~ /^P:/) p = substr(l[i], 3)
+		}
+		if (p != "") print p, c }' "$@" | LC_ALL=C sort
+}
+# name and version of each package of an installed database
+pkgvers() {
+	awk 'BEGIN { RS = "" } {
+		v = p = ""; n = split($0, l, "\n")
+		for (i = 1; i <= n; i++) {
+			if (l[i] ~ /^V:/) v = substr(l[i], 3)
+			if (l[i] ~ /^P:/) p = substr(l[i], 3)
+		}
+		if (p != "") print p, v }' "$@" | LC_ALL=C sort
+}
+tar -xzOf "$apkrepo/aarch64/APKINDEX.tar.gz" APKINDEX > "$tmp/APKINDEX"
+pkgsums "$tmp/APKINDEX" > "$tmp/repo-sums"
+# The @begonia repository has only the packages this port maintains
+# (device, kernel, firmware). Patched builds of official packages
+# (PulseAudio, NetworkManager, buffybox) are in no repository index; in
+# the image they are installed packages that no repository has, kept while
+# newer than the official ones (docs/30). Their world entries stay
+# untagged.
+sed -n 's/^P://p' "$tmp/APKINDEX" | sort -u > "$tmp/begonia"
 test -s "$tmp/begonia" || {
 	echo "no APKINDEX in $apkrepo; run build-apk-repo.sh first" >&2; exit 1; }
+LC_ALL=C sort "$apkrepo/patches/aarch64/PACKAGES" > "$tmp/patches"
 
 test "$($pmb config ssh_keys)" = False || {
 	echo "set ssh_keys = False in the pmbootstrap config first" >&2; exit 1; }
@@ -43,11 +72,14 @@ for panel in csot tianma; do
 	# --no-sparse: the image is changed below and made sparse afterwards
 	# (deviceinfo_flash_sparse would otherwise give an Android sparse
 	# image that cannot be loop-mounted).
-	# The @begonia repository is tagged, so its install_if subpackages are
-	# not pulled in by Xorg later. Preinstall the two X11 ones that have
-	# no effect without Xorg (two xorg.conf.d files; pax11publish and
-	# start-pulseaudio-x11). device-xiaomi-begonia-xfce4 (auto-rotation,
-	# pulls python3 and iio-sensor-proxy) stays optional.
+	# Preinstall the two X11 subpackages that have no effect without Xorg
+	# (two xorg.conf.d files; pax11publish and start-pulseaudio-x11).
+	# Xorg would not pull them in later: the @begonia repository is
+	# tagged, and the official pulseaudio-utils-x11 needs the official
+	# pulseaudio-utils version (install_if). device-xiaomi-begonia-xfce4
+	# (auto-rotation, pulls python3 and iio-sensor-proxy) stays optional;
+	# pulseaudio-bluez pulls gst-plugins-base (X11, GL, cairo, pango) and
+	# is installed by hand with Xfce or for Bluetooth headphones (README).
 	$pmb -y install --no-sparse --password "$password" \
 		--add device-xiaomi-begonia-x11,pulseaudio-utils-x11
 	img="$work/chroot_native/home/pmos/rootfs/xiaomi-begonia.img"
@@ -63,8 +95,8 @@ for panel in csot tianma; do
 	printf '%s\n' "$ver" | sudo tee "$mnt/etc/begonia-release" >/dev/null
 	# apk takes a tagged repository only for world entries with the tag,
 	# and dependencies do not inherit it. Write every installed package
-	# that the @begonia repository has as name@begonia (as begonia-upgrade
-	# does), so that "apk upgrade" updates them.
+	# this port maintains as name@begonia (as begonia-upgrade does), so
+	# that "apk upgrade" updates them.
 	sed -n 's/^P://p' "$mnt/lib/apk/db/installed" > "$tmp/installed"
 	awk 'FILENAME == ARGV[1] { b[$0] = 1; next }
 		FILENAME == ARGV[2] { if ($0 in b) i[$0] = 1; next }
@@ -74,6 +106,18 @@ for panel in csot tianma; do
 		"$tmp/begonia" "$tmp/installed" "$mnt/etc/apk/world" |
 		LC_ALL=C sort > "$tmp/world"
 	sudo install -m 0644 "$tmp/world" "$mnt/etc/apk/world"
+	# Make sure the image got this release's builds: the packages of the
+	# @begonia repository by checksum, the patched packages by version.
+	pkgsums "$mnt/lib/apk/db/installed" |
+		LC_ALL=C join - "$tmp/repo-sums" | awk '$2 != $3 { print $1 }' \
+		> "$tmp/mismatch"
+	pkgvers "$mnt/lib/apk/db/installed" |
+		LC_ALL=C join - "$tmp/patches" | awk '$2 != $3 { print $1 }' \
+		>> "$tmp/mismatch"
+	if [ -s "$tmp/mismatch" ]; then
+		echo "not this release's build in the image:" $(cat "$tmp/mismatch") >&2
+		sudo umount "$mnt"; sudo losetup -d "$loop"; exit 1
+	fi
 	sudo umount "$mnt"; rmdir "$mnt"
 	# The mount above makes the last mount time newer than the last check
 	# time. The initramfs only runs "e2fsck -p" (skipped on a clean fs),

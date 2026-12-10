@@ -11,7 +11,7 @@
 | 目前 kernel | ✅ 可用 | 7.4_rc5-r4（實機與發布版） | 2026-12-09 |
 | 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r26 | 2026-12-09 |
 | 韌體 | ✅ 可用 | `firmware-xiaomi-begonia` 20260618-r1 | 2026-12-08（r1 內容紀錄缺漏） |
-| 其他 | ✅ 可用 | buffybox 3.6.0-r2、postmarketos-ui-buffyboard 4-r2、networkmanager r3、temp/pulseaudio 17.0-r99（temp/onboard 已移除，改用 Alpine 1.4.4.6-r0） | 2026-12-09 |
+| 其他 | ✅ 可用 | buffybox 3.6.0-r2、postmarketos-ui-buffyboard 4-r2、networkmanager r3、temp/pulseaudio 17.0-r12（修補套件以單獨檔案發布，不在 `@begonia` 索引；temp/onboard 已移除，改用 Alpine 1.4.4.6-r0） | 2026-12-10 |
 
 ## 硬體與驅動
 
@@ -178,6 +178,8 @@
 | 12-09 | （發布） | v0.1.0 | 預製映像（kernel r4、device r26）；修正映像腳本（sparse、loop、avbtool、首次開機 rootfs 擴展）；CSOT 刷測通過 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md)、[RELEASE.md](../RELEASE.md) |
 | 12-09 | temp/onboard | 移除 | 上游 v1.4.4-6／Alpine 1.4.4.6-r0 已含 GIL 修正；pmaports `6bfc00da38` | [USERSPACE](USERSPACE.md) UI-15 |
 | 12-10 | device-xiaomi-begonia | 7-r27 | 登入提示（nmtui、更新指令）；新增 `begonia-upgrade` 更新 `@begonia` 套件；pmaports `bef61147ea` | [USERSPACE](USERSPACE.md) UI-21 |
+| 12-10 | device-xiaomi-begonia | 7-r28 | `begonia-upgrade` 只替本專案套件加標籤；v0.1.0 的 PulseAudio r99 換回官方版、藍牙模組換成修補檔 | [USERSPACE](USERSPACE.md) UI-21、[docs/30](../30-套件庫標籤與修正包更新-2026-12-09.md) |
+| 12-10 | temp/pulseaudio | 17.0-r12 | 版號由 r99 改為官方 ＋ 1；修補套件（PulseAudio、NetworkManager r3、buffybox r2、ui-buffyboard r2）移出 `@begonia` 索引，改以單獨檔案發布在 `apk/patches/` | [docs/30](../30-套件庫標籤與修正包更新-2026-12-09.md) |
 
 ## 試過但不採用的做法
 

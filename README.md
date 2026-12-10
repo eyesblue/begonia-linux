@@ -62,12 +62,22 @@ The image ships the text console only. Packages marked `@begonia` come from this
 > **To use X11 (the Xfce desktop), install these optional `@begonia` packages with it, otherwise it does not work** (Xorg does not start, the screen stays blank and the power key seems to do nothing):
 >
 > ```sh
-> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia
+> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11
 > ```
 >
 > - `device-xiaomi-begonia-x11@begonia`: graphics device setup for Xorg, **required**.
-> - `pulseaudio-utils-x11@begonia`: sound integration for the X session.
+> - `pulseaudio-utils-x11`: sound integration for the X session.
 > - Images after v0.1.0 already include these two; keeping them in the command does no harm.
+>
+> **Then install the PulseAudio patch** (the Bluetooth audio module; with the official one PulseAudio aborts at logout). Install it for Bluetooth headphones as well:
+>
+> ```sh
+> wget https://eyesblue.github.io/begonia-linux/apk/patches/aarch64/pulseaudio-bluez-17.0-r12.apk
+> sudo apk add ./pulseaudio-bluez-17.0-r12.apk && sudo apk add pulseaudio-bluez
+> rm pulseaudio-bluez-17.0-r12.apk
+> ```
+>
+> The patch is not in any repository and does not block official updates: once the official version is higher than this project's, `apk upgrade` switches to the official package. If the official package misbehaves, you can go back to this project's build and stay on it; see [Patched official packages](docs/PACKAGES.en.md#patched-official-packages).
 >
 > **To make the Xfce screen rotate with the phone**, also install the auto-rotation package (it pulls in python3 and iio-sensor-proxy, about 38 MiB):
 >
@@ -75,17 +85,17 @@ The image ships the text console only. Packages marked `@begonia` come from this
 > sudo apk add device-xiaomi-begonia-xfce4@begonia
 > ```
 >
-> This project's repository is tagged `@begonia`, and apk does not pull in its subpackages automatically; name them with `@begonia` as above. Bluetooth likewise: `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia`.
+> This project's repository is tagged `@begonia`, and apk does not pull in its subpackages automatically; name them with `@begonia` as above. Bluetooth: `sudo apk add bluez networkmanager-bluetooth`, plus the PulseAudio patch above for headphones.
 
 | Package | What it does | Install |
 | --- | --- | --- |
-| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` + the two `@begonia` packages above | Xfce on Xorg + LightDM. Without `device-xiaomi-begonia-x11@begonia` Xorg does not start. Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11@begonia` |
+| Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` + the two packages above | Xfce on Xorg + LightDM. Without `device-xiaomi-begonia-x11@begonia` Xorg does not start. Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11` |
 | `device-xiaomi-begonia-xfce4@begonia` | Rotates the Xfce display and touch with the phone orientation (no rotation lock). Without it the screen stays in portrait. | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
 | `onboard` | On-screen keyboard for Xfce (Alpine's build; 1.4.4.6 and later include the fix for the crash on udev events). | `sudo apk add onboard` |
-| `pulseaudio@begonia`, `pulseaudio-bluez@begonia` | Sound server with a fix for the abort at logout; needed for the Xfce volume control and Bluetooth headphones. | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
-| `bluez` + `networkmanager-bluetooth@begonia`, `pulseaudio-bluez@begonia` | Bluetooth pairing and management (`bluetoothctl`), Bluetooth networking and headphones. | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |
+| PulseAudio patch `pulseaudio-bluez` 17.0-r12 | Fixes the abort at logout of the official build (Bluetooth audio module). Install it with Xfce or for Bluetooth headphones. | See the commands in the note above |
+| `bluez`, `networkmanager-bluetooth` | Bluetooth pairing and management (`bluetoothctl`), Bluetooth networking; for headphones also install the PulseAudio patch above. | `sudo apk add bluez networkmanager-bluetooth` |
 | `iio-sensor-proxy` | Sensor service; `monitor-sensor` shows accelerometer, light, proximity and compass readings. | `sudo apk add iio-sensor-proxy` |
-| System and kernel updates | Newer kernel and device packages than the image. Rewrites the boot partition; keep the phone charging and reboot afterwards. Also updates the `@begonia` fixes. On v0.1.0 run `sudo apk update && sudo apk add device-xiaomi-begonia@begonia` once first. | `sudo begonia-upgrade` |
+| System and kernel updates | Newer kernel and device packages than the image. Rewrites the boot partition; keep the phone charging and reboot afterwards. Replaces the PulseAudio 17.0-r99 build of v0.1.0 with the official packages (the Bluetooth module with the patch). On v0.1.0 run `sudo apk update && sudo apk add device-xiaomi-begonia@begonia` once first. | `sudo begonia-upgrade` |
 
 ## Hardware support
 
