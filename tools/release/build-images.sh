@@ -7,7 +7,10 @@
 # password and the X11 subpackages (see below), add the @begonia repository and its public key to the rootfs,
 # export boot.img and the userdata image (Android sparse, for fastboot).
 # Needs img2simg (android-tools) on the VM. Then write vbmeta-disabled.img
-# and SHA256SUMS. Uses the pmbootstrap configuration of the VM (device
+# and SHA256SUMS. World entries of packages that the @begonia repository
+# has are written as name@begonia (see below); the package names come from
+# the APKINDEX of build-apk-repo.sh ($APKREPO, default ~/release/apk), so
+# build the repository first. Uses the pmbootstrap configuration of the VM (device
 # xiaomi-begonia, UI buffyboard, systemd, ssh_keys = False).
 set -eu
 
@@ -18,7 +21,15 @@ work=$($pmb config work)
 key=pmos@local-6b0d38fc.rsa.pub
 repo=https://eyesblue.github.io/begonia-linux/apk
 password=00000000
+apkrepo=${APKREPO:-$HOME/release/apk}
 mkdir -p "$out"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tar -xzOf "$apkrepo/aarch64/APKINDEX.tar.gz" APKINDEX |
+	sed -n 's/^P://p' | sort -u > "$tmp/begonia"
+test -s "$tmp/begonia" || {
+	echo "no APKINDEX in $apkrepo; run build-apk-repo.sh first" >&2; exit 1; }
 
 test "$($pmb config ssh_keys)" = False || {
 	echo "set ssh_keys = False in the pmbootstrap config first" >&2; exit 1; }
@@ -50,6 +61,19 @@ for panel in csot tianma; do
 	sudo install -m 0644 "$work/config_abuild/$key" "$mnt/etc/apk/keys/$key"
 	printf '@begonia %s\n' "$repo" | sudo tee "$mnt/etc/apk/repositories.d/begonia.list" >/dev/null
 	printf '%s\n' "$ver" | sudo tee "$mnt/etc/begonia-release" >/dev/null
+	# apk takes a tagged repository only for world entries with the tag,
+	# and dependencies do not inherit it. Write every installed package
+	# that the @begonia repository has as name@begonia (as begonia-upgrade
+	# does), so that "apk upgrade" updates them.
+	sed -n 's/^P://p' "$mnt/lib/apk/db/installed" > "$tmp/installed"
+	awk 'FILENAME == ARGV[1] { b[$0] = 1; next }
+		FILENAME == ARGV[2] { if ($0 in b) i[$0] = 1; next }
+		($0 in b) { w[$0 "@begonia"] = 1; delete i[$0]; next }
+		{ w[$0] = 1 }
+		END { for (p in i) w[p "@begonia"] = 1; for (x in w) print x }' \
+		"$tmp/begonia" "$tmp/installed" "$mnt/etc/apk/world" |
+		LC_ALL=C sort > "$tmp/world"
+	sudo install -m 0644 "$tmp/world" "$mnt/etc/apk/world"
 	sudo umount "$mnt"; rmdir "$mnt"
 	# The mount above makes the last mount time newer than the last check
 	# time. The initramfs only runs "e2fsck -p" (skipped on a clean fs),

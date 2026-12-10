@@ -69,6 +69,8 @@ sudo begonia-upgrade
 
 `begonia-upgrade` 由 `device-xiaomi-begonia` 7-r27 起提供，登入時也會提示。它會把已安裝、而且 `@begonia` 套件庫有提供的套件，在 world 裡改寫成 `名稱@begonia`，再執行 `apk upgrade`。只用 `sudo apk upgrade` 的話，world 裡沒有標籤的套件（例如 v0.1.0 映像內建的 device、kernel）不會升到套件庫裡的新版，原因見 [docs/30](30-套件庫標籤與修正包更新-2026-12-09.md)。
 
+v0.1.0 之後的映像已把這些套件預先以 `@begonia` 寫進 world，`sudo apk update && sudo apk upgrade` 也會更新；`begonia-upgrade` 可順便補上之後新裝的套件。
+
 v0.1.0 映像還沒有這個指令，先執行一次：
 
 ```sh

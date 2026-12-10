@@ -69,6 +69,8 @@ sudo begonia-upgrade
 
 `begonia-upgrade` comes with `device-xiaomi-begonia` 7-r27 and is also mentioned at login. It rewrites every installed package that the `@begonia` repository provides as `name@begonia` in world, then runs `apk upgrade`. A plain `sudo apk upgrade` leaves untagged world entries (such as the device and kernel packages of the v0.1.0 image) at their installed version; see [docs/30](30-套件庫標籤與修正包更新-2026-12-09.md) (Chinese).
 
+Images after v0.1.0 already have these packages written as `@begonia` in world, so `sudo apk update && sudo apk upgrade` updates them too; `begonia-upgrade` also covers packages installed later.
+
 The v0.1.0 image does not have the command yet; run once:
 
 ```sh
