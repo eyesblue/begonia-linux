@@ -5,7 +5,7 @@
 本頁涵蓋預製映像的文字主控台（`postmarketos-ui-buffyboard`）、選裝的 Xfce 桌面、本專案自己寫的使用者空間機制與清查結果、「修正要寫回 pmaports」的原則，以及與 ZenFone 5Z（Z01R）共用使用者空間的評估。
 電源鍵在 kernel 端的驅動與 keyd 設定細節見 [觸控、按鍵與感測器](INPUT-SENSORS.md) 的 KEY-01～04。
 
-目前版本：`device-xiaomi-begonia` 7-r25（`-buffyboard`、`-x11`、`-xfce4` 子套件）、buffybox 3.6.0-r2、`postmarketos-ui-buffyboard` 4-r2；onboard 已改回 Alpine 官方 1.4.4.6-r0（UI-15）。
+目前版本：`device-xiaomi-begonia` 7-r27（`-buffyboard`、`-x11`、`-xfce4` 子套件）、buffybox 3.6.0-r2、`postmarketos-ui-buffyboard` 4-r2；onboard 已改回 Alpine 官方 1.4.4.6-r0（UI-15）。
 
 ## 現況一覽
 
@@ -25,6 +25,7 @@
 | 使用者自裝測試工具（RustDesk 等） | 🚫 不放進發布映像 | — | docs/29 |
 | 「越來越慢」回報與 journal 大小 | ✅ 已診斷 | 見 UI-19 | docs/11、14 |
 | 首次開機 plymouthd 結束時 SIGSEGV | 🚫 維持原狀（上游 plymouth bug，無功能影響） | 見 UI-20 | 2026-12-09 v0.1.0 實機 |
+| 登入提示與 `@begonia` 套件更新 | ✅ 可用 | `begonia-upgrade`、`/etc/profile.d/begonia-update-hint.sh`（7-r27） | UI-21 |
 
 ## 硬體與驅動
 
@@ -333,6 +334,18 @@
 | 驗證 | 2026-12-09：一般開機 12 次 0 次當機；模擬首次開機 1 次即當機並取得 core。測試用的 drop-in（`plymouth-quit.service.d/zz-begonia-gdb.conf`）與 gdb 已移除。 |
 | 狀態 | 🚫 維持原狀（上游 bug）。可考慮回報上游，需使用者同意。 |
 | 原始紀錄 | 本頁（2026-12-09 調查，未另立 docs 編號） |
+
+### UI-21 登入提示與 `begonia-upgrade`（`@begonia` 套件不會隨 `apk upgrade` 更新）
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | 套件庫以 `@begonia` 標籤設定。apk 只替 world 裡帶 `@begonia` 的條目從這個庫選版本，依賴不會沿用標籤；v0.1.0 映像的 world 沒有標籤，`sudo apk upgrade` 不會更新 device、kernel、韌體、NetworkManager、PulseAudio（實測見 docs/30）。使用者登入後也沒有任何設定網路的提示。 |
+| 解法 | device 套件新增 `/usr/bin/begonia-upgrade`：取出 `/etc/apk` 裡 `@begonia` 的網址，`apk update` 後用 `apk query --from none --repository <URL> --summarize name '*'` 列出庫裡的套件，已安裝的以 `名稱@begonia` 加進 world，再 `apk upgrade`；不是 root 時自動經 sudo 重新執行。`/etc/profile.d/begonia-update-hint.sh` 在登入時印兩行英文提示（`sudo nmtui` 設定 Wi-Fi、`sudo begonia-upgrade` 更新）；用英文是因為 VT 主控台顯示不了中文。 |
+| 只印一次 | `/etc/environment` 設了 `ENV=/etc/profile`，ash 登入時會讀兩次 `/etc/profile`，每個互動 ash（例如 Xfce 終端機）也會讀。所以只在互動的登入 shell（`$0` 以 `-` 開頭）印，並用不匯出的 `_begonia_hint` 變數避免重複。 |
+| 補丁／套件 | `device-xiaomi-begonia` 7-r27；pmaports begonia-release `bef61147ea`、begonia-7.4 `782deac309`；repo `pmaports-patches/linux-7.4/0031` |
+| 上游查證 | `/etc/motd` 屬於 `postmarketos-baselayout`（套件不能覆寫）；PAM 沒有 `pam_motd`，沒有 motd.d；systemd `shell.welcome` 要逐一設定登入服務的 credential；apk-tools 沒有讓依賴沿用標籤的選項；pmOS／Nura 沒有對應的提示或更新工具。 |
+| 驗證 | 2026-12-10 手機（v0.1.0 安裝後的 world）：`begonia-upgrade` 結束碼 0，46 個套件改成 `@begonia`，`apk upgrade` 正常完成。SSH 登入印出兩行一次；登入後再開 `ash -i` 不印。 |
+| 狀態 | ✅ 可用 |
 
 ## 試過但不採用的做法
 

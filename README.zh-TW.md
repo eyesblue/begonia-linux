@@ -79,7 +79,7 @@ fastboot reboot
 | `bluez` ＋ `networkmanager-bluetooth@begonia`、`pulseaudio-bluez@begonia` | 藍牙配對與管理（`bluetoothctl`）、藍牙網路與藍牙耳機。 | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |
 | `iio-sensor-proxy` | 感測器服務，`monitor-sensor` 可看加速度、光感、距離、磁力讀值。 | `sudo apk add iio-sensor-proxy` |
 | `fcitx5-chewing`、`font-noto-cjk` | Xfce 下的注音輸入與中文字型。 | `sudo apk add fcitx5 fcitx5-chewing fcitx5-gtk font-noto-cjk` |
-| 系統與 kernel 更新 | 取得比映像更新的 kernel 與裝置套件。會改寫開機分割區，請接著電源，完成後重開。 | `sudo apk update && sudo apk upgrade` |
+| 系統與 kernel 更新 | 取得比映像更新的 kernel 與裝置套件。會改寫開機分割區，請接著電源，完成後重開。會一併更新 `@begonia` 修正包。v0.1.0 請先執行一次 `sudo apk update && sudo apk add device-xiaomi-begonia@begonia`。 | `sudo begonia-upgrade` |
 
 各套件的詳細作用、內建套件清單、切換面板版本，見 [套件說明](docs/PACKAGES.md)。
 

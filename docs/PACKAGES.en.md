@@ -61,10 +61,18 @@ On the phone (console or SSH):
    This is a tagged repository: apk only takes packages from it when the name is written with `@begonia`, and **does not pull in its subpackages automatically** (install_if). Name the subpackages you need explicitly; see the X11 and Bluetooth note in section 3.
 4. **Update the index**: `sudo apk update`. The output must include `eyesblue.github.io/begonia-linux/apk` and must not show `UNTRUSTED signature`.
 
-To update all packages afterwards:
+To update all packages afterwards, including the `@begonia` fixes:
 
 ```sh
-sudo apk update && sudo apk upgrade
+sudo begonia-upgrade
+```
+
+`begonia-upgrade` comes with `device-xiaomi-begonia` 7-r27 and is also mentioned at login. It rewrites every installed package that the `@begonia` repository provides as `name@begonia` in world, then runs `apk upgrade`. A plain `sudo apk upgrade` leaves untagged world entries (such as the device and kernel packages of the v0.1.0 image) at their installed version; see [docs/30](30-套件庫標籤與修正包更新-2026-12-09.md) (Chinese).
+
+The v0.1.0 image does not have the command yet; run once:
+
+```sh
+sudo apk update && sudo apk add device-xiaomi-begonia@begonia && sudo begonia-upgrade
 ```
 
 Kernel and device package updates rewrite the `boot` partition, so keep the phone on power and reboot when it finishes.

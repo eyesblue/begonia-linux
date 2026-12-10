@@ -78,7 +78,7 @@ The image ships the text console only. Packages marked `@begonia` come from this
 | `pulseaudio@begonia`, `pulseaudio-bluez@begonia` | Sound server with a fix for the abort at logout; needed for the Xfce volume control and Bluetooth headphones. | `sudo apk add pulseaudio@begonia pulseaudio-bluez@begonia` |
 | `bluez` + `networkmanager-bluetooth@begonia`, `pulseaudio-bluez@begonia` | Bluetooth pairing and management (`bluetoothctl`), Bluetooth networking and headphones. | `sudo apk add bluez networkmanager-bluetooth@begonia pulseaudio-bluez@begonia` |
 | `iio-sensor-proxy` | Sensor service; `monitor-sensor` shows accelerometer, light, proximity and compass readings. | `sudo apk add iio-sensor-proxy` |
-| System and kernel updates | Newer kernel and device packages than the image. Rewrites the boot partition; keep the phone charging and reboot afterwards. | `sudo apk update && sudo apk upgrade` |
+| System and kernel updates | Newer kernel and device packages than the image. Rewrites the boot partition; keep the phone charging and reboot afterwards. Also updates the `@begonia` fixes. On v0.1.0 run `sudo apk update && sudo apk add device-xiaomi-begonia@begonia` once first. | `sudo begonia-upgrade` |
 
 ## Hardware support
 

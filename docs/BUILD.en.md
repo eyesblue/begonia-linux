@@ -8,7 +8,7 @@ This page explains how to download this project's Nura (postmarketOS) package re
 
 | Content | Location | Description |
 | --- | --- | --- |
-| Package recipes (pmaports) | Branch [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | Official Nura pmaports `main` plus this project's 9 commits (the 9th drops temp/onboard). **Building an image needs only this branch**; the kernel patches are all inside the recipes |
+| Package recipes (pmaports) | Branch [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | Official Nura pmaports `main` plus this project's 10 commits (the 9th drops temp/onboard, the 10th adds the login hints and `begonia-upgrade`). **Building an image needs only this branch**; the kernel patches are all inside the recipes |
 | Recipe snapshot | [`packages/`](../packages/) on this branch | A copy of the package directories kept in sync with `begonia/pmaports`, for easy browsing and comparison |
 | Kernel source tree | Branch [`begonia/kernel`](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) | A Linux v7.4-rc5 snapshot plus all begonia patches (one commit per patch), for reading, bisecting, or building the kernel on its own |
 | Past patches | [`pmaports-patches/`](../pmaports-patches/) | Patches exported from pmaports at each revision during development, in folders by kernel series |

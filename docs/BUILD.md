@@ -8,7 +8,7 @@
 
 | 內容 | 位置 | 說明 |
 | --- | --- | --- |
-| 套件配方（pmaports） | 分支 [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | 官方 Nura pmaports `main` 加上本專案的 9 個 commit（第 9 個移除 temp/onboard）。**建置映像只需要這個分支**，kernel 補丁都在配方裡 |
+| 套件配方（pmaports） | 分支 [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | 官方 Nura pmaports `main` 加上本專案的 10 個 commit（第 9 個移除 temp/onboard，第 10 個加入登入提示與 `begonia-upgrade`）。**建置映像只需要這個分支**，kernel 補丁都在配方裡 |
 | 配方快照 | 本分支 [`packages/`](../packages/) | 與 `begonia/pmaports` 同步的套件目錄副本，方便直接瀏覽與比對 |
 | Kernel 原始碼樹 | 分支 [`begonia/kernel`](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) | Linux v7.4-rc5 快照加上全部 begonia 補丁（每個補丁一個 commit），方便閱讀、bisect 或單獨編 kernel |
 | 歷次補丁 | [`pmaports-patches/`](../pmaports-patches/) | 開發過程中每次改版從 pmaports 匯出的補丁，依 kernel 系列分資料夾 |

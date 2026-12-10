@@ -177,6 +177,7 @@
 | 12-09 | device | 7-r26 | UCM 新增聽筒 `Earpiece`；在場測試聲音清楚 | [AUDIO](AUDIO.md) AUD-20 |
 | 12-09 | （發布） | v0.1.0 | 預製映像（kernel r4、device r26）；修正映像腳本（sparse、loop、avbtool、首次開機 rootfs 擴展）；CSOT 刷測通過 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md)、[RELEASE.md](../RELEASE.md) |
 | 12-09 | temp/onboard | 移除 | 上游 v1.4.4-6／Alpine 1.4.4.6-r0 已含 GIL 修正；pmaports `6bfc00da38` | [USERSPACE](USERSPACE.md) UI-15 |
+| 12-10 | device-xiaomi-begonia | 7-r27 | 登入提示（nmtui、更新指令）；新增 `begonia-upgrade` 更新 `@begonia` 套件；pmaports `bef61147ea` | [USERSPACE](USERSPACE.md) UI-21 |
 
 ## 試過但不採用的做法
 
