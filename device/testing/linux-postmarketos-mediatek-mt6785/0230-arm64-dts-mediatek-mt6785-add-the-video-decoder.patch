@@ -1,0 +1,56 @@
+From c31577a1645591643ced09e7e0cb1dff85f3cdda Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 11 Dec 2026 22:40:50 +0800
+Subject: [PATCH 230/231] arm64: dts: mediatek: mt6785: add the video decoder
+
+Add the video decoder on larb2 behind the multimedia IOMMU. It has no
+co-processor; the firmware-free mode of the MediaTek vcodec driver
+programs it from the host.
+
+The node is the decoder part of masterxq/linux 7.3 commit f3de2130b1
+("arm64: dts: mediatek: mt6785: add the video codecs and the JPEG
+encoder"). The VDEC power domain keeps the subsys clocks it already has
+here (vdec main and larb1 gates, see 0146), so the domain still powers off
+cleanly; the decoder takes the main gate as well, which is refcounted.
+The encoder and the JPEG encoder are not part of this backport.
+---
+ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+index 066f527f6b..3af5c8d0c1 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+@@ -2051,6 +2051,29 @@ larb2: larb@16010000 {
+ 			power-domains = <&spm MT6785_POWER_DOMAIN_VDEC>;
+ 		};
+ 
++		vcodec_dec: video-codec@16020000 {
++			compatible = "mediatek,mt6785-vcodec-dec";
++			reg = <0 0x16020000 0 0x10000>;
++			interrupts = <GIC_SPI 329 IRQ_TYPE_LEVEL_LOW>;
++			clocks = <&vdecsys CLK_VDEC_MAIN>;
++			clock-names = "vdec";
++			power-domains = <&spm MT6785_POWER_DOMAIN_VDEC>;
++			iommus = <&iommu M4U_PORT_VDEC_MC_EXT>,
++				 <&iommu M4U_PORT_VDEC_UFO_EXT>,
++				 <&iommu M4U_PORT_VDEC_PP_EXT>,
++				 <&iommu M4U_PORT_VDEC_PRED_RD_EXT>,
++				 <&iommu M4U_PORT_VDEC_PRED_WR_EXT>,
++				 <&iommu M4U_PORT_VDEC_PPWRAP_EXT>,
++				 <&iommu M4U_PORT_VDEC_TILE_EXT>,
++				 <&iommu M4U_PORT_VDEC_VLD_EXT>,
++				 <&iommu M4U_PORT_VDEC_VLD2_EXT>,
++				 <&iommu M4U_PORT_VDEC_AVC_MV_EXT>,
++				 <&iommu M4U_PORT_VDEC_UFO_ENC_EXT>,
++				 <&iommu M4U_PORT_VDEC_RG_CTRL_DMA_EXT>;
++			mediatek,vdecsys = <&vdecsys>;
++			status = "disabled";
++		};
++
+ 		vencsys: clock-controller@17000000 {
+ 			compatible = "mediatek,mt6785-vencsys", "syscon";
+ 			reg = <0 0x17000000 0 0x1000>;
+-- 
+2.43.0
+

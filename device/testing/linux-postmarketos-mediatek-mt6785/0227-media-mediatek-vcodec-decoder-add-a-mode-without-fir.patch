@@ -1,0 +1,1310 @@
+From cefc19f024a463ff909e962d2b1eb97cfa6d7e07 Mon Sep 17 00:00:00 2001
+From: masterxq <masterxq@users.noreply.github.com>
+Date: Tue, 24 Nov 2026 05:53:05 +0100
+Subject: [PATCH 227/231] media: mediatek: vcodec: decoder: add a mode without
+ firmware
+
+On MT6785 no coprocessor runs next to the video decoder: the host
+programs the decoder registers for each picture. The decoder is of the
+same generation as the MT8183 one (same blocks, same MM21 output, same
+motion vector buffers), so the stateless driver fits, with the host
+writing the registers instead of passing the parameters to a firmware.
+
+Add a platform data flag for such decoders and the common code they need:
+probe without VPU or SCP, direct access to the codec specific register
+blocks, the capture buffer held for field pairs, a frame size change
+while streaming, up to 64 capture buffers, the packed 10-bit capture
+pitches, and a stateful node in front of the register decoders for
+formats without a stateless interface.
+
+(cherry picked from commit 5205e7b346f95a681ee58e705a57f0396d7e96cb)
+---
+ .../platform/mediatek/vcodec/decoder/Makefile |   1 +
+ .../mediatek/vcodec/decoder/mtk_vcodec_dec.c  | 141 ++++++++++------
+ .../mediatek/vcodec/decoder/mtk_vcodec_dec.h  |  20 +++
+ .../vcodec/decoder/mtk_vcodec_dec_direct.c    | 123 ++++++++++++++
+ .../vcodec/decoder/mtk_vcodec_dec_direct.h    |  66 ++++++++
+ .../vcodec/decoder/mtk_vcodec_dec_drv.c       | 154 +++++++++++++++---
+ .../vcodec/decoder/mtk_vcodec_dec_drv.h       |  14 ++
+ .../vcodec/decoder/mtk_vcodec_dec_stateful.c  |  95 ++++++++++-
+ .../vcodec/decoder/mtk_vcodec_dec_stateless.c |  71 +++++++-
+ 9 files changed, 608 insertions(+), 77 deletions(-)
+ create mode 100644 drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.c
+ create mode 100644 drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.h
+
+diff --git a/drivers/media/platform/mediatek/vcodec/decoder/Makefile b/drivers/media/platform/mediatek/vcodec/decoder/Makefile
+index 904cd22def..cc536c6965 100644
+--- a/drivers/media/platform/mediatek/vcodec/decoder/Makefile
++++ b/drivers/media/platform/mediatek/vcodec/decoder/Makefile
+@@ -21,5 +21,6 @@ mtk-vcodec-dec-y := vdec/vdec_h264_if.o \
+ 		mtk_vcodec_dec_stateful.o \
+ 		mtk_vcodec_dec_stateless.o \
+ 		mtk_vcodec_dec_pm.o \
++		mtk_vcodec_dec_direct.o \
+ 
+ mtk-vcodec-dec-hw-y := mtk_vcodec_dec_hw.o
+diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c
+index d76e891f78..4edb41561e 100644
+--- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c
++++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c
+@@ -35,7 +35,7 @@ mtk_vdec_find_format(struct v4l2_format *f,
+ 
+ static bool mtk_vdec_get_cap_fmt(struct mtk_vcodec_dec_ctx *ctx, int format_index)
+ {
+-	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->dev->vdec_pdata;
++	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->vdec_pdata;
+ 	const struct mtk_video_fmt *fmt;
+ 	struct mtk_q_data *q_data;
+ 	int num_frame_count = 0, i;
+@@ -132,35 +132,15 @@ static int stateless_try_decoder_cmd(struct file *file, void *priv, struct v4l2_
+ 
+ static int stateless_decoder_cmd(struct file *file, void *priv, struct v4l2_decoder_cmd *cmd)
+ {
+-	struct mtk_vcodec_dec_ctx *ctx = file_to_dec_ctx(file);
+-	int ret;
+-
+-	ret = v4l2_m2m_ioctl_stateless_try_decoder_cmd(file, priv, cmd);
+-	if (ret)
+-		return ret;
+-
+-	mtk_v4l2_vdec_dbg(3, ctx, "decoder cmd=%u", cmd->cmd);
+-	switch (cmd->cmd) {
+-	case V4L2_DEC_CMD_FLUSH:
+-		/*
+-		 * If the flag of the output buffer is equals V4L2_BUF_FLAG_M2M_HOLD_CAPTURE_BUF,
+-		 * this command will prevent dequeueing the capture buffer containing the last
+-		 * decoded frame. Or do nothing
+-		 */
+-		break;
+-	default:
+-		mtk_v4l2_vdec_err(ctx, "invalid stateless decoder cmd=%u", cmd->cmd);
+-		return -EINVAL;
+-	}
+-
+-	return 0;
++	/* V4L2_DEC_CMD_FLUSH: release a held capture buffer */
++	return v4l2_m2m_ioctl_stateless_decoder_cmd(file, priv, cmd);
+ }
+ 
+ static int vidioc_try_decoder_cmd(struct file *file, void *priv, struct v4l2_decoder_cmd *cmd)
+ {
+ 	struct mtk_vcodec_dec_ctx *ctx = file_to_dec_ctx(file);
+ 
+-	if (ctx->dev->vdec_pdata->uses_stateless_api)
++	if (ctx->vdec_pdata->uses_stateless_api)
+ 		return stateless_try_decoder_cmd(file, priv, cmd);
+ 
+ 	return stateful_try_decoder_cmd(file, priv, cmd);
+@@ -170,7 +150,7 @@ static int vidioc_decoder_cmd(struct file *file, void *priv, struct v4l2_decoder
+ {
+ 	struct mtk_vcodec_dec_ctx *ctx = file_to_dec_ctx(file);
+ 
+-	if (ctx->dev->vdec_pdata->uses_stateless_api)
++	if (ctx->vdec_pdata->uses_stateless_api)
+ 		return stateless_decoder_cmd(file, priv, cmd);
+ 
+ 	return stateful_decoder_cmd(file, priv, cmd);
+@@ -199,7 +179,7 @@ void mtk_vcodec_dec_set_default_params(struct mtk_vcodec_dec_ctx *ctx)
+ 	ctx->m2m_ctx->q_lock = &ctx->dev->dev_mutex;
+ 	ctx->fh.m2m_ctx = ctx->m2m_ctx;
+ 	ctx->fh.ctrl_handler = &ctx->ctrl_hdl;
+-	INIT_WORK(&ctx->decode_work, ctx->dev->vdec_pdata->worker);
++	INIT_WORK(&ctx->decode_work, ctx->vdec_pdata->worker);
+ 	ctx->colorspace = V4L2_COLORSPACE_REC709;
+ 	ctx->ycbcr_enc = V4L2_YCBCR_ENC_DEFAULT;
+ 	ctx->quantization = V4L2_QUANTIZATION_DEFAULT;
+@@ -209,7 +189,7 @@ void mtk_vcodec_dec_set_default_params(struct mtk_vcodec_dec_ctx *ctx)
+ 	memset(q_data, 0, sizeof(struct mtk_q_data));
+ 	q_data->visible_width = DFT_CFG_WIDTH;
+ 	q_data->visible_height = DFT_CFG_HEIGHT;
+-	q_data->fmt = ctx->dev->vdec_pdata->default_out_fmt;
++	q_data->fmt = ctx->vdec_pdata->default_out_fmt;
+ 	q_data->field = V4L2_FIELD_NONE;
+ 
+ 	q_data->sizeimage[0] = DFT_CFG_WIDTH * DFT_CFG_HEIGHT;
+@@ -221,7 +201,7 @@ void mtk_vcodec_dec_set_default_params(struct mtk_vcodec_dec_ctx *ctx)
+ 	q_data->visible_height = DFT_CFG_HEIGHT;
+ 	q_data->coded_width = DFT_CFG_WIDTH;
+ 	q_data->coded_height = DFT_CFG_HEIGHT;
+-	q_data->fmt = ctx->dev->vdec_pdata->default_cap_fmt;
++	q_data->fmt = ctx->vdec_pdata->default_cap_fmt;
+ 	q_data->field = V4L2_FIELD_NONE;
+ 
+ 	q_data->sizeimage[0] = q_data->coded_width * q_data->coded_height;
+@@ -273,7 +253,7 @@ static int vidioc_vdec_subscribe_evt(struct v4l2_fh *fh,
+ {
+ 	struct mtk_vcodec_dec_ctx *ctx = fh_to_dec_ctx(fh);
+ 
+-	if (ctx->dev->vdec_pdata->uses_stateless_api)
++	if (ctx->vdec_pdata->uses_stateless_api)
+ 		return v4l2_ctrl_subscribe_event(fh, sub);
+ 
+ 	switch (sub->type) {
+@@ -307,8 +287,18 @@ static int vidioc_try_fmt(struct mtk_vcodec_dec_ctx *ctx, struct v4l2_format *f,
+ 		pix_fmt_mp->num_planes = 1;
+ 		pix_fmt_mp->plane_fmt[0].bytesperline = 0;
+ 	} else if (f->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
++		unsigned int walign = 6, halign = 6;
+ 		int tmp_w, tmp_h;
+ 
++		/*
++		 * The tile rows of a decoder without firmware follow the
++		 * coded width: align to the 16x32 tiles of MM21 only.
++		 */
++		if (ctx->vdec_pdata->direct) {
++			walign = 4;
++			halign = 5;
++		}
++
+ 		/*
+ 		 * Find next closer width align 64, height align 64, size align
+ 		 * 64 rectangle
+@@ -317,16 +307,16 @@ static int vidioc_try_fmt(struct mtk_vcodec_dec_ctx *ctx, struct v4l2_format *f,
+ 		 */
+ 		tmp_w = pix_fmt_mp->width;
+ 		tmp_h = pix_fmt_mp->height;
+-		v4l_bound_align_image(&pix_fmt_mp->width, MTK_VDEC_MIN_W, frmsize->max_width, 6,
+-				      &pix_fmt_mp->height, MTK_VDEC_MIN_H, frmsize->max_height, 6,
+-				      9);
++		v4l_bound_align_image(&pix_fmt_mp->width, MTK_VDEC_MIN_W, frmsize->max_width,
++				      walign, &pix_fmt_mp->height, MTK_VDEC_MIN_H,
++				      frmsize->max_height, halign, 9);
+ 
+ 		if (pix_fmt_mp->width < tmp_w &&
+-		    (pix_fmt_mp->width + 64) <= frmsize->max_width)
+-			pix_fmt_mp->width += 64;
++		    (pix_fmt_mp->width + BIT(walign)) <= frmsize->max_width)
++			pix_fmt_mp->width += BIT(walign);
+ 		if (pix_fmt_mp->height < tmp_h &&
+-		    (pix_fmt_mp->height + 64) <= frmsize->max_height)
+-			pix_fmt_mp->height += 64;
++		    (pix_fmt_mp->height + BIT(halign)) <= frmsize->max_height)
++			pix_fmt_mp->height += BIT(halign);
+ 
+ 		mtk_v4l2_vdec_dbg(0, ctx,
+ 				  "before resize wxh=%dx%d, after resize wxh=%dx%d, sizeimage=%d",
+@@ -344,6 +334,14 @@ static int vidioc_try_fmt(struct mtk_vcodec_dec_ctx *ctx, struct v4l2_format *f,
+ 			pix_fmt_mp->plane_fmt[1].bytesperline =
+ 				pix_fmt_mp->width;
+ 		}
++		if (fmt->fourcc == V4L2_PIX_FMT_MT2110T || fmt->fourcc == V4L2_PIX_FMT_MT2110R) {
++			pix_fmt_mp->plane_fmt[0].bytesperline = pix_fmt_mp->width * 5 / 4;
++			pix_fmt_mp->plane_fmt[0].sizeimage =
++				pix_fmt_mp->width * pix_fmt_mp->height * 5 / 4;
++			pix_fmt_mp->plane_fmt[1].bytesperline = pix_fmt_mp->width * 5 / 4;
++			pix_fmt_mp->plane_fmt[1].sizeimage =
++				pix_fmt_mp->width * pix_fmt_mp->height * 5 / 8;
++		}
+ 	}
+ 
+ 	pix_fmt_mp->flags = 0;
+@@ -355,7 +353,7 @@ static int vidioc_try_fmt_vid_cap_mplane(struct file *file, void *priv,
+ {
+ 	const struct mtk_video_fmt *fmt;
+ 	struct mtk_vcodec_dec_ctx *ctx = file_to_dec_ctx(file);
+-	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->dev->vdec_pdata;
++	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->vdec_pdata;
+ 
+ 	fmt = mtk_vdec_find_format(f, dec_pdata);
+ 	if (!fmt) {
+@@ -373,7 +371,7 @@ static int vidioc_try_fmt_vid_out_mplane(struct file *file, void *priv,
+ 	struct v4l2_pix_format_mplane *pix_fmt_mp = &f->fmt.pix_mp;
+ 	const struct mtk_video_fmt *fmt;
+ 	struct mtk_vcodec_dec_ctx *ctx = file_to_dec_ctx(file);
+-	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->dev->vdec_pdata;
++	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->vdec_pdata;
+ 
+ 	fmt = mtk_vdec_find_format(f, dec_pdata);
+ 	if (!fmt) {
+@@ -469,7 +467,7 @@ static int vidioc_vdec_s_fmt(struct file *file, void *priv,
+ 	struct mtk_q_data *q_data;
+ 	int ret = 0;
+ 	const struct mtk_video_fmt *fmt;
+-	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->dev->vdec_pdata;
++	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->vdec_pdata;
+ 
+ 	mtk_v4l2_vdec_dbg(3, ctx, "[%d]", ctx->id);
+ 
+@@ -491,10 +489,15 @@ static int vidioc_vdec_s_fmt(struct file *file, void *priv,
+ 
+ 	/*
+ 	 * Setting CAPTURE format after CAPTURE buffers are allocated is
+-	 * invalid.
++	 * invalid, except for a new size on a stateless decoder without
++	 * firmware: buffers of the old size stay references, new ones are
++	 * added with VIDIOC_CREATE_BUFS, and each keeps the layout it was
++	 * queued with.
+ 	 */
+ 	if ((f->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) &&
+-	    vb2_is_busy(&ctx->m2m_ctx->cap_q_ctx.q)) {
++	    vb2_is_busy(&ctx->m2m_ctx->cap_q_ctx.q) &&
++	    !(dec_pdata->direct && dec_pdata->uses_stateless_api &&
++	      pix_mp->pixelformat == ctx->q_data[MTK_Q_DATA_DST].fmt->fourcc)) {
+ 		mtk_v4l2_vdec_err(ctx, "cap_q_ctx buffers already requested");
+ 		ret = -EBUSY;
+ 	}
+@@ -577,6 +580,11 @@ static int vidioc_vdec_s_fmt(struct file *file, void *priv,
+ 				ctx->picinfo.buf_w;
+ 		}
+ 
++		if (ctx->q_data[MTK_Q_DATA_DST].fmt->fourcc == V4L2_PIX_FMT_MT2110T ||
++		    ctx->q_data[MTK_Q_DATA_DST].fmt->fourcc == V4L2_PIX_FMT_MT2110R) {
++			ctx->q_data[MTK_Q_DATA_DST].bytesperline[0] = ctx->picinfo.buf_w * 5 / 4;
++			ctx->q_data[MTK_Q_DATA_DST].bytesperline[1] = ctx->picinfo.buf_w * 5 / 4;
++		}
+ 		ctx->q_data[MTK_Q_DATA_DST].coded_width = ctx->picinfo.buf_w;
+ 		ctx->q_data[MTK_Q_DATA_DST].coded_height = ctx->picinfo.buf_h;
+ 		mtk_v4l2_vdec_dbg(2, ctx,
+@@ -595,7 +603,7 @@ static int vidioc_enum_framesizes(struct file *file, void *priv,
+ {
+ 	int i = 0;
+ 	struct mtk_vcodec_dec_ctx *ctx = file_to_dec_ctx(file);
+-	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->dev->vdec_pdata;
++	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->vdec_pdata;
+ 
+ 	if (fsize->index != 0)
+ 		return -EINVAL;
+@@ -627,7 +635,7 @@ static int vidioc_enum_fmt(struct file *file, struct v4l2_fmtdesc *f,
+ 			   bool output_queue)
+ {
+ 	struct mtk_vcodec_dec_ctx *ctx = file_to_dec_ctx(file);
+-	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->dev->vdec_pdata;
++	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->vdec_pdata;
+ 	const struct mtk_video_fmt *fmt;
+ 	int i, j = 0;
+ 
+@@ -696,6 +704,11 @@ static int vidioc_vdec_g_fmt(struct file *file, void *priv,
+ 		q_data->sizeimage[1] = ctx->picinfo.fb_sz[1];
+ 		q_data->bytesperline[0] = ctx->last_decoded_picinfo.buf_w;
+ 		q_data->bytesperline[1] = ctx->last_decoded_picinfo.buf_w;
++		if (q_data->fmt->fourcc == V4L2_PIX_FMT_MT2110T ||
++		    q_data->fmt->fourcc == V4L2_PIX_FMT_MT2110R) {
++			q_data->bytesperline[0] = ctx->last_decoded_picinfo.buf_w * 5 / 4;
++			q_data->bytesperline[1] = ctx->last_decoded_picinfo.buf_w * 5 / 4;
++		}
+ 		q_data->coded_width = ctx->picinfo.buf_w;
+ 		q_data->coded_height = ctx->picinfo.buf_h;
+ 		ctx->last_decoded_picinfo.cap_fourcc = q_data->fmt->fourcc;
+@@ -797,6 +810,8 @@ int vb2ops_vdec_queue_setup(struct vb2_queue *vq, unsigned int *nbuffers,
+ int vb2ops_vdec_buf_prepare(struct vb2_buffer *vb)
+ {
+ 	struct mtk_vcodec_dec_ctx *ctx = vb2_get_drv_priv(vb->vb2_queue);
++	struct vb2_v4l2_buffer *vb2_v4l2 = to_vb2_v4l2_buffer(vb);
++	struct mtk_video_dec_buf *buf;
+ 	struct mtk_q_data *q_data;
+ 	int i;
+ 
+@@ -815,6 +830,15 @@ int vb2ops_vdec_buf_prepare(struct vb2_buffer *vb)
+ 			vb2_set_plane_payload(vb, i, q_data->sizeimage[i]);
+ 	}
+ 
++	/* the capture layout this buffer is filled with, and no picture yet */
++	if (!V4L2_TYPE_IS_OUTPUT(vb->type)) {
++		buf = container_of(vb2_v4l2, struct mtk_video_dec_buf, m2m_buf.vb);
++		buf->frame_buffer.buf_w = q_data->coded_width;
++		buf->frame_buffer.buf_h = q_data->coded_height;
++		buf->frame_buffer.pic_w = 0;
++		buf->frame_buffer.pic_h = 0;
++	}
++
+ 	return 0;
+ }
+ 
+@@ -909,7 +933,7 @@ void vb2ops_vdec_stop_streaming(struct vb2_queue *q)
+ 				  ctx->last_decoded_picinfo.buf_w,
+ 				  ctx->last_decoded_picinfo.buf_h);
+ 
+-		ret = ctx->dev->vdec_pdata->flush_decoder(ctx);
++		ret = ctx->vdec_pdata->flush_decoder(ctx);
+ 		if (ret)
+ 			mtk_v4l2_vdec_err(ctx, "DecodeFinal failed, ret=%d", ret);
+ 	}
+@@ -964,6 +988,21 @@ const struct v4l2_m2m_ops mtk_vdec_m2m_ops = {
+ 	.job_abort	= m2mops_vdec_job_abort,
+ };
+ 
++static int vidioc_vdec_remove_bufs(struct file *file, void *priv,
++				   struct v4l2_remove_buffers *d)
++{
++	struct mtk_vcodec_dec_ctx *ctx = file_to_dec_ctx(file);
++
++	/*
++	 * A capture buffer may be the reference of a decode that is already
++	 * running or scheduled: let it finish before the buffer goes away.
++	 */
++	if (V4L2_TYPE_IS_CAPTURE(d->type))
++		flush_work(&ctx->decode_work);
++
++	return v4l2_m2m_ioctl_remove_bufs(file, priv, d);
++}
++
+ const struct v4l2_ioctl_ops mtk_vdec_ioctl_ops = {
+ 	.vidioc_streamon	= v4l2_m2m_ioctl_streamon,
+ 	.vidioc_streamoff	= v4l2_m2m_ioctl_streamoff,
+@@ -983,6 +1022,8 @@ const struct v4l2_ioctl_ops mtk_vdec_ioctl_ops = {
+ 	.vidioc_g_fmt_vid_out_mplane	= vidioc_vdec_g_fmt,
+ 
+ 	.vidioc_create_bufs		= v4l2_m2m_ioctl_create_bufs,
++	/* only offered by stateless decoders without firmware */
++	.vidioc_remove_bufs		= vidioc_vdec_remove_bufs,
+ 
+ 	.vidioc_enum_fmt_vid_cap	= vidioc_vdec_enum_fmt_vid_cap,
+ 	.vidioc_enum_fmt_vid_out	= vidioc_vdec_enum_fmt_vid_out,
+@@ -1010,12 +1051,18 @@ int mtk_vcodec_dec_queue_init(void *priv, struct vb2_queue *src_vq,
+ 	src_vq->io_modes	= VB2_DMABUF | VB2_MMAP;
+ 	src_vq->drv_priv	= ctx;
+ 	src_vq->buf_struct_size = sizeof(struct mtk_video_dec_buf);
+-	src_vq->ops		= ctx->dev->vdec_pdata->vdec_vb2_ops;
++	src_vq->ops		= ctx->vdec_pdata->vdec_vb2_ops;
+ 	src_vq->mem_ops		= &vb2_dma_contig_memops;
+ 	src_vq->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY;
+ 	src_vq->lock		= &ctx->dev->dev_mutex;
+ 	src_vq->dev             = &ctx->dev->plat_dev->dev;
+ 	src_vq->allow_cache_hints = 1;
++	/*
++	 * Decoders without firmware decode the two fields of a frame one
++	 * after the other into the same capture buffer.
++	 */
++	if (ctx->vdec_pdata->direct && ctx->vdec_pdata->uses_stateless_api)
++		src_vq->subsystem_flags |= VB2_V4L2_FL_SUPPORTS_M2M_HOLD_CAPTURE_BUF;
+ 
+ 	ret = vb2_queue_init(src_vq);
+ 	if (ret) {
+@@ -1026,12 +1073,14 @@ int mtk_vcodec_dec_queue_init(void *priv, struct vb2_queue *src_vq,
+ 	dst_vq->io_modes	= VB2_DMABUF | VB2_MMAP;
+ 	dst_vq->drv_priv	= ctx;
+ 	dst_vq->buf_struct_size = sizeof(struct mtk_video_dec_buf);
+-	dst_vq->ops		= ctx->dev->vdec_pdata->vdec_vb2_ops;
++	dst_vq->ops		= ctx->vdec_pdata->vdec_vb2_ops;
+ 	dst_vq->mem_ops		= &vb2_dma_contig_memops;
+ 	dst_vq->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY;
+ 	dst_vq->lock		= &ctx->dev->dev_mutex;
+ 	dst_vq->dev             = &ctx->dev->plat_dev->dev;
+ 	dst_vq->allow_cache_hints = 1;
++	if (ctx->vdec_pdata->direct && ctx->vdec_pdata->uses_stateless_api)
++		dst_vq->max_num_buffers = MTK_VDEC_DIRECT_MAX_CAPTURE;
+ 
+ 	ret = vb2_queue_init(dst_vq);
+ 	if (ret)
+diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.h b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.h
+index 1af075fc01..63c6f0493b 100644
+--- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.h
++++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.h
+@@ -22,6 +22,13 @@
+ #define MTK_VDEC_MIN_W	64U
+ #define MTK_VDEC_MIN_H	64U
+ 
++/*
++ * Capture buffers of the stateless decoders without firmware: players
++ * allocate a new set on each renegotiation while frames of the old one are
++ * still on display.
++ */
++#define MTK_VDEC_DIRECT_MAX_CAPTURE	64
++
+ #define MTK_VDEC_IRQ_STATUS_DEC_SUCCESS        0x10000
+ 
+ /**
+@@ -29,11 +36,23 @@
+  * @base_y	: Y plane memory info
+  * @base_c	: C plane memory info
+  * @status      : frame buffer status (vdec_fb_status)
++ * @buf_w	: coded width of the capture format the buffer was queued with
++ * @buf_h	: coded height of the capture format the buffer was queued with
++ * @pic_w	: width of the picture decoded into the buffer, 0 for none
++ * @pic_h	: height of the picture decoded into the buffer
++ *
++ * A stateless decoder may get a new capture format while buffers of the old
++ * one are still references: the layout of a buffer is the one of the format
++ * it was queued with, not the current one.
+  */
+ struct vdec_fb {
+ 	struct mtk_vcodec_mem	base_y;
+ 	struct mtk_vcodec_mem	base_c;
+ 	unsigned int	status;
++	unsigned int	buf_w;
++	unsigned int	buf_h;
++	unsigned int	pic_w;
++	unsigned int	pic_h;
+ };
+ 
+ /**
+@@ -67,6 +86,7 @@ struct mtk_video_dec_buf {
+ extern const struct v4l2_ioctl_ops mtk_vdec_ioctl_ops;
+ extern const struct v4l2_m2m_ops mtk_vdec_m2m_ops;
+ extern const struct media_device_ops mtk_vcodec_media_ops;
++extern const struct mtk_vcodec_dec_pdata mtk_vdec_mt6785_pdata;
+ extern const struct mtk_vcodec_dec_pdata mtk_vdec_8173_pdata;
+ extern const struct mtk_vcodec_dec_pdata mtk_vdec_8183_pdata;
+ extern const struct mtk_vcodec_dec_pdata mtk_lat_sig_core_pdata;
+diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.c
+new file mode 100644
+index 0000000000..d0fee43d36
+--- /dev/null
++++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.c
+@@ -0,0 +1,123 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Decoder programmed by the host through its registers, without firmware:
++ * register window and error recovery.
++ */
++
++#include <linux/iopoll.h>
++#include <linux/mfd/syscon.h>
++#include <linux/platform_device.h>
++
++#include "mtk_vcodec_dec_direct.h"
++#include "mtk_vcodec_dec_drv.h"
++
++/* time for the decoder to stop at a hardware break */
++#define MTK_VDEC_HW_BREAK_US		20000
++
++/**
++ * mtk_vdec_direct_init - get the resources of a decoder without firmware
++ * @dev: decoder device
++ *
++ * Maps the register window of the node, points the register bases of the
++ * blocks into it and looks up the vdecsys syscon.
++ *
++ * Return: 0 or a negative error code.
++ */
++int mtk_vdec_direct_init(struct mtk_vcodec_dec_dev *dev)
++{
++	const struct mtk_vdec_direct_data *data = dev->vdec_pdata->direct;
++	struct platform_device *pdev = dev->plat_dev;
++	struct device *d = &pdev->dev;
++	struct resource *res;
++	void __iomem *base;
++	int i;
++
++	base = devm_platform_get_and_ioremap_resource(pdev, 0, &res);
++	if (IS_ERR(base))
++		return PTR_ERR(base);
++
++	for (i = VDEC_MISC; i <= VDEC_PP; i++) {
++		if (data->reg_offset[i] >= resource_size(res))
++			return dev_err_probe(d, -EINVAL,
++					     "register block %d outside the window\n", i);
++		dev->reg_base[i] = base + data->reg_offset[i];
++	}
++	if (data->hevc_vld >= resource_size(res) ||
++	    data->vp9_vld >= resource_size(res) ||
++	    data->vp8_vld >= resource_size(res) ||
++	    data->vld2 >= resource_size(res))
++		return dev_err_probe(d, -EINVAL, "codec block outside the window\n");
++
++	dev->vdecsys_regmap = syscon_regmap_lookup_by_phandle(d->of_node,
++							      "mediatek,vdecsys");
++	if (IS_ERR(dev->vdecsys_regmap))
++		return dev_err_probe(d, PTR_ERR(dev->vdecsys_regmap),
++				     "missing mediatek,vdecsys\n");
++
++	return 0;
++}
++
++/**
++ * mtk_vdec_direct_block - registers of a block that only one codec uses
++ * @dev: decoder device
++ * @offset: offset of the block in the register window
++ *
++ * Return: the mapped address of the block.
++ */
++void __iomem *mtk_vdec_direct_block(struct mtk_vcodec_dec_dev *dev, u32 offset)
++{
++	const struct mtk_vdec_direct_data *data = dev->vdec_pdata->direct;
++
++	return dev->reg_base[VDEC_LD] - data->reg_offset[VDEC_LD] + offset;
++}
++
++/**
++ * mtk_vdec_direct_hw_break - stop the decoder and reset its bitstream reader
++ * @dev: decoder device
++ *
++ * For a picture that did not finish in time: request a break, wait until
++ * the decoder has stopped its memory transfers and reset the reader. The
++ * next picture starts with a full reset of the blocks.
++ */
++void mtk_vdec_direct_hw_break(struct mtk_vcodec_dec_dev *dev)
++{
++	void __iomem *misc = dev->reg_base[VDEC_MISC];
++	void __iomem *vld = dev->reg_base[VDEC_LD];
++	u32 val;
++
++	val = readl(misc + VDEC_MISC_HW_BREAK);
++	writel(val | VDEC_MISC_HW_BREAK_REQ, misc + VDEC_MISC_HW_BREAK);
++	if (readl_poll_timeout(misc + VDEC_MISC_HW_BREAK_STA, val,
++			       (val & VDEC_MISC_HW_BREAK_DONE) ==
++			       VDEC_MISC_HW_BREAK_DONE, 10, MTK_VDEC_HW_BREAK_US))
++		dev_err(&dev->plat_dev->dev, "hardware break timeout: %#x\n", val);
++
++	writel(VDEC_VLD_SRST_RESET, vld + VDEC_VLD_SRST);
++	writel(0, vld + VDEC_VLD_SRST);
++
++	val = readl(misc + VDEC_MISC_HW_BREAK);
++	writel(val & ~VDEC_MISC_HW_BREAK_REQ, misc + VDEC_MISC_HW_BREAK);
++}
++
++const struct mtk_vdec_direct_data mtk_vdec_mt6785_direct_data = {
++	.reg_offset = {
++		[VDEC_MISC]	= 0x5000,
++		[VDEC_LD]	= 0x0000,
++		[VDEC_TOP]	= 0x0800,
++		[VDEC_CM]	= 0x1000,
++		[VDEC_AD]	= 0x2000,
++		[VDEC_AV]	= 0x3000,
++		[VDEC_PP]	= 0x4000,
++	},
++	.hevc_vld = 0x8000,
++	.vp9_vld = 0x8400,
++	.vp8_vld = 0x7800,
++	.vld2 = 0x6800,
++	.capability = MTK_VDEC_FORMAT_MM21 | MTK_VDEC_IS_SUPPORT_10BIT |
++		      MTK_VDEC_FORMAT_H264_SLICE | MTK_VDEC_FORMAT_HEVC_FRAME |
++		      MTK_VDEC_FORMAT_MPEG2_SLICE | MTK_VDEC_FORMAT_VP9_FRAME |
++		      MTK_VDEC_FORMAT_VP8_FRAME,
++	.max_width = 3840,
++	.max_height = 2176,
++	.stateful = &mtk_vdec_direct_stateful_pdata,
++};
+diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.h b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.h
+new file mode 100644
+index 0000000000..57e86563b3
+--- /dev/null
++++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.h
+@@ -0,0 +1,66 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Decoder programmed by the host through its registers, without firmware.
++ */
++
++#ifndef _MTK_VCODEC_DEC_DIRECT_H_
++#define _MTK_VCODEC_DEC_DIRECT_H_
++
++#include <linux/bits.h>
++#include <linux/types.h>
++
++#include "../common/mtk_vcodec_cmn_drv.h"
++
++struct mtk_vcodec_dec_pdata;
++
++struct mtk_vcodec_dec_dev;
++
++/* registers shared by all codecs of the host-programmed decoder */
++#define VDEC_SYS_DCM_CON		0x018
++
++#define VDEC_VLD_SRST			0x108
++#define VDEC_VLD_SRST_RESET		BIT(0)
++
++#define VDEC_MISC_HW_BREAK		0x100
++#define VDEC_MISC_HW_BREAK_REQ		BIT(0)
++#define VDEC_MISC_HW_BREAK_STA		0x104
++#define VDEC_MISC_HW_BREAK_DONE		(BIT(0) | BIT(4))
++
++/**
++ * struct mtk_vdec_direct_data - decoder without firmware
++ * @reg_offset:		offset of the register blocks VDEC_MISC to VDEC_PP in
++ *			the register window of the node; VDEC_SYS is reached
++ *			through the vdecsys syscon
++ * @hevc_vld:		offset of the HEVC syntax block in the register
++ *			window, 0 without HEVC
++ * @vp9_vld:		offset of the VP9 syntax block, 0 without VP9
++ * @vp8_vld:		offset of the VP8 syntax block, 0 without VP8
++ * @vld2:		offset of the second bitstream reader that VP8 and VP9
++ *			use next to VDEC_LD, 0 without them
++ * @capability:		MTK_VDEC_FORMAT_* flags of the codecs and formats
++ * @max_width:		largest coded width
++ * @max_height:		largest coded height
++ *
++ * The host writes the registers of the decoder for each picture itself;
++ * no firmware is loaded and no coprocessor is involved.
++ */
++struct mtk_vdec_direct_data {
++	u32 reg_offset[NUM_MAX_VDEC_REG_BASE];
++	u32 hevc_vld;
++	u32 vp9_vld;
++	u32 vp8_vld;
++	u32 vld2;
++	unsigned int capability;
++	unsigned int max_width;
++	unsigned int max_height;
++	const struct mtk_vcodec_dec_pdata *stateful;
++};
++
++extern const struct mtk_vdec_direct_data mtk_vdec_mt6785_direct_data;
++extern const struct mtk_vcodec_dec_pdata mtk_vdec_direct_stateful_pdata;
++
++int mtk_vdec_direct_init(struct mtk_vcodec_dec_dev *dev);
++void __iomem *mtk_vdec_direct_block(struct mtk_vcodec_dec_dev *dev, u32 offset);
++void mtk_vdec_direct_hw_break(struct mtk_vcodec_dec_dev *dev);
++
++#endif /* _MTK_VCODEC_DEC_DIRECT_H_ */
+diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.c
+index b4648ff6d8..900bc766e6 100644
+--- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.c
++++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.c
+@@ -162,7 +162,10 @@ static int mtk_vcodec_init_dec_resources(struct mtk_vcodec_dec_dev *dev)
+ 	struct platform_device *pdev = dev->plat_dev;
+ 	int ret;
+ 
+-	ret = mtk_vcodec_get_reg_bases(dev);
++	if (dev->vdec_pdata->direct)
++		ret = mtk_vdec_direct_init(dev);
++	else
++		ret = mtk_vcodec_get_reg_bases(dev);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -210,6 +213,9 @@ static int fops_vcodec_open(struct file *file)
+ 	v4l2_fh_add(&ctx->fh, file);
+ 	INIT_LIST_HEAD(&ctx->list);
+ 	ctx->dev = dev;
++	ctx->vdec_pdata = dev->vdec_pdata;
++	if (dev->vfd_dec_stateful && video_devdata(file) == dev->vfd_dec_stateful)
++		ctx->vdec_pdata = dev->vdec_pdata->direct->stateful;
+ 	if (ctx->dev->vdec_pdata->is_subdev_supported) {
+ 		hw_count = mtk_vcodec_get_hw_count(ctx, dev);
+ 		if (!hw_count || !dev->subdev_prob_done) {
+@@ -229,12 +235,13 @@ static int fops_vcodec_open(struct file *file)
+ 	mutex_init(&ctx->lock);
+ 
+ 	ctx->type = MTK_INST_DECODER;
+-	ret = dev->vdec_pdata->ctrls_setup(ctx);
++	ret = ctx->vdec_pdata->ctrls_setup(ctx);
+ 	if (ret) {
+ 		mtk_v4l2_vdec_err(ctx, "Failed to setup mt vcodec controls");
+ 		goto err_ctrls_setup;
+ 	}
+-	ctx->m2m_ctx = v4l2_m2m_ctx_init(dev->m2m_dev_dec, ctx,
++	ctx->m2m_ctx = v4l2_m2m_ctx_init(ctx->vdec_pdata->uses_stateless_api ?
++					 dev->m2m_dev_dec : dev->m2m_dev_dec_stateful, ctx,
+ 		&mtk_vcodec_dec_queue_init);
+ 	if (IS_ERR((__force void *)ctx->m2m_ctx)) {
+ 		ret = PTR_ERR((__force void *)ctx->m2m_ctx);
+@@ -246,7 +253,9 @@ static int fops_vcodec_open(struct file *file)
+ 	ctx->empty_flush_buf.vb.vb2_buf.vb2_queue = src_vq;
+ 	mtk_vcodec_dec_set_default_params(ctx);
+ 
+-	if (v4l2_fh_is_singular(&ctx->fh)) {
++	if (dev->vdec_pdata->direct) {
++		dev->dec_capability = dev->vdec_pdata->direct->capability;
++	} else if (v4l2_fh_is_singular(&ctx->fh)) {
+ 		/*
+ 		 * Does nothing if firmware was already loaded.
+ 		 */
+@@ -266,7 +275,7 @@ static int fops_vcodec_open(struct file *file)
+ 		mtk_v4l2_vdec_dbg(0, ctx, "decoder capability %x", dev->dec_capability);
+ 	}
+ 
+-	ctx->dev->vdec_pdata->init_vdec_params(ctx);
++	ctx->vdec_pdata->init_vdec_params(ctx);
+ 
+ 	spin_lock_irqsave(&dev->dev_ctx_lock, flags);
+ 	list_add(&ctx->list, &dev->ctx_list);
+@@ -335,7 +344,9 @@ static void mtk_vcodec_dec_get_chip_name(struct mtk_vcodec_dec_dev *vdec_dev)
+ {
+ 	struct device *dev = &vdec_dev->plat_dev->dev;
+ 
+-	if (of_device_is_compatible(dev->of_node, "mediatek,mt8173-vcodec-dec"))
++	if (of_device_is_compatible(dev->of_node, "mediatek,mt6785-vcodec-dec"))
++		vdec_dev->chip_name = MTK_VDEC_MT6785;
++	else if (of_device_is_compatible(dev->of_node, "mediatek,mt8173-vcodec-dec"))
+ 		vdec_dev->chip_name = MTK_VDEC_MT8173;
+ 	else if (of_device_is_compatible(dev->of_node, "mediatek,mt8183-vcodec-dec"))
+ 		vdec_dev->chip_name = MTK_VDEC_MT8183;
+@@ -351,6 +362,77 @@ static void mtk_vcodec_dec_get_chip_name(struct mtk_vcodec_dec_dev *vdec_dev)
+ 		vdec_dev->chip_name = MTK_VDEC_INVAL;
+ }
+ 
++/*
++ * Decoders without firmware can offer formats without stateless controls
++ * (MPEG-4 Part 2, H.263) through a second video device with the stateful
++ * decoder interface. Both devices share the hardware and the mem2mem job
++ * queue.
++ */
++static int mtk_vcodec_dec_register_stateful(struct mtk_vcodec_dec_dev *dev)
++{
++	struct video_device *vfd;
++	int ret;
++
++	dev->m2m_dev_dec_stateful = v4l2_m2m_init(&mtk_vdec_m2m_ops);
++	if (IS_ERR(dev->m2m_dev_dec_stateful)) {
++		ret = PTR_ERR(dev->m2m_dev_dec_stateful);
++		dev->m2m_dev_dec_stateful = NULL;
++		return ret;
++	}
++
++	vfd = video_device_alloc();
++	if (!vfd) {
++		ret = -ENOMEM;
++		goto err_m2m;
++	}
++	vfd->fops = &mtk_vcodec_fops;
++	vfd->ioctl_ops = &mtk_vdec_ioctl_ops;
++	vfd->release = video_device_release;
++	vfd->lock = &dev->dev_mutex;
++	vfd->v4l2_dev = &dev->v4l2_dev;
++	vfd->vfl_dir = VFL_DIR_M2M;
++	vfd->device_caps = V4L2_CAP_VIDEO_M2M_MPLANE | V4L2_CAP_STREAMING;
++	snprintf(vfd->name, sizeof(vfd->name), "%s-stateful", MTK_VCODEC_DEC_NAME);
++	video_set_drvdata(vfd, dev);
++	v4l2_disable_ioctl(vfd, VIDIOC_REMOVE_BUFS);
++
++	ret = video_register_device(vfd, VFL_TYPE_VIDEO, -1);
++	if (ret) {
++		video_device_release(vfd);
++		goto err_m2m;
++	}
++	dev->vfd_dec_stateful = vfd;
++
++	if (dev->v4l2_dev.mdev) {
++		ret = v4l2_m2m_register_media_controller(dev->m2m_dev_dec_stateful, vfd,
++							 MEDIA_ENT_F_PROC_VIDEO_DECODER);
++		if (ret)
++			goto err_vfd;
++	}
++	dev_dbg(&dev->plat_dev->dev, "stateful decoder registered as /dev/video%d",
++		vfd->minor);
++
++	return 0;
++
++err_vfd:
++	video_unregister_device(vfd);
++	dev->vfd_dec_stateful = NULL;
++err_m2m:
++	v4l2_m2m_release(dev->m2m_dev_dec_stateful);
++	dev->m2m_dev_dec_stateful = NULL;
++	return ret;
++}
++
++static void mtk_vcodec_dec_unregister_stateful(struct mtk_vcodec_dec_dev *dev)
++{
++	if (!dev->vfd_dec_stateful)
++		return;
++	if (dev->v4l2_dev.mdev)
++		v4l2_m2m_unregister_media_controller(dev->m2m_dev_dec_stateful);
++	video_unregister_device(dev->vfd_dec_stateful);
++	v4l2_m2m_release(dev->m2m_dev_dec_stateful);
++}
++
+ static int mtk_vcodec_probe(struct platform_device *pdev)
+ {
+ 	struct mtk_vcodec_dec_dev *dev;
+@@ -373,22 +455,25 @@ static int mtk_vcodec_probe(struct platform_device *pdev)
+ 	}
+ 
+ 	dev->vdec_pdata = of_device_get_match_data(&pdev->dev);
+-	if (!of_property_read_u32(pdev->dev.of_node, "mediatek,vpu",
+-				  &rproc_phandle)) {
+-		fw_type = VPU;
+-	} else if (!of_property_read_u32(pdev->dev.of_node, "mediatek,scp",
+-					 &rproc_phandle)) {
+-		fw_type = SCP;
+-	} else {
+-		dev_dbg(&pdev->dev, "Could not get vdec IPI device");
+-		return -ENODEV;
++	/* a decoder that the host programs needs no firmware */
++	if (!dev->vdec_pdata->direct) {
++		if (!of_property_read_u32(pdev->dev.of_node, "mediatek,vpu",
++					  &rproc_phandle)) {
++			fw_type = VPU;
++		} else if (!of_property_read_u32(pdev->dev.of_node, "mediatek,scp",
++						 &rproc_phandle)) {
++			fw_type = SCP;
++		} else {
++			dev_dbg(&pdev->dev, "Could not get vdec IPI device");
++			return -ENODEV;
++		}
++
++		dev->fw_handler = mtk_vcodec_fw_select(dev, fw_type, DECODER);
++		if (IS_ERR(dev->fw_handler))
++			return PTR_ERR(dev->fw_handler);
+ 	}
+ 	dma_set_max_seg_size(&pdev->dev, UINT_MAX);
+ 
+-	dev->fw_handler = mtk_vcodec_fw_select(dev, fw_type, DECODER);
+-	if (IS_ERR(dev->fw_handler))
+-		return PTR_ERR(dev->fw_handler);
+-
+ 	ret = mtk_vcodec_init_dec_resources(dev);
+ 	if (ret) {
+ 		dev_err(&pdev->dev, "Failed to init dec resources");
+@@ -439,6 +524,13 @@ static int mtk_vcodec_probe(struct platform_device *pdev)
+ 	snprintf(vfd_dec->name, sizeof(vfd_dec->name), "%s",
+ 		MTK_VCODEC_DEC_NAME);
+ 	video_set_drvdata(vfd_dec, dev);
++	/*
++	 * Removing single capture buffers lets user space change the frame
++	 * size without stopping the queues; only decoders without firmware
++	 * keep the layout of each capture buffer.
++	 */
++	if (!dev->vdec_pdata->direct || !dev->vdec_pdata->uses_stateless_api)
++		v4l2_disable_ioctl(vfd_dec, VIDIOC_REMOVE_BUFS);
+ 	dev->vfd_dec = vfd_dec;
+ 	platform_set_drvdata(pdev, dev);
+ 
+@@ -507,13 +599,23 @@ static int mtk_vcodec_probe(struct platform_device *pdev)
+ 		dev_dbg(&pdev->dev, "media registered as /dev/media%d", vfd_dec->minor);
+ 	}
+ 
++	if (dev->vdec_pdata->direct && dev->vdec_pdata->direct->stateful) {
++		ret = mtk_vcodec_dec_register_stateful(dev);
++		if (ret)
++			goto err_stateful;
++	}
++
+ 	mtk_vcodec_dbgfs_init(dev, false);
+ 	dev_dbg(&pdev->dev, "decoder registered as /dev/video%d", vfd_dec->minor);
+ 
+ 	return 0;
+ 
++err_stateful:
++	if (dev->vdec_pdata->uses_stateless_api)
++		media_device_unregister(&dev->mdev_dec);
+ err_media_reg:
+-	v4l2_m2m_unregister_media_controller(dev->m2m_dev_dec);
++	if (dev->vdec_pdata->uses_stateless_api)
++		v4l2_m2m_unregister_media_controller(dev->m2m_dev_dec);
+ err_dec_mem_init:
+ 	video_unregister_device(vfd_dec);
+ err_reg_cont:
+@@ -531,11 +633,16 @@ static int mtk_vcodec_probe(struct platform_device *pdev)
+ 	if (!dev->vdec_pdata->is_subdev_supported)
+ 		pm_runtime_disable(dev->pm.dev);
+ err_dec_pm:
+-	mtk_vcodec_fw_release(dev->fw_handler);
++	if (dev->fw_handler)
++		mtk_vcodec_fw_release(dev->fw_handler);
+ 	return ret;
+ }
+ 
+ static const struct of_device_id mtk_vcodec_match[] = {
++	{
++		.compatible = "mediatek,mt6785-vcodec-dec",
++		.data = &mtk_vdec_mt6785_pdata,
++	},
+ 	{
+ 		.compatible = "mediatek,mt8173-vcodec-dec",
+ 		.data = &mtk_vdec_8173_pdata,
+@@ -582,6 +689,8 @@ static void mtk_vcodec_dec_remove(struct platform_device *pdev)
+ 	if (dev->m2m_dev_dec)
+ 		v4l2_m2m_release(dev->m2m_dev_dec);
+ 
++	mtk_vcodec_dec_unregister_stateful(dev);
++
+ 	if (dev->vfd_dec)
+ 		video_unregister_device(dev->vfd_dec);
+ 
+@@ -589,7 +698,8 @@ static void mtk_vcodec_dec_remove(struct platform_device *pdev)
+ 	v4l2_device_unregister(&dev->v4l2_dev);
+ 	if (!dev->vdec_pdata->is_subdev_supported)
+ 		pm_runtime_disable(dev->pm.dev);
+-	mtk_vcodec_fw_release(dev->fw_handler);
++	if (dev->fw_handler)
++		mtk_vcodec_fw_release(dev->fw_handler);
+ }
+ 
+ static struct platform_driver mtk_vcodec_dec_driver = {
+diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.h b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.h
+index c9d27534c6..fba4c23b74 100644
+--- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.h
++++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.h
+@@ -13,6 +13,7 @@
+ #include "../common/mtk_vcodec_dbgfs.h"
+ #include "../common/mtk_vcodec_fw_priv.h"
+ #include "../common/mtk_vcodec_util.h"
++#include "mtk_vcodec_dec_direct.h"
+ #include "vdec_msg_queue.h"
+ 
+ #define MTK_VCODEC_DEC_NAME	"mtk-vcodec-dec"
+@@ -23,6 +24,7 @@
+ 
+ enum mtk_vcodec_dec_chip_name {
+ 	MTK_VDEC_INVAL = 0,
++	MTK_VDEC_MT6785 = 6785,
+ 	MTK_VDEC_MT8173 = 8173,
+ 	MTK_VDEC_MT8183 = 8183,
+ 	MTK_VDEC_MT8186 = 8186,
+@@ -43,6 +45,7 @@ enum mtk_vdec_format_types {
+ 	MTK_VDEC_FORMAT_VP9_FRAME = 0x400,
+ 	MTK_VDEC_FORMAT_AV1_FRAME = 0x800,
+ 	MTK_VDEC_FORMAT_HEVC_FRAME = 0x1000,
++	MTK_VDEC_FORMAT_MPEG2_SLICE = 0x2000,
+ 	MTK_VCODEC_INNER_RACING = 0x20000,
+ 	MTK_VDEC_IS_SUPPORT_10BIT = 0x40000,
+ 	MTK_VDEC_IS_SUPPORT_EXT = 0x80000,
+@@ -107,6 +110,9 @@ struct vdec_pic_info {
+  *
+  * @is_subdev_supported: whether support parent-node architecture(subdev)
+  * @uses_stateless_api: whether the decoder uses the stateless API with requests
++ *
++ * @direct: set for a decoder that the host programs through its registers,
++ *	    without firmware
+  */
+ struct mtk_vcodec_dec_pdata {
+ 	void (*init_vdec_params)(struct mtk_vcodec_dec_ctx *ctx);
+@@ -128,6 +134,8 @@ struct mtk_vcodec_dec_pdata {
+ 
+ 	bool is_subdev_supported;
+ 	bool uses_stateless_api;
++
++	const struct mtk_vdec_direct_data *direct;
+ };
+ 
+ /**
+@@ -145,6 +153,7 @@ struct mtk_vcodec_dec_request {
+  *
+  * @type: type of decoder instance
+  * @dev: pointer to the mtk_vcodec_dec_dev of the device
++ * @vdec_pdata: platform data of the video device this context was opened on
+  * @list: link to ctx_list of mtk_vcodec_dec_dev
+  *
+  * @fh: struct v4l2_fh
+@@ -192,6 +201,7 @@ struct mtk_vcodec_dec_request {
+ struct mtk_vcodec_dec_ctx {
+ 	enum mtk_instance_type type;
+ 	struct mtk_vcodec_dec_dev *dev;
++	const struct mtk_vcodec_dec_pdata *vdec_pdata;
+ 	struct list_head list;
+ 
+ 	struct v4l2_fh fh;
+@@ -239,6 +249,8 @@ struct mtk_vcodec_dec_ctx {
+  * struct mtk_vcodec_dec_dev - driver data
+  * @v4l2_dev: V4L2 device to register video devices for.
+  * @vfd_dec: Video device for decoder
++ * @vfd_dec_stateful: second video device with the stateful interface, if any
++ * @m2m_dev_dec_stateful: m2m device of @vfd_dec_stateful
+  * @mdev_dec: Media device for decoder
+  *
+  * @m2m_dev_dec: m2m device for decoder
+@@ -280,9 +292,11 @@ struct mtk_vcodec_dec_ctx {
+ struct mtk_vcodec_dec_dev {
+ 	struct v4l2_device v4l2_dev;
+ 	struct video_device *vfd_dec;
++	struct video_device *vfd_dec_stateful;
+ 	struct media_device mdev_dec;
+ 
+ 	struct v4l2_m2m_dev *m2m_dev_dec;
++	struct v4l2_m2m_dev *m2m_dev_dec_stateful;
+ 	struct platform_device *plat_dev;
+ 	struct list_head ctx_list;
+ 	struct mtk_vcodec_dec_ctx *curr_ctx;
+diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateful.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateful.c
+index aa9bdee7a9..3eee821aa0 100644
+--- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateful.c
++++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateful.c
+@@ -276,24 +276,23 @@ static void mtk_vdec_worker(struct work_struct *work)
+ {
+ 	struct mtk_vcodec_dec_ctx *ctx =
+ 		container_of(work, struct mtk_vcodec_dec_ctx, decode_work);
+-	struct mtk_vcodec_dec_dev *dev = ctx->dev;
+ 	struct vb2_v4l2_buffer *src_buf, *dst_buf;
+ 	struct mtk_vcodec_mem buf;
+ 	struct vdec_fb *pfb;
+-	bool res_chg = false;
++	bool res_chg = false, more;
+ 	int ret;
+ 	struct mtk_video_dec_buf *dst_buf_info, *src_buf_info;
+ 
+ 	src_buf = v4l2_m2m_next_src_buf(ctx->m2m_ctx);
+ 	if (!src_buf) {
+-		v4l2_m2m_job_finish(dev->m2m_dev_dec, ctx->m2m_ctx);
++		v4l2_m2m_job_finish(ctx->m2m_ctx->m2m_dev, ctx->m2m_ctx);
+ 		mtk_v4l2_vdec_dbg(1, ctx, "[%d] src_buf empty!!", ctx->id);
+ 		return;
+ 	}
+ 
+ 	dst_buf = v4l2_m2m_next_dst_buf(ctx->m2m_ctx);
+ 	if (!dst_buf) {
+-		v4l2_m2m_job_finish(dev->m2m_dev_dec, ctx->m2m_ctx);
++		v4l2_m2m_job_finish(ctx->m2m_ctx->m2m_dev, ctx->m2m_ctx);
+ 		mtk_v4l2_vdec_dbg(1, ctx, "[%d] dst_buf empty!!", ctx->id);
+ 		return;
+ 	}
+@@ -337,7 +336,7 @@ static void mtk_vdec_worker(struct work_struct *work)
+ 		dst_buf->flags |= V4L2_BUF_FLAG_LAST;
+ 		v4l2_m2m_buf_done(dst_buf, VB2_BUF_STATE_DONE);
+ 		clean_free_buffer(ctx);
+-		v4l2_m2m_job_finish(dev->m2m_dev_dec, ctx->m2m_ctx);
++		v4l2_m2m_job_finish(ctx->m2m_ctx->m2m_dev, ctx->m2m_ctx);
+ 		return;
+ 	}
+ 
+@@ -348,7 +347,7 @@ static void mtk_vdec_worker(struct work_struct *work)
+ 	buf.dma_addr = vb2_dma_contig_plane_dma_addr(&src_buf->vb2_buf, 0);
+ 	buf.size = (size_t)src_buf->vb2_buf.planes[0].bytesused;
+ 	if (!buf.va) {
+-		v4l2_m2m_job_finish(dev->m2m_dev_dec, ctx->m2m_ctx);
++		v4l2_m2m_job_finish(ctx->m2m_ctx->m2m_dev, ctx->m2m_ctx);
+ 		mtk_v4l2_vdec_err(ctx, "[%d] id=%d src_addr is NULL!!", ctx->id,
+ 				  src_buf->vb2_buf.index);
+ 		return;
+@@ -363,6 +362,10 @@ static void mtk_vdec_worker(struct work_struct *work)
+ 	src_buf_info->used = true;
+ 
+ 	ret = vdec_if_decode(ctx, &buf, pfb, &res_chg);
++	/* -EAGAIN: a picture was decoded, the buffer holds more of them */
++	more = ret == -EAGAIN;
++	if (more)
++		ret = 0;
+ 
+ 	if (ret) {
+ 		mtk_v4l2_vdec_err(ctx,
+@@ -376,7 +379,7 @@ static void mtk_vdec_worker(struct work_struct *work)
+ 			mutex_unlock(&ctx->lock);
+ 		}
+ 		v4l2_m2m_buf_done(src_buf, VB2_BUF_STATE_ERROR);
+-	} else if (!res_chg) {
++	} else if (!res_chg && !more) {
+ 		/*
+ 		 * we only return src buffer with VB2_BUF_STATE_DONE
+ 		 * when decode success without resolution change
+@@ -407,7 +410,7 @@ static void mtk_vdec_worker(struct work_struct *work)
+ 		 */
+ 		mtk_vdec_queue_res_chg_event(ctx);
+ 	}
+-	v4l2_m2m_job_finish(dev->m2m_dev_dec, ctx->m2m_ctx);
++	v4l2_m2m_job_finish(ctx->m2m_ctx->m2m_dev, ctx->m2m_ctx);
+ }
+ 
+ static void vb2ops_vdec_stateful_buf_queue(struct vb2_buffer *vb)
+@@ -619,3 +622,79 @@ const struct mtk_vcodec_dec_pdata mtk_vdec_8173_pdata = {
+ 	.is_subdev_supported = false,
+ 	.hw_arch = MTK_VDEC_PURE_SINGLE_CORE,
+ };
++
++/*
++ * Stateful formats of the decoders without firmware: the codec parses the
++ * stream headers in the kernel and the decoder writes MM21.
++ */
++static struct mtk_video_fmt mtk_direct_stateful_formats[] = {
++	{
++		.fourcc = V4L2_PIX_FMT_MPEG4,
++		.type = MTK_FMT_DEC,
++		.num_planes = 1,
++		.flags = V4L2_FMT_FLAG_DYN_RESOLUTION,
++		.frmsize = { MTK_VDEC_MIN_W, 1920, 1, MTK_VDEC_MIN_H, 1088, 1 },
++	},
++	{
++		.fourcc = V4L2_PIX_FMT_XVID,
++		.type = MTK_FMT_DEC,
++		.num_planes = 1,
++		.flags = V4L2_FMT_FLAG_DYN_RESOLUTION,
++		.frmsize = { MTK_VDEC_MIN_W, 1920, 1, MTK_VDEC_MIN_H, 1088, 1 },
++	},
++	{
++		.fourcc = V4L2_PIX_FMT_H263,
++		.type = MTK_FMT_DEC,
++		.num_planes = 1,
++		.flags = V4L2_FMT_FLAG_DYN_RESOLUTION,
++		.frmsize = { MTK_VDEC_MIN_W, 1408, 1, MTK_VDEC_MIN_H, 1152, 1 },
++	},
++	{
++		.fourcc = V4L2_PIX_FMT_MM21,
++		.type = MTK_FMT_FRAME,
++		.num_planes = 2,
++	},
++};
++
++static const int mtk_direct_stateful_num_formats = ARRAY_SIZE(mtk_direct_stateful_formats);
++
++static int mtk_vcodec_dec_direct_ctrls_setup(struct mtk_vcodec_dec_ctx *ctx)
++{
++	struct v4l2_ctrl *ctrl;
++
++	/*
++	 * No profile control: user space would then insist on a profile in the
++	 * stream caps, which MPEG-4 streams without a visual object sequence
++	 * header do not have.
++	 */
++	v4l2_ctrl_handler_init(&ctx->ctrl_hdl, 1);
++	ctrl = v4l2_ctrl_new_std(&ctx->ctrl_hdl, &mtk_vcodec_dec_ctrl_ops,
++				 V4L2_CID_MIN_BUFFERS_FOR_CAPTURE, 0, 32, 1, 1);
++	if (ctrl)
++		ctrl->flags |= V4L2_CTRL_FLAG_VOLATILE;
++	if (ctx->ctrl_hdl.error) {
++		mtk_v4l2_vdec_err(ctx, "Adding control failed %d", ctx->ctrl_hdl.error);
++		return ctx->ctrl_hdl.error;
++	}
++
++	return v4l2_ctrl_handler_setup(&ctx->ctrl_hdl);
++}
++
++static void mtk_vcodec_dec_direct_init_params(struct mtk_vcodec_dec_ctx *ctx)
++{
++}
++
++const struct mtk_vcodec_dec_pdata mtk_vdec_direct_stateful_pdata = {
++	.init_vdec_params = mtk_vcodec_dec_direct_init_params,
++	.ctrls_setup = mtk_vcodec_dec_direct_ctrls_setup,
++	.vdec_vb2_ops = &mtk_vdec_frame_vb2_ops,
++	.vdec_formats = mtk_direct_stateful_formats,
++	.num_formats = &mtk_direct_stateful_num_formats,
++	.default_out_fmt = &mtk_direct_stateful_formats[0],
++	.default_cap_fmt = &mtk_direct_stateful_formats[3],
++	.worker = mtk_vdec_worker,
++	.flush_decoder = mtk_vdec_flush_decoder,
++	.is_subdev_supported = false,
++	.hw_arch = MTK_VDEC_PURE_SINGLE_CORE,
++	.direct = &mtk_vdec_mt6785_direct_data,
++};
+diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateless.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateless.c
+index ab1894fba0..ad3da53dfb 100644
+--- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateless.c
++++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateless.c
+@@ -98,6 +98,24 @@ static const struct mtk_stateless_control mtk_stateless_controls[] = {
+ 		},
+ 		.codec_type = V4L2_PIX_FMT_VP8_FRAME,
+ 	},
++	{
++		.cfg = {
++			.id = V4L2_CID_STATELESS_MPEG2_SEQUENCE,
++		},
++		.codec_type = V4L2_PIX_FMT_MPEG2_SLICE,
++	},
++	{
++		.cfg = {
++			.id = V4L2_CID_STATELESS_MPEG2_PICTURE,
++		},
++		.codec_type = V4L2_PIX_FMT_MPEG2_SLICE,
++	},
++	{
++		.cfg = {
++			.id = V4L2_CID_STATELESS_MPEG2_QUANTISATION,
++		},
++		.codec_type = V4L2_PIX_FMT_MPEG2_SLICE,
++	},
+ 	{
+ 		.cfg = {
+ 			.id = V4L2_CID_STATELESS_VP9_FRAME,
+@@ -227,7 +245,7 @@ static const struct mtk_stateless_control mtk_stateless_controls[] = {
+ 
+ #define NUM_CTRLS ARRAY_SIZE(mtk_stateless_controls)
+ 
+-static struct mtk_video_fmt mtk_video_formats[9];
++static struct mtk_video_fmt mtk_video_formats[10];
+ 
+ static struct mtk_video_fmt default_out_format;
+ static struct mtk_video_fmt default_cap_format;
+@@ -388,6 +406,19 @@ static void mtk_vdec_worker(struct work_struct *work)
+ 	}
+ 
+ 	v4l2_ctrl_request_complete(mreq, &ctx->ctrl_hdl);
++
++	/*
++	 * Decoders without firmware let user space hold the capture buffer
++	 * for the second field of a frame: the m2m core returns or holds it,
++	 * returns the output buffer and ends the job.
++	 */
++	if (dev->vdec_pdata->direct) {
++		v4l2_m2m_buf_done_and_job_finish(dev->m2m_dev_dec, ctx->m2m_ctx, buf_state);
++		kref_put(&req->refcount, mtk_vcodec_dec_request_release);
++		kref_put(&req->refcount, mtk_vcodec_dec_request_release);
++		return;
++	}
++
+ 	v4l2_m2m_src_buf_remove(ctx->m2m_ctx);
+ 	v4l2_m2m_buf_done(vb2_v4l2_src, buf_state);
+ 
+@@ -572,6 +603,9 @@ static void mtk_vcodec_dec_fill_h264_level(struct v4l2_ctrl_config *cfg,
+ 					   struct mtk_vcodec_dec_ctx *ctx)
+ {
+ 	switch (ctx->dev->chip_name) {
++	case MTK_VDEC_MT6785:
++		cfg->max = V4L2_MPEG_VIDEO_H264_LEVEL_5_1;
++		break;
+ 	case MTK_VDEC_MT8192:
+ 	case MTK_VDEC_MT8188:
+ 		cfg->max = V4L2_MPEG_VIDEO_H264_LEVEL_5_2;
+@@ -607,6 +641,7 @@ static void mtk_vcodec_dec_fill_h265_level(struct v4l2_ctrl_config *cfg,
+ 					   struct mtk_vcodec_dec_ctx *ctx)
+ {
+ 	switch (ctx->dev->chip_name) {
++	case MTK_VDEC_MT6785:
+ 	case MTK_VDEC_MT8188:
+ 		cfg->max = V4L2_MPEG_VIDEO_HEVC_LEVEL_5_1;
+ 		break;
+@@ -623,6 +658,7 @@ static void mtk_vcodec_dec_fill_h265_profile(struct v4l2_ctrl_config *cfg,
+ 					     struct mtk_vcodec_dec_ctx *ctx)
+ {
+ 	switch (ctx->dev->chip_name) {
++	case MTK_VDEC_MT6785:
+ 	case MTK_VDEC_MT8188:
+ 	case MTK_VDEC_MT8195:
+ 		cfg->max = V4L2_MPEG_VIDEO_HEVC_PROFILE_MAIN_10;
+@@ -637,6 +673,7 @@ static void mtk_vcodec_dec_fill_vp9_level(struct v4l2_ctrl_config *cfg,
+ 					  struct mtk_vcodec_dec_ctx *ctx)
+ {
+ 	switch (ctx->dev->chip_name) {
++	case MTK_VDEC_MT6785:
+ 	case MTK_VDEC_MT8192:
+ 	case MTK_VDEC_MT8188:
+ 		cfg->max = V4L2_MPEG_VIDEO_VP9_LEVEL_5_1;
+@@ -657,6 +694,7 @@ static void mtk_vcodec_dec_fill_vp9_profile(struct v4l2_ctrl_config *cfg,
+ 					    struct mtk_vcodec_dec_ctx *ctx)
+ {
+ 	switch (ctx->dev->chip_name) {
++	case MTK_VDEC_MT6785:
+ 	case MTK_VDEC_MT8188:
+ 	case MTK_VDEC_MT8195:
+ 		cfg->max = V4L2_MPEG_VIDEO_VP9_PROFILE_2;
+@@ -796,6 +834,7 @@ static void mtk_vcodec_add_formats(unsigned int fourcc,
+ 	case V4L2_PIX_FMT_VP9_FRAME:
+ 	case V4L2_PIX_FMT_HEVC_SLICE:
+ 	case V4L2_PIX_FMT_AV1_FRAME:
++	case V4L2_PIX_FMT_MPEG2_SLICE:
+ 		mtk_video_formats[count_formats].fourcc = fourcc;
+ 		mtk_video_formats[count_formats].type = MTK_FMT_DEC;
+ 		mtk_video_formats[count_formats].num_planes = 1;
+@@ -808,6 +847,12 @@ static void mtk_vcodec_add_formats(unsigned int fourcc,
+ 			mtk_video_formats[count_formats].frmsize.max_height =
+ 				VCODEC_DEC_4K_CODED_HEIGHT;
+ 		}
++		if (pdata->direct) {
++			mtk_video_formats[count_formats].frmsize.max_width =
++				pdata->direct->max_width;
++			mtk_video_formats[count_formats].frmsize.max_height =
++				pdata->direct->max_height;
++		}
+ 		break;
+ 	case V4L2_PIX_FMT_MM21:
+ 	case V4L2_PIX_FMT_MT21C:
+@@ -848,6 +893,11 @@ static void mtk_vcodec_get_supported_formats(struct mtk_vcodec_dec_ctx *ctx)
+ 		mtk_vcodec_add_formats(V4L2_PIX_FMT_MM21, ctx);
+ 		cap_format_count++;
+ 	}
++	/* first, so that the last added format stays the default */
++	if (ctx->dev->dec_capability & MTK_VDEC_FORMAT_MPEG2_SLICE) {
++		mtk_vcodec_add_formats(V4L2_PIX_FMT_MPEG2_SLICE, ctx);
++		out_format_count++;
++	}
+ 	if (ctx->dev->dec_capability & MTK_VDEC_FORMAT_H264_SLICE) {
+ 		mtk_vcodec_add_formats(V4L2_PIX_FMT_H264_SLICE, ctx);
+ 		out_format_count++;
+@@ -931,6 +981,25 @@ const struct mtk_vcodec_dec_pdata mtk_vdec_8183_pdata = {
+ 	.hw_arch = MTK_VDEC_PURE_SINGLE_CORE,
+ };
+ 
++/* Decoder without firmware: the host programs its registers. */
++const struct mtk_vcodec_dec_pdata mtk_vdec_mt6785_pdata = {
++	.init_vdec_params = mtk_init_vdec_params,
++	.ctrls_setup = mtk_vcodec_dec_ctrls_setup,
++	.vdec_vb2_ops = &mtk_vdec_request_vb2_ops,
++	.vdec_formats = mtk_video_formats,
++	.num_formats = &num_formats,
++	.default_out_fmt = &default_out_format,
++	.default_cap_fmt = &default_cap_format,
++	.uses_stateless_api = true,
++	.worker = mtk_vdec_worker,
++	.flush_decoder = mtk_vdec_flush_decoder,
++	.cap_to_disp = mtk_vdec_stateless_cap_to_disp,
++	.get_cap_buffer = vdec_get_cap_buffer,
++	.is_subdev_supported = false,
++	.hw_arch = MTK_VDEC_PURE_SINGLE_CORE,
++	.direct = &mtk_vdec_mt6785_direct_data,
++};
++
+ /* This platform data is used for one lat and one core architecture. */
+ const struct mtk_vcodec_dec_pdata mtk_lat_sig_core_pdata = {
+ 	.init_vdec_params = mtk_init_vdec_params,
+-- 
+2.43.0
+

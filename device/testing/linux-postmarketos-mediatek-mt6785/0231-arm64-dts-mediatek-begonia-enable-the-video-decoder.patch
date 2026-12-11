@@ -1,0 +1,29 @@
+From 021d382e0518086d145e87d4d0c3de03b8d98d88 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 11 Dec 2026 22:40:51 +0800
+Subject: [PATCH 231/231] arm64: dts: mediatek: begonia: enable the video
+ decoder
+
+Enable the firmware-free MT6785 video decoder (H.264, HEVC, VP8, VP9,
+MPEG-2, MPEG-4/H.263). It needs no firmware and no vendor userspace.
+Same as masterxq/linux 7.3 mt6785-motorola-lisbon-vcodec.dtsi for the
+same SoC.
+---
+ .../arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index ec63b13500..26cf11cb3f 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -1508,3 +1508,7 @@ map0 {
+ 		};
+ 	};
+ };
++
++&vcodec_dec {
++	status = "okay";
++};
+-- 
+2.43.0
+

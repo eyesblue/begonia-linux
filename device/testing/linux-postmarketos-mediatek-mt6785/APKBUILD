@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=4
+pkgrel=5
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -271,6 +271,13 @@ source="
 	0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch
 	0223-connectivity-wmt-skip-the-UTC-time-sync-when-the-con.patch
 	0224-scsi-ufs-mediatek-do-not-enable-inline-crypto-on-MT6.patch
+	0225-dt-bindings-media-add-the-MT6785-video-codecs.patch
+	0226-media-v4l2-vp9-add-the-quantizer-lookup-tables.patch
+	0227-media-mediatek-vcodec-decoder-add-a-mode-without-fir.patch
+	0228-media-mediatek-vcodec-decoder-add-the-MT6785-H.264-a.patch
+	0229-media-mediatek-vcodec-decoder-add-MT6785-MPEG-2-MPEG.patch
+	0230-arm64-dts-mediatek-mt6785-add-the-video-decoder.patch
+	0231-arm64-dts-mediatek-begonia-enable-the-video-decoder.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -531,4 +538,11 @@ cc793e1c467173364045d33ec3a624395dd174d2af2f9b1a729ff1107b00ff51d4f6aa8e8c653a06
 14bf1093cbe531b335c8322a4d9e96041833ff53a388696287b1e999af55fffd6e9a9e90394b6f40b8fae8b2a7a5bf39816c95a8bf439776701f8609b567ce0a  0222-Input-novatek-nvt-ts-enable-the-interrupt-after-the-.patch
 4e3a35f77aa12333ab92c252d368b840de70ed5c7ea702bb6c59147ded10ffc9fc1ecdb15b09e967c7c18b8303199e1af5696e6a84b624c97cfb33b2a0abdde2  0223-connectivity-wmt-skip-the-UTC-time-sync-when-the-con.patch
 72bcc1dfc0972665671da107c069382d667c68d2dd5a60b6e6fe56f54b80aabfb055d253e39f2a45fc8930aa8023d9849cac4c87e757117ec0e3fe8b7c98e9c9  0224-scsi-ufs-mediatek-do-not-enable-inline-crypto-on-MT6.patch
+2d2b5301cc4098eaac2d395b25664bb5198d4c0d73e5fa770d66d3e6d5d22db14983fb0e415c44c4e69c479c95600c620740216aecdecc8114af5654127c017c  0225-dt-bindings-media-add-the-MT6785-video-codecs.patch
+abaa4a89e5a711670e7b18f4e6a0b373b260d6b4825ef97aa9cef43d4219640903c716c16c1446974271744286fac1e54349fb7c0a02e43e84516f03bba83625  0226-media-v4l2-vp9-add-the-quantizer-lookup-tables.patch
+ffb18036602fa338262a9f2686d9ec4dc2273fd1f7dbfa94669a30a84ec64ac0d77cd1a1db47d8abb2f4bc05af7fb8f4a348a8005a5fc30d0e5c10602388d8bc  0227-media-mediatek-vcodec-decoder-add-a-mode-without-fir.patch
+bfa7ff12b892d7f90ba04817e17c7da5091b54ff0b14695c137f46a1e6d847b800735df841a933d38f7ff5f902cb14527ab5cec9ebd0c4ea7c278127734eeede  0228-media-mediatek-vcodec-decoder-add-the-MT6785-H.264-a.patch
+dced9bfc88132c07dc83285b86198b88ae9fd8fee86785ae034e2934015643b6832a1e8a5220d96d8a20c359ec409736cd4893e575b1fef1f10bb93edfc770f4  0229-media-mediatek-vcodec-decoder-add-MT6785-MPEG-2-MPEG.patch
+e100509afa45e9c4d59a2e605053eb527f6d42a509a40d865944b81b8b2b64e395b1f79a3d2eaf4122e6c3c51c653e019fda1ce272f2f7853dac9d9c1611f9ae  0230-arm64-dts-mediatek-mt6785-add-the-video-decoder.patch
+0d11b35285514f951f14fcecd59fc51e9544f0ec8eade7192c11c8ae96a1b4c79e409e877629a81d7856d33aec674152b0a33fd396a65dcabec69d81353f3011  0231-arm64-dts-mediatek-begonia-enable-the-video-decoder.patch
 "
