@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 pkgname=device-xiaomi-begonia
 pkgdesc="Xiaomi Redmi Note 8 Pro"
 pkgver=7
-pkgrel=28
+pkgrel=29
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -36,6 +36,7 @@ source="
 	NetworkManager-conf.d-wifi-powersave.conf
 	begonia-update-hint.sh
 	begonia-upgrade
+	pmos@local-6b0d38fc.rsa.pub
 	console-power-key
 	console-unblank-watch
 	console-unblank-watch.service
@@ -109,9 +110,14 @@ package() {
 	install -Dm644 "$srcdir"/99-begonia-iio-sensor-proxy.rules \
 		-t "$pkgdir"/usr/lib/udev/rules.d/
 
-	# The @begonia repository is tagged, so apk upgrade leaves its packages
-	# alone unless the world entries carry the tag; begonia-upgrade adds
-	# them, and the login shell says so.
+	# The begonia repository and its signing key, untagged, in the same
+	# places as postmarketos-repo-nightly. begonia-upgrade migrates the
+	# tagged setup of v0.1.0; the login shell mentions it.
+	install -Dm644 "$srcdir"/pmos@local-6b0d38fc.rsa.pub \
+		-t "$pkgdir"/usr/lib/apk/keys/
+	mkdir -p "$pkgdir"/usr/lib/apk/repositories.d
+	echo "https://eyesblue.github.io/begonia-linux/apk" \
+		> "$pkgdir"/usr/lib/apk/repositories.d/90-begonia.list
 	install -Dm755 "$srcdir"/begonia-upgrade -t "$pkgdir"/usr/bin/
 	install -Dm644 "$srcdir"/begonia-update-hint.sh \
 		-t "$pkgdir"/etc/profile.d/
@@ -150,8 +156,8 @@ xfce4() {
 	# rot8 reads raw IIO sysfs without the DT mount-matrix and polls, so this
 	# follows iio-sensor-proxy like GNOME/Phosh do. Same approach as the
 	# asus-z01r board profile (z01r-xfce-autorotate/touch-rotation).
+	# Opt-in (no install_if): it pulls python3 and iio-sensor-proxy.
 	pkgdesc="Xiaomi Redmi Note 8 Pro: automatic screen rotation for Xfce"
-	install_if="$pkgname postmarketos-ui-xfce4"
 	depends="iio-sensor-proxy python3 xev xinput xrandr"
 
 	install -Dm755 "$srcdir"/x11-autorotate \
@@ -201,7 +207,8 @@ ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5
 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
 448a8ee31a5b443db5c6f18b56ec0df379deba3cc24d0b080e4c7d290712586c3e19e3a650610dcfe5d75da7f5f3c84c3fbfdf0e4750db6d3272a791f0abda62  NetworkManager-conf.d-wifi-powersave.conf
 fe2fac60768d06b7f4d8df633474775b29872cdcb90ecfbb670637e9da8228e7c074ba9c3b0d8ac055231db4088a1cfb9d8397d34d01470c2e598a66be3028f8  begonia-update-hint.sh
-936f17a32e7817450402a9f11757172245880634ab896191e4231b3c700870a16a70000f300433ada73ceb317d49a0c383bfcb081bd593868ce74d627eafd97d  begonia-upgrade
+f00bfb70e09da4d0a606219ab1738beda086cd966ccb403825cf39553b5e602ab583a617a37d30ab247ec3fc1a4a9059ea394fc7b8852f5dbbd22e2a3f454182  begonia-upgrade
+3fdde9b0e995ad312ae41bd49a410ed9d2decd02b86a57cd79bfca17ad22012ed8c8a4870b78e754f46e8a55a15f143dab106a41c32c1c9edc1eed9538077add  pmos@local-6b0d38fc.rsa.pub
 2678a422007e2427009d95d98c8a19e8dc28dbd27a139297f30d677f5f7905fc90ccd012f0e96c5a0057180b7805bd09776c68b8c4e101397891ecfbd8a245ea  console-power-key
 3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
 d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service

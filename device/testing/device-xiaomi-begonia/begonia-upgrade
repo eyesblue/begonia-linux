@@ -1,84 +1,32 @@
 #!/bin/sh
-# Update the system together with the begonia packages.
+# Update the system, including the begonia packages.
 #
-# The @begonia repository is tagged: apk takes it only for world entries
-# written as name@begonia, and dependencies do not inherit the tag.
-# - Packages this port maintains (device, kernel, firmware) are in that
-#   repository; this script writes them as name@begonia so that
-#   "apk upgrade" updates them.
-# - Patched builds of official packages (PulseAudio, NetworkManager,
-#   buffybox) are not in any repository index. They are standalone .apk
-#   files (apk/patches/ on the Pages site, or preinstalled in the image)
-#   with a pkgrel above the official one: apk keeps them while they are
-#   newer and takes the official package once it reaches their version.
-#   This script only removes a leftover @begonia tag from their world
-#   entries.
-# - v0.1.0 installed PulseAudio 17.0-r99, newer than any official release
-#   for a long time. It is replaced with the official packages, and
-#   pulseaudio-bluez (the only one with the fix) with the patched file.
+# device-xiaomi-begonia configures the begonia repository itself
+# (/usr/lib/apk/repositories.d/90-begonia.list and its key in
+# /usr/lib/apk/keys, untagged, like postmarketos-repo-nightly), so
+# "apk upgrade" alone updates the begonia packages. This script also
+# migrates installs of v0.1.0, which had the repository as a tagged line
+# "@begonia <url>" in /etc/apk/repositories.d/begonia.list and world
+# entries written as name@begonia: it removes that line and the tags.
 set -eu
 
 [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
 
-repo=$(cat /etc/apk/repositories /etc/apk/repositories.d/*.list 2>/dev/null |
-	awk '$1 == "@begonia" { print $2; exit }')
-if [ -z "$repo" ]; then
-	echo "begonia-upgrade: no @begonia repository in /etc/apk" >&2
-	exit 1
-fi
-# Keep in step with temp/pulseaudio (pkgrel).
-bluez=pulseaudio-bluez-17.0-r12.apk
-patches=${repo%/}/patches/$(apk --print-arch)
-
-apk update
-
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-
-installed_version() {
-	apk query --from installed --fields version "$1" 2>/dev/null |
-		sed -n 's/^Version: //p'
-}
-
-own=
-for p in $(apk query --from none --repository "$repo" --summarize name "*"); do
-	case $p in
-	device-xiaomi-begonia*|firmware-xiaomi-begonia*|linux-postmarketos-mediatek-mt6785*)
-		apk info -e "$p" >/dev/null 2>&1 && own="$own $p" ;;
-	esac
-done
-
-# World: own packages tagged; any other @begonia tag removed.
-awk -v own="$own" '
-	BEGIN { n = split(own, a, " "); for (i = 1; i <= n; i++) o[a[i]] = 1 }
-	{ name = $0; sub(/[@<>=~].*/, "", name) }
-	name in o { next }
-	/@begonia/ { w[name] = 1; next }
-	{ w[$0] = 1 }
-	END { for (p in o) w[p "@begonia"] = 1; for (x in w) print x }
-' /etc/apk/world | LC_ALL=C sort > "$tmp/world"
-install -m 0644 "$tmp/world" /etc/apk/world
-
-legacy=
-for p in $(apk info 2>/dev/null | grep -E '^(pulseaudio|libpulse)'); do
-	[ "$(installed_version "$p")" = 17.0-r99 ] && legacy="$legacy $p"
-done
-if [ -n "$legacy" ]; then
-	echo "Replacing the v0.1.0 PulseAudio build (17.0-r99) with the official packages"
-	# shellcheck disable=SC2086
-	apk upgrade --available $legacy
-	case " $legacy " in
-	*" pulseaudio-bluez "*)
-		echo "Installing the patched $bluez"
-		if wget -q -O "$tmp/$bluez" "$patches/$bluez"; then
-			apk add "$tmp/$bluez"
-			# "apk add file" pins the world entry to the file; restore it.
-			install -m 0644 "$tmp/world" /etc/apk/world
-		else
-			echo "begonia-upgrade: could not download $patches/$bluez;" 				"keeping the official pulseaudio-bluez" >&2
-		fi
-		;;
-	esac
+old=/etc/apk/repositories.d/begonia.list
+if [ -f "$old" ] && grep -q '^@begonia ' "$old"; then
+	echo "Removing the old tagged repository line from $old"
+	sed -i '/^@begonia /d' "$old"
+	if ! grep -q '[^[:space:]]' "$old"; then
+		rm "$old"
+	fi
 fi
 
-apk upgrade
+if grep -q '@begonia$' /etc/apk/world; then
+	echo "Removing @begonia from the world entries"
+	tmp=$(mktemp)
+	sed 's/@begonia$//' /etc/apk/world | LC_ALL=C sort -u > "$tmp"
+	install -m 0644 "$tmp" /etc/apk/world
+	rm -f "$tmp"
+fi
+
+apk upgrade -U
