@@ -13,25 +13,25 @@
 
 ## 目錄
 
-- **下載與安裝** · [下載 v0.1.0](#下載-v010) · [安裝與首次登入](#安裝與首次登入) · [完整安裝指南](docs/INSTALL.md)
+- **下載與安裝** · [下載 v0.1.1](#下載-v011) · [安裝與首次登入](#安裝與首次登入) · [完整安裝指南](docs/INSTALL.md)
 - **選裝套件** · [選裝套件一覽](#選裝套件) · [套件說明與安裝方法](docs/PACKAGES.md)
 - **硬體支援** · [硬體摘要](#硬體支援) · [完整硬體表與實測紀錄](docs/HARDWARE.md)
 - **自行建置** · [從原始碼建置 kernel 與系統映像](docs/BUILD.md) · [套件配方（begonia/pmaports）](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) · [Kernel 原始碼（begonia/kernel）](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) · [配方快照 packages/](packages/)
 - **移植歷程與技術文件** · [移植文件索引（依子系統）](docs/porting/README.md) · [版本時間線](docs/porting/HISTORY.md) · [不支援與未解決項目](docs/porting/NOT-SUPPORTED.md) · [AI 技術交接](docs/porting/AI-HANDOFF.md)
 - **維護者** · [發布流程](docs/RELEASE.md) · [原始開發紀錄 docs/01～29](docs/)
 
-## 下載 v0.1.0
+## 下載 v0.1.1
 
 | 檔案 | 用途 |
 | --- | --- |
-| [begonia-csot-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/begonia-csot-boot.img) | CSOT 面板的開機映像（kernel、initramfs、DTB），刷到 `boot` |
-| [begonia-csot-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/begonia-csot-rootfs.img) | CSOT 面板的系統映像，刷到 `userdata` |
-| [begonia-tianma-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/begonia-tianma-boot.img) | Tianma 面板的開機映像（**未經實機測試**） |
-| [begonia-tianma-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/begonia-tianma-rootfs.img) | Tianma 面板的系統映像（**未經實機測試**） |
-| [vbmeta-disabled.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/vbmeta-disabled.img) | 停用驗證的 vbmeta，刷到 `vbmeta` |
-| [SHA256SUMS](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.0/SHA256SUMS) | 映像檔的 SHA-256 校驗值 |
+| [begonia-csot-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/begonia-csot-boot.img) | CSOT 面板的開機映像（kernel、initramfs、DTB），刷到 `boot` |
+| [begonia-csot-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/begonia-csot-rootfs.img) | CSOT 面板的系統映像，刷到 `userdata` |
+| [begonia-tianma-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/begonia-tianma-boot.img) | Tianma 面板的開機映像（**未經實機測試**） |
+| [begonia-tianma-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/begonia-tianma-rootfs.img) | Tianma 面板的系統映像（**未經實機測試**） |
+| [vbmeta-disabled.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/vbmeta-disabled.img) | 停用驗證的 vbmeta，刷到 `vbmeta` |
+| [SHA256SUMS](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/SHA256SUMS) | 映像檔的 SHA-256 校驗值 |
 
-v0.1.0 內容：kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r4、`device-xiaomi-begonia` 7-r26、UI `buffyboard`、systemd。[GitHub 發布頁](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.0)
+v0.1.1 內容：kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r4、`device-xiaomi-begonia` 7-r29、UI `buffyboard`、systemd；begonia 套件庫由裝置套件自動設定（不加標籤）。[GitHub 發布頁](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.1)
 
 ## 安裝與首次登入
 

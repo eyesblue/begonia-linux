@@ -61,7 +61,7 @@ Kernel 有改時，同步更新 `begonia/kernel`（在 VM 的 kernel 樹用 comm
 
 先把腳本複製到 VM：`scp -r tools/release dev@192.168.64.4:~/release-tools`。
 
-**先做第 5 步的 `build-apk-repo.sh`**：映像腳本要讀 `~/release/apk/aarch64/APKINDEX.tar.gz` 與 `~/release/apk/patches/aarch64/PACKAGES`（可用 `APKREPO=` 指定其他目錄）取得套件清單，沒有就停止。
+**先做第 5 步的 `build-apk-repo.sh`**：映像腳本要讀 `~/release/apk/aarch64/APKINDEX.tar.gz`（可用 `APKREPO=` 指定其他目錄）核對套件，沒有就停止。
 
 ```sh
 cd ~/nura/pmaports
