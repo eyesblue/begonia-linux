@@ -5,7 +5,7 @@
 本頁涵蓋預製映像的文字主控台（`postmarketos-ui-buffyboard`）、選裝的 Xfce 桌面、本專案自己寫的使用者空間機制與清查結果、「修正要寫回 pmaports」的原則，以及與 ZenFone 5Z（Z01R）共用使用者空間的評估。
 電源鍵在 kernel 端的驅動與 keyd 設定細節見 [觸控、按鍵與感測器](INPUT-SENSORS.md) 的 KEY-01～04。
 
-目前版本：`device-xiaomi-begonia` 7-r28（`-buffyboard`、`-x11`、`-xfce4` 子套件）、buffybox 3.6.0-r2、`postmarketos-ui-buffyboard` 4-r2；onboard 已改回 Alpine 官方 1.4.4.6-r0（UI-15）。
+目前版本：`device-xiaomi-begonia` 7-r29（`-buffyboard`、`-x11`、`-xfce4` 子套件）、buffybox 3.6.0-r2、`postmarketos-ui-buffyboard` 4-r2；onboard 已改回 Alpine 官方 1.4.4.6-r0（UI-15）。
 
 ## 現況一覽
 
@@ -25,7 +25,7 @@
 | 使用者自裝測試工具（RustDesk 等） | 🚫 不放進發布映像 | — | docs/29 |
 | 「越來越慢」回報與 journal 大小 | ✅ 已診斷 | 見 UI-19 | docs/11、14 |
 | 首次開機 plymouthd 結束時 SIGSEGV | 🚫 維持原狀（上游 plymouth bug，無功能影響） | 見 UI-20 | 2026-12-09 v0.1.0 實機 |
-| 登入提示與 `@begonia` 套件更新 | ✅ 可用 | `begonia-upgrade`、`/etc/profile.d/begonia-update-hint.sh`（7-r27；7-r28 起修補套件改以單獨檔案發布） | UI-21 |
+| 登入提示與套件更新 | ✅ 可用 | `begonia-upgrade`、`/etc/profile.d/begonia-update-hint.sh`（7-r27）；7-r29 起套件庫不加標籤，設定由套件提供 | UI-21 |
 
 ## 硬體與驅動
 
@@ -346,6 +346,8 @@
 | 上游查證 | `/etc/motd` 屬於 `postmarketos-baselayout`（套件不能覆寫）；PAM 沒有 `pam_motd`，沒有 motd.d；systemd `shell.welcome` 要逐一設定登入服務的 credential；apk-tools 沒有讓依賴沿用標籤的選項；pmOS／Nura 沒有對應的提示或更新工具。 |
 | 驗證 | 2026-12-10 手機（v0.1.0 安裝後的 world）：`begonia-upgrade` 結束碼 0，46 個套件改成 `@begonia`，`apk upgrade` 正常完成。SSH 登入印出兩行一次；登入後再開 `ash -i` 不印。 |
 | 7-r28 修改 | 修補過的官方套件移出 `@begonia` 套件庫，改以單獨檔案發布（`apk/patches/aarch64/`，原因與實測見 [docs/30](../30-套件庫標籤與修正包更新-2026-12-09.md) 最後一節）。`begonia-upgrade` 改成只替本專案套件（device、kernel、韌體）加標籤，其他條目的 `@begonia` 移除；v0.1.0 的 PulseAudio 17.0-r99 以 `apk add "名稱<17.0-r99"` 換回官方版（不能用 `apk upgrade --available`，它會把所有不在套件庫的修補套件一起降回），原本有 `pulseaudio-bluez` 的改裝 r12 修補檔（`wget` 自 Pages）。 |
+| 7-r29 修改（2026-12-11） | 使用者決定照 pmOS 慣例：套件庫不加標籤，網址寫在 `/usr/lib/apk/repositories.d/90-begonia.list`、公鑰放 `/usr/lib/apk/keys/`，都由 device 套件提供（同 `postmarketos-repo-nightly`）；修補套件回到同一個索引，PulseAudio 用 `9999` 前綴版號。`begonia-upgrade` 改為：刪掉 `/etc/apk/repositories.d/begonia.list` 的 `@begonia` 行、拿掉 world 的 `@begonia`，再 `apk upgrade -U`。`-xfce4` 拿掉 install_if，自動旋轉維持選裝。7-r28 的單獨檔案做法不採用。 |
+| 7-r29 驗證 | 2026-12-11 手機：重現 v0.1.0（`@begonia` 單行、world 無標籤、PulseAudio 17.0-r99），執行 `apk add -u device-xiaomi-begonia@begonia` 與 `begonia-upgrade` 後：舊設定檔刪除、world 無 `@begonia`、PulseAudio 全部升到 999917.0-r0（含 `pulseaudio-bluez`、`pulseaudio-utils-x11`）、`networkmanager-bluetooth` 自動換成 r3，`apk upgrade -s` 無變動。沒有 `-u` 時 `apk add` 不升級已安裝的套件。 |
 | 7-r28 驗證 | 2026-12-10 手機：裝回 v0.1.0 的 r99／r3／r2 建置、world 拿掉標籤後執行，PulseAudio 換回官方 r11、`pulseaudio-bluez` 為 r12、其他修補套件保留，world 只有 device、kernel、韌體帶 `@begonia`；之後 `apk upgrade -s` 與重跑都沒有變動。 |
 | 狀態 | ✅ 可用 |
 

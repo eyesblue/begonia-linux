@@ -10,16 +10,12 @@
 # Contributor: Pablo Correa Gomez <pabloyoyoista@postmarketos.org>
 maintainer="Achill Gilgenast <achill@achill.org>"
 pkgname=pulseaudio
-pkgver=17.0
-# begonia: pkgrel is the official pkgrel + 1 on purpose. This fork is not
-# in the @begonia repository index; it is published as standalone .apk
-# files (apk/patches/ on the Pages site). apk keeps an installed package
-# that no repository has while it is newer than the official one, and takes
-# the official package once that reaches or passes this version, so official
-# updates are not blocked and the fork needs no rebuilds. (A copy in the
-# tagged @begonia repository is replaced by the official build as soon as
-# its world entry is untagged, even when the copy is newer.)
-pkgrel=12
+_pkgver=17.0
+# begonia: the 9999 prefix keeps this fork above the Alpine package, as in
+# the pmaports forks (extra-repos/systemd). Rebuild it on top of every
+# Alpine pulseaudio update until the fix is upstream.
+pkgver=9999$_pkgver
+pkgrel=0
 pkgdesc="featureful, general-purpose sound server"
 provider_priority=10
 url="https://www.freedesktop.org/wiki/Software/PulseAudio/"
@@ -86,7 +82,7 @@ subpackages="
 	libpulse:_libpulse
 	"
 install="pulseaudio.post-install"
-source="https://www.freedesktop.org/software/pulseaudio/releases/pulseaudio-$pkgver.tar.xz
+source="https://www.freedesktop.org/software/pulseaudio/releases/pulseaudio-$_pkgver.tar.xz
 	51-pulseaudio.conf
 	link-libintl.patch
 	remove-once-test.patch
@@ -108,6 +104,8 @@ case "$CARCH" in
 		_webrtc_aec="enabled"
 		;;
 esac
+
+builddir="$srcdir/$pkgname-$_pkgver"
 
 prepare() {
 	default_prepare

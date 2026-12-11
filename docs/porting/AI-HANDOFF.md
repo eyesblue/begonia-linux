@@ -49,7 +49,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，ke
 | kernel 原始碼分支 | GitHub `begonia/kernel` 分支 |
 | kernel 補丁系列 | `packages/device/testing/linux-postmarketos-mediatek-mt6785/*.patch`；歷次 pmaports 差異在 `pmaports-patches/` |
 | 預製映像 | GitHub Releases（`begonia-{csot,tianma}-{boot,rootfs}.img`、`vbmeta-disabled.img`、`SHA256SUMS`） |
-| apk 套件庫 | GitHub Pages（`apk-pages` 分支），手機上以 `@begonia` 標籤使用 |
+| apk 套件庫 | GitHub Pages（`apk-pages` 分支），不加標籤；由 `device-xiaomi-begonia` 7-r29 起寫在 `/usr/lib/apk/repositories.d/90-begonia.list`（v0.1.0 是 `@begonia` 標籤，需轉換一次） |
 | 發布腳本 | `tools/release/`（見 [../RELEASE.md](../RELEASE.md)） |
 
 ## 5. 典型工作流程

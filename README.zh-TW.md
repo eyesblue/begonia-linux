@@ -56,49 +56,26 @@ fastboot reboot
 
 ## 選裝套件
 
-映像只內建文字主控台。下列套件可依需要安裝；標 `@begonia` 的來自本專案在 GitHub Pages 的簽章套件庫（映像已預先設定，其他情況見[設定方法](docs/PACKAGES.md#2-設定-begonia-套件庫)），其餘來自 Nura／Alpine 官方套件庫。
-
-> [!IMPORTANT]
-> **要使用 X11（Xfce 桌面），務必連同下列 `@begonia` 選裝套件一起安裝，否則無法正常執行**（Xorg 起不來，畫面停在空白，電源鍵看起來沒反應）：
->
-> ```sh
-> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11
-> ```
->
-> - `device-xiaomi-begonia-x11@begonia`：Xorg 的顯示卡設定，**必要**。
-> - `pulseaudio-utils-x11`：X 工作階段的音效整合。
-> - v0.1.0 之後的映像已預裝這兩個；指令裡照寫也沒關係。
->
-> **接著安裝 PulseAudio 修補檔**（藍牙音訊模組；官方版在登出時會讓 PulseAudio 中止）。使用藍牙耳機時也要裝：
->
-> ```sh
-> wget https://eyesblue.github.io/begonia-linux/apk/patches/aarch64/pulseaudio-bluez-17.0-r12.apk
-> sudo apk add ./pulseaudio-bluez-17.0-r12.apk && sudo apk add pulseaudio-bluez
-> rm pulseaudio-bluez-17.0-r12.apk
-> ```
->
-> 修補檔不在套件庫裡，不會擋住官方更新：官方版號超過本專案版本時，`apk upgrade` 會自動換成官方版。官方版有問題時，也可以換回本專案版本並固定下來，做法見[修補過的官方套件](docs/PACKAGES.md#修補過的官方套件)。
->
-> **想讓 Xfce 畫面隨手機方向旋轉**，再加裝自動旋轉套件（會一併安裝 python3 與 iio-sensor-proxy，約 38 MiB）：
->
-> ```sh
-> sudo apk add device-xiaomi-begonia-xfce4@begonia
-> ```
->
-> 本專案套件庫是加標籤的 `@begonia`，apk 不會自動帶入裡面的子套件，必須像上面一樣寫出 `@begonia`。藍牙：`sudo apk add bluez networkmanager-bluetooth`，耳機再裝上面的 PulseAudio 修補檔。
+映像只內建文字主控台。下列套件可依需要安裝。本專案的套件（kernel、裝置套件、修補過的官方套件）放在 GitHub Pages 的簽章套件庫，由裝置套件自動設定（不加標籤，和 postmarketOS nightly 套件庫的做法相同），安裝方式和官方套件一樣，子套件也會自動裝上。
 
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
-| Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` ＋ 上方兩個選裝套件 | Xorg＋LightDM 的 Xfce 桌面。少了 `device-xiaomi-begonia-x11@begonia` Xorg 起不來。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11` |
-| `device-xiaomi-begonia-xfce4@begonia` | Xfce 畫面與觸控隨手機方向自動旋轉（沒有旋轉鎖定）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
+| Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` | Xorg＋LightDM 的 Xfce 桌面；Xorg 的顯示卡設定 `device-xiaomi-begonia-x11` 會自動裝上。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
+| `device-xiaomi-begonia-xfce4` | Xfce 畫面與觸控隨手機方向自動旋轉（沒有旋轉鎖定）。**選裝**，不會自動安裝；會一併安裝 python3 與 iio-sensor-proxy（約 38 MiB）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4` |
 | `onboard` | Xfce 的螢幕鍵盤（Alpine 官方版；1.4.4.6 起已含 udev 事件當掉的修正）。 | `sudo apk add onboard` |
-| PulseAudio 修補檔 `pulseaudio-bluez` 17.0-r12 | 修正官方版登出時中止的問題（藍牙音訊模組）。裝 Xfce 或使用藍牙耳機時安裝。 | 見上方提醒的指令 |
-| `bluez`、`networkmanager-bluetooth` | 藍牙配對與管理（`bluetoothctl`）、藍牙網路；藍牙耳機另裝上面的 PulseAudio 修補檔。 | `sudo apk add bluez networkmanager-bluetooth` |
+| `bluez` | 藍牙配對與管理（`bluetoothctl`）；藍牙網路與藍牙耳機的子套件會自動裝上。 | `sudo apk add bluez` |
 | `iio-sensor-proxy` | 感測器服務，`monitor-sensor` 可看加速度、光感、距離、磁力讀值。 | `sudo apk add iio-sensor-proxy` |
 | `fcitx5-chewing`、`font-noto-cjk` | Xfce 下的注音輸入與中文字型。 | `sudo apk add fcitx5 fcitx5-chewing fcitx5-gtk font-noto-cjk` |
-| 系統與 kernel 更新 | 取得比映像更新的 kernel 與裝置套件。會改寫開機分割區，請接著電源，完成後重開。v0.1.0 的 PulseAudio 17.0-r99 會換回官方版（藍牙模組換成修補檔）。v0.1.0 請先執行一次 `sudo apk update && sudo apk add device-xiaomi-begonia@begonia`。 | `sudo begonia-upgrade` |
+| 系統與 kernel 更新 | 取得比映像更新的 kernel、裝置套件與修補套件。會改寫開機分割區，請接著電源，完成後重開。 | `sudo apk update && sudo apk upgrade` |
 
-各套件的詳細作用、內建套件清單、切換面板版本，見 [套件說明](docs/PACKAGES.md)。
+> [!IMPORTANT]
+> **v0.1.0 映像要先轉換一次套件庫設定**（v0.1.0 用的是加了 `@begonia` 標籤的設定，裝 Xfce 時會漏掉必要的子套件）：
+>
+> ```sh
+> sudo apk update && sudo apk add -u device-xiaomi-begonia@begonia && sudo begonia-upgrade
+> ```
+
+PulseAudio、NetworkManager、buffybox、`postmarketos-ui-buffyboard` 是本專案修補過的官方套件，版號照 postmarketOS 的 fork 慣例，會蓋過官方版本，官方更新時由本專案重新編譯。各套件的詳細作用、修補內容、內建套件清單、切換面板版本，見 [套件說明](docs/PACKAGES.md)。
 
 ## 硬體支援
 

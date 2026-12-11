@@ -2,7 +2,7 @@
 
 [回首頁](../README.zh-TW.md) · [建置說明](BUILD.md)
 
-每次 kernel 或裝置套件改版，都照本頁發布：**更新套件配方 → 重建預製映像 → 更新 `@begonia` 套件庫 → 更新文件**。使用者下載配方能編出同一版本，下載映像能直接刷寫，已安裝的手機能用 `apk upgrade` 更新。
+每次 kernel 或裝置套件改版，都照本頁發布：**更新套件配方 → 重建預製映像 → 更新 begonia 套件庫 → 更新文件**。使用者下載配方能編出同一版本，下載映像能直接刷寫，已安裝的手機能用 `apk upgrade` 更新。
 
 ## 發布內容一覽
 
@@ -13,7 +13,7 @@
 | `main` 的 `pmaports-patches/` | 這次改版從 pmaports 匯出的補丁 | 是 |
 | 分支 `begonia/kernel` | kernel 原始碼樹（v7.4-rc5 快照＋begonia commit） | kernel 有改時 |
 | GitHub Release `vX.Y.Z` | `begonia-{csot,tianma}-boot.img`、`begonia-{csot,tianma}-rootfs.img`、`vbmeta-disabled.img`、`SHA256SUMS` | 是 |
-| 分支 `apk-pages`（GitHub Pages） | `@begonia` 簽章套件庫 `apk/aarch64/`（只有 device、kernel、韌體）、修補過的官方套件 `apk/patches/aarch64/`（單獨檔案，不建索引）、公鑰 | 是 |
+| 分支 `apk-pages`（GitHub Pages） | begonia 簽章套件庫 `apk/aarch64/`（本專案套件與修補過的官方套件）、公鑰 | 是 |
 | `main` 的文件 | 首頁版本表、[HISTORY](porting/HISTORY.md)、相關移植頁 | 是 |
 
 ## 環境
@@ -72,11 +72,11 @@ sh ~/release-tools/build-images.sh vX.Y.Z ~/release/vX.Y.Z
 
 產映像前也要確認本機套件庫（`~/.local/var/pmbootstrap/packages/*/aarch64/`）沒有比配方新的撤回版本，有就移到 `~/nura/stale-pkgs-*/` 再 `pmbootstrap index`。2026-12-09 就發現 buffybox 3.6.0-r3 的子套件（`f0rmz`、`unl0kr*`）還留在套件庫。
 
-注意（2026-12-09 第一次實際執行時修正）：deviceinfo 設了 sparse 與 4096 位元組扇區，`pmbootstrap install` 預設產出 Android sparse 映像，無法直接 loop 掛載。腳本因此以 `--no-sparse` 安裝、用 `losetup -b 4096` 掛載 p2 寫入套件庫設定，最後用 `img2simg` 轉回 sparse（fastboot 刷 `userdata` 用）。上一次失敗的安裝留下 loop 裝置時，下一次會在 `mkfs.ext4 /dev/installp2` 失敗，先 `pmbootstrap shutdown`。
+注意（2026-12-09 第一次實際執行時修正）：deviceinfo 設了 sparse 與 4096 位元組扇區，`pmbootstrap install` 預設產出 Android sparse 映像，無法直接 loop 掛載。腳本因此以 `--no-sparse` 安裝、用 `losetup -b 4096` 掛載 p2 寫入 `/etc/begonia-release` 並檢查，最後用 `img2simg` 轉回 sparse（fastboot 刷 `userdata` 用）。上一次失敗的安裝留下 loop 裝置時，下一次會在 `mkfs.ext4 /dev/installp2` 失敗，先 `pmbootstrap shutdown`。
 
-腳本會分別以 `kernel=csot`、`kernel=tianma` 執行 `pmbootstrap install --password 00000000`，安裝時用 `--add` 預裝 `device-xiaomi-begonia-x11`、`pulseaudio-utils-x11`（沒有 Xorg 時不作用；自動旋轉 `-xfce4` 不預裝），在 rootfs 加入 `@begonia` 套件庫與公鑰、寫入 `/etc/begonia-release`，並把 world 改寫成：已安裝、而且 `@begonia` 套件庫有的套件（device、kernel、韌體；依賴不會沿用標籤，所以 kernel、韌體也要各自寫）一律寫成 `名稱@begonia`，讓一般的 `apk upgrade` 就會更新它們（原因見 [docs/30](30-套件庫標籤與修正包更新-2026-12-09.md)）。修補過的官方套件從本機套件庫裝入映像，world 不加標籤；發布後沒有套件庫提供它們，apk 會保留到官方版號追上為止。腳本會檢查映像裡本專案套件的 checksum 與 APKINDEX 相同、修補套件的版本與 `PACKAGES` 相同，不符就停止。最後匯出 boot 與 rootfs 映像，產生 `vbmeta-disabled.img` 與 `SHA256SUMS`。
+腳本會分別以 `kernel=csot`、`kernel=tianma` 執行 `pmbootstrap install --password 00000000`，寫入 `/etc/begonia-release`，檢查映像裡本專案套件（含修補過的官方套件）的 checksum 與 APKINDEX 相同、`/usr/lib/apk/repositories.d/90-begonia.list` 與 `/usr/lib/apk/keys/` 的公鑰存在，不符就停止。套件庫設定由 `device-xiaomi-begonia`（7-r29 起）提供，不加標籤（和 `postmarketos-repo-nightly` 相同，原因見 [docs/30](30-套件庫標籤與修正包更新-2026-12-09.md)），所以腳本不再改寫 world 或寫入套件庫設定；`-x11` 等子套件之後裝 Xfce 時由 install_if 自動帶入，不預裝。最後匯出 boot 與 rootfs 映像，產生 `vbmeta-disabled.img` 與 `SHA256SUMS`。
 
-**至少要把 CSOT 版刷進手機驗證一次**：開機、登入（`user`／`00000000`）、Wi-Fi、`apk update` 能讀到 `@begonia`、`grep @begonia /etc/apk/world` 列出 device 與 kernel，以及**根檔案系統有沒有擴展到整個 `userdata`**：
+**至少要把 CSOT 版刷進手機驗證一次**：開機、登入（`user`／`00000000`）、Wi-Fi、`apk update` 能讀到 `eyesblue.github.io/begonia-linux/apk`、`apk upgrade -s` 沒有異常，以及**根檔案系統有沒有擴展到整個 `userdata`**：
 
 ```sh
 df -h /                                   # 應接近 userdata 大小（約 52G），不是映像的 2.7G
@@ -86,21 +86,20 @@ journalctl -b | grep -i -A1 resize2fs     # 不可出現 "Please run 'e2fsck -f'
 
 這個問題開機、登入、服務都看起來正常，不檢查就不會發現（2026-12-09 v0.1.0 第一次刷測、以及過去 ZenFone 5Z 都發生過）。原因：建映像後再掛載 rootfs 會讓最後掛載時間晚於最後檢查時間；initramfs 只跑 `e2fsck -p`（clean 時跳過），`resize2fs` 就拒絕擴展。`build-images.sh` 在卸載後跑 `e2fsck -fy` 避免；之後若再加任何修改映像的步驟，也要放在 `e2fsck -fy` 之前。
 
-### 5. 更新 `@begonia` 套件庫
+### 5. 更新 begonia 套件庫
 
 ```sh
 sh ~/release-tools/build-apk-repo.sh ~/nura/pmaports ~/release/apk     # VM
 ```
 
-產出：
+產出 `aarch64/`（本專案套件、修補過的官方套件與簽章的 `APKINDEX.tar.gz`）與公鑰。放進 `apk-pages` 分支的 `apk/`（`aarch64/` 整個取代），推送。GitHub Pages 會發布到 `https://eyesblue.github.io/begonia-linux/apk/`。
 
-- `aarch64/`：本專案套件（device、kernel、韌體）與簽章的 `APKINDEX.tar.gz`，即 `@begonia` 套件庫。
-- `patches/aarch64/`：修補過的官方套件（PulseAudio、NetworkManager、buffybox、`postmarketos-ui-buffyboard`）的單獨 `.apk` 檔，附 `PACKAGES`、`SHA256SUMS`，**不建 APKINDEX**。放進任何索引，它們就會在使用者 world 沒加標籤時被換回官方版（[docs/30](30-套件庫標籤與修正包更新-2026-12-09.md) 最後一節）。
-- 公鑰。
+#### 修補過的官方套件（照 pmaports 的 fork 慣例）
 
-把這三樣放進 `apk-pages` 分支的 `apk/`（`patches/` 整個取代），推送。GitHub Pages 會發布到 `https://eyesblue.github.io/begonia-linux/apk/`。
-
-修補套件的版號規則：pkgrel ＝ 官方 pkgrel ＋ 1。官方之後更新時不必重編；官方版號追上後使用者會自然換成官方版。只有修補內容本身要改時才重編，並更新 README 與 `begonia-upgrade` 裡寫死的檔名（`pulseaudio-bluez-<版本>.apk`）。
+- **從 Alpine fork 的套件**（目前是 `temp/pulseaudio`）：開頭註解寫 fork 原因與上游狀態，`_pkgver` 是 Alpine 版本，`pkgver=9999$_pkgver`，`pkgrel` 從 0 起算。和 pmaports `extra-repos/systemd/` 的 fork 相同。
+- **修改 pmaports 本身的套件**（NetworkManager、buffybox、`postmarketos-ui-buffyboard`）：在 pmaports 的 pkgrel 上遞增。
+- **跟版**：每次發布前，比對 Alpine 與 pmaports 的版本（例如 `apk policy pulseaudio`、pmaports `origin/main` 的 APKBUILD）。官方有新版本或重編時，把修補重新套上、更新 `_pkgver` 或 pkgrel、重新編譯後發布；否則手機會一直停在本專案的舊版。
+- **上游**：修正同時送上游（PulseAudio、Alpine aports、pmaports、buffybox）。上游發布後移除 fork，並在 Release 說明提醒使用者執行一次 `sudo apk upgrade -a`，把 `9999` 前綴的舊版換回官方版。
 
 ### 6. 建立 GitHub Release（Mac）
 

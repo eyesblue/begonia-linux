@@ -8,7 +8,7 @@ This page explains how to download this project's Nura (postmarketOS) package re
 
 | Content | Location | Description |
 | --- | --- | --- |
-| Package recipes (pmaports) | Branch [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | Official Nura pmaports `main` plus this project's 11 commits (the 9th drops temp/onboard, the 10th adds the login hints and `begonia-upgrade`, the 11th publishes the patched official packages as separate files). **Building an image needs only this branch**; the kernel patches are all inside the recipes |
+| Package recipes (pmaports) | Branch [`begonia/pmaports`](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) | Official Nura pmaports `main` plus this project's 12 commits (the 9th drops temp/onboard, the 10th adds the login hints and `begonia-upgrade`, the 11th and 12th change how the patched official packages are published, ending with pmaports fork versioning and an untagged repository). **Building an image needs only this branch**; the kernel patches are all inside the recipes |
 | Recipe snapshot | [`packages/`](../packages/) on this branch | A copy of the package directories kept in sync with `begonia/pmaports`, for easy browsing and comparison |
 | Kernel source tree | Branch [`begonia/kernel`](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) | A Linux v7.4-rc5 snapshot plus all begonia patches (one commit per patch), for reading, bisecting, or building the kernel on its own |
 | Past patches | [`pmaports-patches/`](../pmaports-patches/) | Patches exported from pmaports at each revision during development, in folders by kernel series |
@@ -18,14 +18,14 @@ Packages in the recipes:
 | Package | Version | Purpose |
 | --- | --- | --- |
 | `linux-postmarketos-mediatek-mt6785` | 7.4_rc5-r4 | Kernel (v7.4-rc5 + mt6785-mainline + begonia patches, 224 patches in total) |
-| `device-xiaomi-begonia` | 7-r26 | Device package: deviceinfo, boot parameters, firmware dependencies, UCM, services, and subpackages |
+| `device-xiaomi-begonia` | 7-r29 | Device package: deviceinfo, boot parameters, firmware dependencies, UCM, services, and subpackages, repository setup |
 | `firmware-xiaomi-begonia` | 20260618-r1 | Wi-Fi/Bluetooth (CONNSYS) and touchscreen firmware |
 | `buffybox` | 3.6.0-r2 | buffyboard on-screen keyboard (with two fixes added) |
 | `postmarketos-ui-buffyboard` | 4-r2 | Text-mode UI (fixes the systemd unit) |
 | `networkmanager` (systemd extra repo) | 99991.58.0-r3 | Fixes nm-initrd-generator running under POSIX sh |
-| `pulseaudio` (temp/) | 17.0-r12 | Fixes an abort at logout (Bluetooth audio module; only used with a graphical UI or Bluetooth headphones) |
+| `pulseaudio` (temp/) | 999917.0-r0 | Fixes an abort at logout (Bluetooth audio module; only used with a graphical UI or Bluetooth headphones) |
 
-The last four are patched official packages with a pkgrel 1–2 above the official one. They are not in the `@begonia` repository index and are published as separate files (see [PACKAGES](PACKAGES.en.md#patched-official-packages)).
+The last four are patched official packages, versioned like pmaports forks (a `9999` prefix for Alpine forks, pkgrel bumps for pmaports packages). They are rebuilt with the patch reapplied when the official packages are updated (see [PACKAGES](PACKAGES.en.md#patched-official-packages)).
 
 The reason and evidence for each change are in the [porting issue index](porting/README.md) (Chinese).
 
@@ -112,7 +112,7 @@ The steps the project follows for each release (for maintainers); see [RELEASE.m
 3. Sync the `packages/` snapshot and `pmaports-patches/`.
 4. Run `install` and `export` separately with `kernel=csot` and `kernel=tianma`.
 5. Generate `SHA256SUMS`, create the GitHub Release, and upload.
-6. Update the `@begonia` package repository (GitHub Pages).
+6. Update the begonia package repository (GitHub Pages).
 7. Update the version table on the home page and the documentation.
 
 ## 6. Build only the kernel (without pmbootstrap)

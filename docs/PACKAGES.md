@@ -5,7 +5,7 @@
 預製映像只提供**文字主控台（Console）**：開機後是 Linux 文字介面，搭配 buffyboard 螢幕鍵盤，可以觸控輸入。本頁說明：
 
 1. [映像內建了哪些本專案套件](#1-映像內建的本專案套件)
-2. [怎麼設定 `@begonia` 套件庫](#2-設定-begonia-套件庫)（安裝選裝套件與日後更新都需要）
+2. [begonia 套件庫的設定與更新方法](#2-設定-begonia-套件庫)（v0.1.0 要轉換一次設定）
 3. [可選安裝的套件](#3-選裝套件)，包含 Xfce 桌面
 
 ## 1. 映像內建的本專案套件
@@ -38,50 +38,45 @@
 | `/boot/empty.dtbo` | bootloader 需要的空 dtbo（放進 boot.img 的 recovery_dtbo）。 |
 | kernel 參數 | `fbcon=font:TER16x32 consoleblank=300 mem_sleep_default=s2idle`：大字型主控台、5 分鐘無操作熄屏、休眠用 s2idle。 |
 
-## 2. 設定 `@begonia` 套件庫
+## 2. 設定 begonia 套件庫
 
-本專案的套件（較新的 kernel、裝置套件、選裝套件）放在 GitHub Pages 上的簽章套件庫。2026-12 之後的預製映像已預先設定好；自行建置或較舊的映像，依下列步驟設定一次。
+本專案的套件放在 GitHub Pages 上的簽章套件庫 `https://eyesblue.github.io/begonia-linux/apk`。這個套件庫**不加標籤**，用法和 postmarketOS 的 nightly 套件庫相同：`device-xiaomi-begonia`（7-r29 起）自己把套件庫網址寫在 `/usr/lib/apk/repositories.d/90-begonia.list`，公鑰放在 `/usr/lib/apk/keys/`。v0.1.0 之後的映像，以及用本專案配方自行建置的系統，都不需要另外設定。
+
+更新全部套件（包含本專案的 kernel、裝置套件與修補過的官方套件）：
+
+```sh
+sudo apk update && sudo apk upgrade
+```
+
+`sudo begonia-upgrade`（登入時會提示）做同樣的事，另外會把 v0.1.0 的舊設定轉成新的做法。Kernel 與裝置套件更新時會重寫 `boot` 分割區，請接著電源，完成後重開機。
+
+### v0.1.0 映像：轉換一次設定
+
+v0.1.0 的套件庫是加了 `@begonia` 標籤的一行（`/etc/apk/repositories.d/begonia.list`），world 也可能有 `名稱@begonia`。先用舊設定把裝置套件升到 7-r29 以上，再由 `begonia-upgrade` 移除舊設定並更新全部套件：
+
+```sh
+sudo apk update && sudo apk add -u device-xiaomi-begonia@begonia && sudo begonia-upgrade
+```
+
+`-u` 不能省略：沒有 `-u` 時，apk 不會升級已經安裝的套件。完成後 `/etc/apk/repositories.d/begonia.list` 會被刪除，`grep @begonia /etc/apk/world` 沒有輸出，v0.1.0 的 PulseAudio 17.0-r99 也會升到本專案目前的版本。
+
+### 沒有本專案裝置套件時手動設定
 
 在手機上（主控台或 SSH）執行：
 
 1. **連上網路**：`nmcli device wifi connect "<SSID>" --ask`，再用 `ping -c 3 eyesblue.github.io` 確認。
-2. **加入簽章公鑰**（只需一次）：
+2. **加入簽章公鑰**：
 
    ```sh
    sudo wget -O /etc/apk/keys/pmos@local-6b0d38fc.rsa.pub \
      https://eyesblue.github.io/begonia-linux/apk/pmos@local-6b0d38fc.rsa.pub
    ```
-3. **加入套件庫**（只需一次）：
+3. **加入套件庫**：
 
    ```sh
-   sudo mkdir -p /etc/apk/repositories.d
-   echo "@begonia https://eyesblue.github.io/begonia-linux/apk" | sudo tee /etc/apk/repositories.d/begonia.list
+   echo "https://eyesblue.github.io/begonia-linux/apk" | sudo tee /etc/apk/repositories.d/begonia.list
    ```
-
-   這是加標籤的套件庫：apk 只在套件名稱後寫 `@begonia` 時才會從這裡取用，**不會自動帶入裡面的子套件**（install_if）。要用的子套件請明確寫出，見第 3 節的 X11 與藍牙提醒。
 4. **更新索引**：`sudo apk update`。輸出要包含 `eyesblue.github.io/begonia-linux/apk`，而且不能出現 `UNTRUSTED signature`。
-
-之後更新全部套件：
-
-```sh
-sudo begonia-upgrade
-```
-
-`begonia-upgrade` 由 `device-xiaomi-begonia` 7-r28 起提供，登入時也會提示。它會：
-
-1. 把已安裝的本專案套件（device、kernel、韌體）在 world 裡改寫成 `名稱@begonia`，其他條目上的 `@begonia` 標籤則移除。只用 `sudo apk upgrade` 的話，world 裡沒有標籤的套件（例如 v0.1.0 映像內建的 device、kernel）不會升到套件庫裡的新版，原因見 [docs/30](30-套件庫標籤與修正包更新-2026-12-09.md)。
-2. 把 v0.1.0 的 PulseAudio 17.0-r99 換回官方版。r99 比官方版號高很多，會一直擋住官方更新。原本裝了 `pulseaudio-bluez` 的，會改裝[修補檔](#修補過的官方套件) 17.0-r12。
-3. 執行 `apk upgrade`。
-
-v0.1.0 之後的映像已把本專案套件預先以 `@begonia` 寫進 world，`sudo apk update && sudo apk upgrade` 也會更新；`begonia-upgrade` 可順便補上之後新裝的套件。
-
-v0.1.0 映像還沒有這個指令，先執行一次：
-
-```sh
-sudo apk update && sudo apk add device-xiaomi-begonia@begonia && sudo begonia-upgrade
-```
-
-Kernel 與裝置套件更新時會重寫 `boot` 分割區，請接著電源，完成後重開機。
 
 ## 3. 選裝套件
 
@@ -93,62 +88,33 @@ apk info -v <套件名稱>           # 查看已安裝的版本
 sudo apk del <套件名稱>          # 移除
 ```
 
-本專案維護的套件要在名稱後加 `@begonia`（例如 `device-xiaomi-begonia-x11@begonia`），apk 才會從本專案的套件庫取用；其他套件直接來自 Nura／Alpine 官方套件庫。修補過的官方套件另外以單獨檔案發布，見[修補過的官方套件](#修補過的官方套件)。
-
-> [!IMPORTANT]
-> **要使用 X11（Xfce），務必連同下列選裝套件一起安裝，否則無法正常執行**：
->
-> ```sh
-> sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11
-> ```
->
-> v0.1.0 之後的映像已預裝 `-x11` 與 `pulseaudio-utils-x11`，指令裡照寫也沒關係。接著安裝 [PulseAudio 修補檔](#修補過的官方套件)（藍牙音訊模組，修正登出時 PulseAudio 中止）。想讓畫面隨手機方向旋轉，再加裝 `device-xiaomi-begonia-xfce4@begonia`（見下表）。
->
-> apk 不會從加標籤的套件庫自動帶入子套件；少了 `device-xiaomi-begonia-x11@begonia`，Xorg 會因「Cannot run in framebuffer mode」起不來，畫面停在空白的 tty7，電源鍵看起來也沒反應。
+本專案的套件和官方套件一樣，直接用名稱安裝；需要的子套件（install_if）會自動一起裝上。
 
 ### 套件一覽
 
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
-| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。必須連同 `device-xiaomi-begonia-x11@begonia`（DRM 節點設定，必要）、`pulseaudio-utils-x11`（X 工作階段音效整合）一起安裝，再裝 PulseAudio 修補檔，見上方提醒；自動旋轉另裝下方 `-xfce4`。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput device-xiaomi-begonia-x11@begonia pulseaudio-utils-x11` |
-| `device-xiaomi-begonia-x11@begonia` | 讓 Xorg 用正確的顯示卡：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1、`panfrost` 是 card0，需要指定 modesetting 與 GPU 節點。**使用 X11 必裝**，不會自動安裝；v0.1.0 之後的映像已預裝。 | 見 Xfce 列 |
-| `device-xiaomi-begonia-xfce4@begonia` | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。**選裝**，想要畫面隨方向旋轉才裝；會一併安裝 python3 與 iio-sensor-proxy（約 38 MiB）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4@begonia` |
-| `onboard` | Xfce 的螢幕鍵盤。Alpine 官方 1.4.4.6-r0 起已含 udev 事件 GIL 當掉的修正，本專案不再另外提供。曾以 `onboard@begonia` 安裝的請執行一次右列指令改回官方版。 | `sudo apk add onboard` |
-| PulseAudio 修補檔 `pulseaudio-bluez`（17.0-r12） | 官方的藍牙音訊模組在登出時會讓 PulseAudio 中止（abort），本專案版移除了造成問題的 upower D-Bus 監聽。裝 Xfce 或使用藍牙耳機（A2DP）時安裝。 | 見[修補過的官方套件](#修補過的官方套件) |
-| 藍牙工具：`bluez`、`bluez-btmgmt`、`networkmanager-bluetooth` | 藍牙配對與管理（`bluetoothctl`）、藍牙網路。`networkmanager-bluetooth` 要明確安裝（映像的 NetworkManager 是修補版，官方子套件的 install_if 條件對不上）。藍牙耳機另裝 PulseAudio 修補檔。 | `sudo apk add bluez networkmanager-bluetooth` |
+| **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。`device-xiaomi-begonia-x11`（Xorg 的顯示卡設定：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1）與 `pulseaudio-utils-x11` 會自動一起裝上。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。安裝後切換開機目標，見下節。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
+| `device-xiaomi-begonia-xfce4` | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。**選裝**，不會自動安裝；會一併安裝 python3 與 iio-sensor-proxy（約 38 MiB）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4` |
+| `onboard` | Xfce 的螢幕鍵盤。Alpine 官方 1.4.4.6-r0 起已含 udev 事件 GIL 當掉的修正，本專案不再另外提供。 | `sudo apk add onboard` |
+| 藍牙工具：`bluez`、`bluez-btmgmt` | 藍牙配對與管理（`bluetoothctl`）。`networkmanager-bluetooth`（藍牙網路）與 `pulseaudio-bluez`（藍牙耳機 A2DP）會自動一起裝上。 | `sudo apk add bluez bluez-btmgmt` |
 | 感測器服務：`iio-sensor-proxy` | 加速度計、光感、距離、磁力計，提供給桌面環境使用；`monitor-sensor` 可查看讀值。 | `sudo apk add iio-sensor-proxy` |
 | 中文輸入：`fcitx5`、`fcitx5-chewing`、`font-noto-cjk` | Xfce 下的注音輸入與中文字型。 | `sudo apk add fcitx5 fcitx5-chewing fcitx5-gtk font-noto-cjk` |
 
 ### 修補過的官方套件
 
-本專案修補了四個官方套件。它們**不在 `@begonia` 套件庫的索引裡**，而是以單獨的已簽章 `.apk` 檔放在 `https://eyesblue.github.io/begonia-linux/apk/patches/aarch64/`（`PACKAGES` 列出套件與版本，`SHA256SUMS` 是檢查碼）。
+本專案修補了四個官方套件，放在同一個套件庫，版號照 pmaports 的 fork 慣例：
 
-| 套件 | 本專案版本（官方版本） | 修正內容 | 取得方式 |
+| 套件 | 本專案版本（官方版本） | 修正內容 | 版號規則 |
 | --- | --- | --- | --- |
-| PulseAudio（修正在 `pulseaudio-bluez`） | 17.0-r12（17.0-r11） | 藍牙模組監聽 upower 的 D-Bus 訊號，登出時讓 PulseAudio 中止 | 映像內建 r12 的 PulseAudio，但沒有藍牙模組；`pulseaudio-bluez` 照下方指令安裝 |
-| NetworkManager | 99991.58.0-r3（r2） | `nm-initrd-generator` 改用 POSIX sh 執行 | 映像內建 |
-| buffybox（`buffyboard`） | 3.6.0-r2（r0） | buffyboard 的 getty 與觸控喚醒修正 | 映像內建 |
-| `postmarketos-ui-buffyboard` | 4-r2（r0） | systemd unit 修正、getty drop-in | 映像內建 |
+| PulseAudio | 999917.0-r0（Alpine 17.0-r11） | 藍牙模組監聽 upower 的 D-Bus 訊號，登出時讓 PulseAudio 中止 | 從 Alpine fork，pkgver 加 `9999` 前綴（pmaports `temp/`、`extra-repos/systemd/` 的做法），一定比 Alpine 版新 |
+| NetworkManager | 99991.58.0-r3（pmOS r2） | `nm-initrd-generator` 改用 POSIX sh 執行 | pmOS 本身已是 `9999` 前綴的 fork；本專案在 pmOS 的 pkgrel 上加一 |
+| buffybox（`buffyboard`） | 3.6.0-r2（r0） | buffyboard 的 getty 與觸控喚醒修正 | pmaports 套件，pkgrel 遞增 |
+| `postmarketos-ui-buffyboard` | 4-r2（r0） | systemd unit 修正、getty drop-in | pmaports 套件，pkgrel 遞增 |
 
-**運作方式**
-
-- apk 會保留「已安裝、但沒有任何套件庫提供」的套件，只要它比官方版新。官方版號追上或超過時，`apk upgrade` 就換成官方版。所以修補檔不會擋住官方更新，本專案也不必跟著官方重新編譯。
-- 反過來說，本專案之後若再發布修補檔，`apk upgrade` 不會自動取得，要照本節指令手動安裝。
-- 不放進 `@begonia` 套件庫的原因：套件庫裡的副本只要 world 條目沒有加標籤，就會立刻被換成官方版，即使副本比較新（實測見 [docs/30](30-套件庫標籤與修正包更新-2026-12-09.md)）。
-
-**安裝或換回 PulseAudio 修補檔**
-
-```sh
-wget https://eyesblue.github.io/begonia-linux/apk/patches/aarch64/pulseaudio-bluez-17.0-r12.apk
-sudo apk add ./pulseaudio-bluez-17.0-r12.apk && sudo apk add pulseaudio-bluez
-rm pulseaudio-bluez-17.0-r12.apk
-```
-
-- 第一個 `apk add` 安裝檔案，並把 world 條目鎖定在這個檔案（`pulseaudio-bluez><Q1…`）；第二個 `apk add pulseaudio-bluez` 解除鎖定，之後跟著官方更新。
-- 官方新版有問題、想一直留在本專案版本時，只執行第一個 `apk add`，不要執行第二個；之後想跟回官方，再執行 `sudo apk add pulseaudio-bluez`。鎖定期間若官方 PulseAudio 升到新的主版本（例如 18.0），這個模組不相容，apk 會因相依不符而無法升級，請先解除鎖定。
-- 查看目前裝的版本：`apk info -v pulseaudio-bluez`。
-
-其他三個修補套件（NetworkManager、buffybox、`postmarketos-ui-buffyboard`）若被換成官方版後想換回來，也是同樣做法：從上面的目錄下載對應的檔案，`apk add ./檔案`，再 `apk add 套件名稱`。
+- 這些版本會蓋過官方版本。官方套件更新時（新版本或重新編譯），本專案要把修補重新套上、重新編譯並發布；在那之前，手機會停在本專案的版本。這是 postmarketOS 對 fork 的做法，發布步驟見 [RELEASE.md](RELEASE.md)。
+- 修正也要送上游。上游收錄並發布後，本專案就移除這個 fork。移除後請執行一次 `sudo apk upgrade -a`：`-a` 會把不在任何套件庫裡的套件換回套件庫裡的版本，否則 `9999` 前綴的舊版會一直留著。
+- 調查與實測紀錄見 [docs/30](30-套件庫標籤與修正包更新-2026-12-09.md)。
 
 ### 安裝 Xfce 後切換開機目標
 
