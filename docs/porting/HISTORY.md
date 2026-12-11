@@ -183,6 +183,7 @@
 | 12-11 | device-xiaomi-begonia | 7-r29 | 套件庫改為不加標籤，網址與公鑰由套件放在 `/usr/lib/apk/`（同 `postmarketos-repo-nightly`）；`begonia-upgrade` 改為轉換 v0.1.0 的標籤設定；`-xfce4` 拿掉 install_if（自動旋轉維持選裝） | [USERSPACE](USERSPACE.md) UI-21、[docs/30](../30-套件庫標籤與修正包更新-2026-12-09.md) |
 | 12-11 | temp/pulseaudio | 999917.0-r0 | 照 pmaports fork 慣例改用 `9999` 前綴版號；修補套件回到套件庫，官方更新時要重新編譯 | [docs/30](../30-套件庫標籤與修正包更新-2026-12-09.md) |
 | 12-11 | （發布） | v0.1.1 | 預製映像（kernel r4、device r29、PulseAudio 999917.0-r0）；套件庫由裝置套件設定、不加標籤。CSOT 刷測：rootfs 擴展到 50.2G、`apk update` 讀到套件庫、`apk upgrade -s` 無變動、裝 Xfce 自動帶入 `-x11` 與 `pulseaudio-utils-x11`、LightDM 登入畫面正常 | [RELEASE](../RELEASE.md) |
+| 12-11 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r5（實驗） | 無韌體影片解碼器（masterxq 移植，補丁 0225～0231）；只在 pmaports `begonia-vdec` 分支，未併入發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 
 ## 試過但不採用的做法
 

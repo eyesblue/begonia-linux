@@ -22,7 +22,7 @@
 | Tianma 面板 | ⚠️ 有 DTB 子套件，未實測 | `device-xiaomi-begonia-kernel-tianma` | 無法實測（測試機是 CSOT） |
 | 9 V PD 快充、SMB1351 並聯充電 | ❌ 不支援（只開 I2C8） | 0214（7.3） | docs/24 r19 |
 | 藍牙通話聲音（HFP／SCO） | 🚫 不做 | — | docs/19 |
-| 影片硬體解碼 | 🚫 不做（另立專案） | — | docs/21 |
+| 影片硬體解碼 | 🧪 kernel 解碼器實驗中（7.4_rc5-r5，pmaports `begonia-vdec`，未併入發布）；VA-API 未做 | — | docs/21、docs/31 |
 | Waydroid | ⚠️ kernel 有 Rust binder（binderfs），實際運作未驗證 | 7.4_rc5 `CONFIG_RUST`、`ANDROID_BINDER_IPC_RUST` | docs/29 |
 | deep（suspend-to-RAM）休眠 | 🚫 不做（只用 s2idle） | `mem_sleep_default=s2idle` | docs/14、docs/29 |
 | 光感絕對值校正 | 🚫 不做 | — | docs/24 |
@@ -207,7 +207,7 @@
 | 決定 | 2026-12-07 使用者決定不做（docs/21），docs/24 記為「獨立成一個專案處理」。 |
 | 若要做 | 另開 worktree（先確認空間，見 AGENTS.md），先帶 larb2（VDEC）、larb3（VENC）、larb6 節點與 VDEC 電源域時脈名稱的前置 commit（`M4U_PORT_VDEC_*` 已有），cherry-pick masterxq 的解碼器、只開解碼器，用 `v4l2-ctl`、GStreamer `v4l2slh264dec` 測 H.264，再評估 libva fork 打包。mmsys／mutex 修改與 kernel 7.3.7-r5 的顯示交接重疊，要重測開機閃爍；Firefox 只走 VA-API，RDD 沙箱能否開 `/dev/video*`、`/dev/media*` 未確認。不採用：反編譯原廠 vpud／`libvcodecdrv.so` 等約 3 MB 閉源函式庫（工程量大且有授權問題）。 |
 | 狀態 | 使用者決定不做（另立專案） |
-| 原始紀錄 | [docs/21](../21-影片硬體解碼評估-2026-12-04.md)、[docs/24](../24-周邊收尾-2026-12-05.md) 第十一節 |
+| 原始紀錄 | [docs/21](../21-影片硬體解碼評估-2026-12-04.md)、[docs/24](../24-周邊收尾-2026-12-05.md) 第十一節、[docs/31](../31-影片硬體解碼上機-2026-12-11.md)（2026-12-11 kernel 解碼器上機：五種格式硬解與軟解一致，VA-API 未做） |
 
 ### NS-12 Waydroid（Rust binder）未驗證
 
