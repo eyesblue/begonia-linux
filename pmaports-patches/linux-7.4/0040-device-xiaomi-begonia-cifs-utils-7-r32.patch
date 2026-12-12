@@ -1,0 +1,40 @@
+From d30a0d15f0b58c19e306274d0757a79a78f3de68 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Sat, 12 Dec 2026 14:05:16 +0800
+Subject: [PATCH] device-xiaomi-begonia: depend on cifs-utils (7-r32)
+
+Network shares are mounted with kernel CIFS (CONFIG_CIFS, CONFIG_NLS_UTF8
+since linux-postmarketos-mediatek-mt6785 7.4_rc5-r6), which needs
+mount.cifs. gvfs SMB reads at about 3 MB/s here (gvfs issue 292); kernel
+CIFS reads the same share at 29.5 MB/s over Wi-Fi.
+
+Searched: pmaports (no device package pulls cifs-utils), Alpine
+(cifs-utils 7.9, smb4k, gigolo, autofs), gvfs upstream issue 292.
+---
+ device/testing/device-xiaomi-begonia/APKBUILD | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index bef92fb2fc..e9cfeeb9ed 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=31
++pkgrel=32
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -12,6 +12,7 @@ install="$pkgname-openrc.post-install $pkgname-openrc.post-upgrade"
+ depends="
+ 	alsa-ucm-conf
+ 	bootmac
++	cifs-utils
+ 	firmware-xiaomi-begonia-connectivity
+ 	firmware-xiaomi-begonia-touchscreen
+ 	linux-firmware-rtl_nic
+-- 
+2.43.0
+

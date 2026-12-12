@@ -52,6 +52,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | NetworkManager、DNS | ✅ 可用 | `mediatek-wifi-unmanaged.conf`；networkmanager r3 | 7.4_rc5-r1（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
 | USB 網路（接電腦，172.16.42.1） | ✅ 可用 | pmOS 預設 | 7.3 救援時使用（[docs/20](../20-開機黑屏-2026-12-03.md)） |
 | s2idle 時 Wi-Fi 保持連線 | ⚠️ 部分（封包會喚醒系統，約 1.2 秒就醒） | — | 7.4_rc5-r0（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
+| 網路芳鄰（SMB）掛載 | ✅ 用 kernel CIFS（NET-06）；gvfs 只有約 3 MB/s，不建議 | `CONFIG_CIFS=m`、`CONFIG_NLS_UTF8=y`（7.4_rc5-r6）；`cifs-utils`（device 7-r32 相依） | 7.4_rc5-r6：Wi-Fi 讀 NAS 29.5 MB/s，中文檔名正常（[docs/31](../31-影片硬體解碼上機-2026-12-11.md)） |
 
 ## 硬體與驅動
 
@@ -589,6 +590,37 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | 驗證 | 7.4 rekey74 未再出現。 |
 | 狀態 | 未重現 |
 | 原始紀錄 | [docs/11](../11-已知問題修正-2026-12-01.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
+
+
+### NET-06 網路芳鄰（SMB）一律用 kernel CIFS 掛載
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | 從檔案管理員（Thunar 的 `smb://`，經 gvfs）讀 NAS 只有 2.6～3.7 MB/s，Wi-Fi 本身 iperf3 下載有 165～276 Mbit/s。 |
+| 根因 | gvfs 的 SMB 後端：同一台 NAS、同一個檔案，`smbclient`（同一套 libsmbclient）26～30 MB/s，gvfs 讀取時 CPU 幾乎閒置。上游 [gvfs issue 292](https://gitlab.gnome.org/GNOME/gvfs/-/issues/292)（大檔吞吐遠低於 smbclient／mount.cifs）未修，MR 134 草稿已關。另外 kernel 原本缺 `CONFIG_NLS_UTF8`，CIFS 掛載加 `iocharset=utf8` 會失敗（`iocharset utf8 not found`），檔名含中日文時找不到檔案。 |
+| 解法 | 維護者決定（2026-12-12）：發布的套件一律走 kernel CIFS。kernel 7.4_rc5-r6 加 `CONFIG_NLS_UTF8=y`；`device-xiaomi-begonia` 7-r32 相依 `cifs-utils`（`mount.cifs`）。掛載設定（NAS 位址、帳密）是使用者個人設定，不放進套件，用 systemd 標準的 fstab automount（見下方）。 |
+| 補丁／套件 | kernel 7.4_rc5-r6（pmaports 5aff288a18）；device 7-r32 |
+| 上游查證 | pmaports 176 個 kernel 設定開 `CONFIG_CIFS`、抽查 60 個 aarch64 設定 37 個開 `CONFIG_NLS_UTF8`；沒有裝置套件預裝 `cifs-utils`（本專案的發行決定）。Alpine 的替代工具：`smb4k`（用 mount.cifs，但拖進 KDE）、`gigolo`（走 gvfs）、`autofs`（systemd automount 已涵蓋），都不採用。 |
+| 驗證 | 7.4_rc5-r6：`mount -t cifs … -o iocharset=utf8`（SMB 3.1.1、rsize 4 MiB）讀 300 MB 29.5 MB/s，中文檔名正常；device 7-r32 移除 `cifs-utils` 後重裝會自動帶回。fstab automount 範例未在實機以維護者帳密驗證。 |
+| 狀態 | ✅ 可用；檔案管理員的 `smb://` 仍走 gvfs（慢），請改從掛載目錄開檔。 |
+| 原始紀錄 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)「Wi-Fi 與 SMB 速度」 |
+
+使用方式（以分享 `//192.168.1.10/share` 掛到 `/mnt/nas` 為例）：
+
+```sh
+# 帳密檔，只有 root 可讀
+sudo sh -c 'printf "username=你的帳號\npassword=你的密碼\n" > /etc/smb-credentials-nas'
+sudo chmod 600 /etc/smb-credentials-nas
+sudo mkdir -p /mnt/nas
+
+# /etc/fstab 加一行：第一次存取時才掛載，閒置 10 分鐘卸載，沒網路也不影響開機
+echo '//192.168.1.10/share /mnt/nas cifs credentials=/etc/smb-credentials-nas,iocharset=utf8,uid=user,gid=user,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=10min 0 0' | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload
+sudo systemctl restart remote-fs.target
+ls /mnt/nas
+```
+
+只讀可加 `ro`。NAS 只支援舊協定時加 `vers=2.0`（`vers=1.0` 不安全，不建議）。
 
 ## 試過但不採用的做法
 

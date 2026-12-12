@@ -190,6 +190,7 @@
 | 12-12 | device-xiaomi-begonia | 7-r31（v0.1.2） | `-mpv` 子套件另裝 `/etc/xdg/mimeapps.list`：影片預設用 mpv（Parole 在 1440p 只有 11～17 fps）；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 | 12-12 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r6（v0.1.2） | `CONFIG_NLS_UTF8=y`：CIFS 可用 `iocharset=utf8` 讀中文檔名，Wi-Fi 下讀 NAS 29.5 MB/s（gvfs 只有 2.6～3.7 MB/s）；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 | 12-12 | （發布） | v0.1.2 | 預製映像（kernel 7.4_rc5-r6、device 7-r31、Mesa 999926.3.2-r0、libva-v4l2_request 99991.2_git20261205-r1）：影片硬體解碼、mpv 預設硬解、CIFS UTF-8。套件已在 CSOT 實機以 apk 升級驗證；**映像本身未刷測**（使用者決定直接發布），映像腳本的 checksum、套件庫設定、e2fsck 檢查通過 | [RELEASE](../RELEASE.md)、[docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 12-12 | device-xiaomi-begonia | 7-r32（未發布） | 相依 `cifs-utils`：網路芳鄰一律用 kernel CIFS 掛載（gvfs 約 3 MB/s、CIFS 29.5 MB/s）；實機驗證移除後重裝會自動帶回 `mount.cifs` | [CONNECTIVITY NET-06](CONNECTIVITY.md) |
 
 ## 試過但不採用的做法
 
