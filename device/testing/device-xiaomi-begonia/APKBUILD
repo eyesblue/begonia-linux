@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 pkgname=device-xiaomi-begonia
 pkgdesc="Xiaomi Redmi Note 8 Pro"
 pkgver=7
-pkgrel=31
+pkgrel=32
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -12,6 +12,7 @@ install="$pkgname-openrc.post-install $pkgname-openrc.post-upgrade"
 depends="
 	alsa-ucm-conf
 	bootmac
+	cifs-utils
 	firmware-xiaomi-begonia-connectivity
 	firmware-xiaomi-begonia-touchscreen
 	linux-firmware-rtl_nic
