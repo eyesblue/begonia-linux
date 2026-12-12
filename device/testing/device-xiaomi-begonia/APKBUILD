@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 pkgname=device-xiaomi-begonia
 pkgdesc="Xiaomi Redmi Note 8 Pro"
 pkgver=7
-pkgrel=32
+pkgrel=33
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -173,7 +173,9 @@ xfce4() {
 buffyboard() {
 	# Power key and unblank handling for the framebuffer console UI. keyd
 	# grabs the power key, so the script also switches an X session's
-	# monitor through DPMS when Xorg owns the active VT. Holding the key
+	# monitor through DPMS when Xorg owns the active VT, and forwards the
+	# key to a Wayland session that took logind's handle-power-key lock
+	# (Plasma Mobile, Phosh, ...). Holding the key
 	# for 4 s powers off (keyd timeout()).
 	pkgdesc="Xiaomi Redmi Note 8 Pro: power key for the buffyboard console"
 	install_if="$pkgname postmarketos-ui-buffyboard"
@@ -226,7 +228,7 @@ ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5
 fe2fac60768d06b7f4d8df633474775b29872cdcb90ecfbb670637e9da8228e7c074ba9c3b0d8ac055231db4088a1cfb9d8397d34d01470c2e598a66be3028f8  begonia-update-hint.sh
 f00bfb70e09da4d0a606219ab1738beda086cd966ccb403825cf39553b5e602ab583a617a37d30ab247ec3fc1a4a9059ea394fc7b8852f5dbbd22e2a3f454182  begonia-upgrade
 3fdde9b0e995ad312ae41bd49a410ed9d2decd02b86a57cd79bfca17ad22012ed8c8a4870b78e754f46e8a55a15f143dab106a41c32c1c9edc1eed9538077add  pmos@local-6b0d38fc.rsa.pub
-2678a422007e2427009d95d98c8a19e8dc28dbd27a139297f30d677f5f7905fc90ccd012f0e96c5a0057180b7805bd09776c68b8c4e101397891ecfbd8a245ea  console-power-key
+f2a651ae7e4ff086110c4a2f024a8348ff406c24e69b4931da48df56d2ae0e6faddefd0be9166380da29080705951f0c2d7591c823b2792fcddd37d3ebd2ff4a  console-power-key
 3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
 d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
 e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
