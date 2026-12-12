@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 pkgname=device-xiaomi-begonia
 pkgdesc="Xiaomi Redmi Note 8 Pro"
 pkgver=7
-pkgrel=29
+pkgrel=30
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -27,6 +27,7 @@ subpackages="
 	$pkgname-x11
 	$pkgname-xfce4:xfce4
 	$pkgname-buffyboard:buffyboard
+	$pkgname-mpv:mpv_conf
 "
 source="
 	60-begonia-usb-runtime-pm.rules
@@ -49,6 +50,7 @@ source="
 	mediatek-wifi.sh
 	modules-initfs
 	modules-load.conf
+	mpv.conf
 	reboot-bootloader
 	x11-autorotate
 	x11-autorotate.desktop
@@ -184,6 +186,14 @@ buffyboard() {
 		"$subpkgdir"/etc/keyd/begonia-power-key.conf
 }
 
+mpv_conf() {
+	pkgdesc="mpv defaults for hardware video decoding on begonia"
+	# Only with the VA-API driver: hwdec=vaapi needs libva-v4l2_request,
+	# which in turn needs the panfrost fix in temp/mesa.
+	install_if="$pkgname=$pkgver-r$pkgrel mpv libva-v4l2_request"
+	install -Dm644 "$srcdir"/mpv.conf "$subpkgdir"/etc/mpv/mpv.conf
+}
+
 kernel_csot() {
 	pkgdesc="Kernel for devices with CSOT panel"
 	depends="linux-postmarketos-mediatek-mt6785"
@@ -221,6 +231,7 @@ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa
 dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
 8e2a3470d0893fbb3511ad208801ab2d8dd92943d7259dd828097a3fded690564da466ca1fa7c3c02b678d74df6ef5143ec6a91908511c8d024307813f7a35d4  modules-initfs
 778f8b535d99a2b9fa8a55cbfe50bcb2012ba52f64e9be4b0609bebaf26f6fc3f3ebdf878c32b3a342508e26b5cf2057d922e4150b242e9a0d04b1f0a8a1a360  modules-load.conf
+8c6573f349cc340ba50338435a8143300135de548de539565aacc66e6a9449d524af6241cd663a8745ec40cecd114358ea4ea0658ae39fd9e866c3340f0c1829  mpv.conf
 97f1de0ad0aa9b73705835dc707706963c6e48aea27cf7b67f483a73b9ce61cd1fa0bc3cbab15a97858982b51e5672d647aac8adbc209a40b3dd732fde62320f  reboot-bootloader
 da29acf9c3fa8e0003c6082b3dfab11c98ceb1522672f7af9494cf4e324b12a949354fda571e5c9a921540569ebbcf237e91018dc956166d1b2322551a1dece0  x11-autorotate
 3a0d43afe356b4f235467d4423c4f3ddb88632f8ebf3a02fd296ce1d5767efaaad99b10ef450e750eab77a6d979c092020dd52c06bdada81375b5dff6936b3e7  x11-autorotate.desktop
