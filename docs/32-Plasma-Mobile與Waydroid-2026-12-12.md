@@ -140,6 +140,34 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
 
 尚未處理：Waydroid 的 autostart 在 Xfce 也會啟動 Android 工作階段。
 
+### 9. 遠端用的 Xfce Wayland（xfce-remote＋wayvnc）
+
+維護者的使用情境：在手機前用 greetd 選 Plasma；人在遠端時從 terminal 啟動 Xfce Wayland 再用遠端桌面。
+評估過的做法：
+
+- 能從 greetd 一路操控到各桌面的只有 kmsvnc（讀 DRM 掃描輸出＋uinput），Alpine／pmOS 沒有套件，需自建，未採用。
+- RustDesk 在 Wayland 下每次要在畫面上同意，也看不到 greeter；KRdp 只在 Plasma 內。
+- 採用：Alpine `wayvnc` 0.10.2（wlroots 系合成器的 VNC 伺服器，labwc 支援其需要的 screencopy、virtual-keyboard／pointer 協定）。
+
+做法（只在測試機）：
+
+- `/usr/local/bin/xfce-remote start|stop|status`：以 `systemd-run --user --unit=xfce-remote` 執行
+  `dbus-run-session -- startxfce4 --wayland`，環境 `WLR_BACKENDS=headless`、`WLR_LIBINPUT_NO_DEVICES=1`、`XDG_SESSION_TYPE=wayland`。
+  headless labwc 不接實體面板，與手機螢幕上的 greetd／Plasma 並存；獨立 D-Bus 避免和螢幕上的 Xfce 搶 xfce4-session 名稱。
+- `~/.config/xfce4/labwc/autostart` 依 `WLR_BACKENDS` 分流：headless 時 `wlr-randr --output HEADLESS-1 --custom-mode 1920x1080`
+  並啟動 `wayvnc 127.0.0.1 5900`；實體面板時照舊 `--scale 2.5`。
+- wayvnc 未設認證（RFB security type 1），所以只聽 loopback，經 SSH 通道使用：
+  `ssh -L 5901:127.0.0.1:5900 user@<手機>`，VNC 用戶端連 `localhost:5901`。
+- Alpine 的 `/etc/ssh/sshd_config` 有 `AllowTcpForwarding no`；經維護者同意新增
+  `/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`：`AllowTcpForwarding local`（`GatewayPorts no` 不變）。
+  主檔第 15 行就 Include drop-in，sshd 取第一個值，故 drop-in 生效；`sshd.pam -T` 確認後 reload。
+
+驗證：headless 桌面 grim 截圖有桌面、上方面板、下方 Dock；從 Mac 經 `ssh -L` 通道做 RFB 交握，回 `RFB 003.008`、1920x1080、名稱 WayVNC。
+實際 VNC 用戶端（建議 TigerVNC／RealVNC Viewer；macOS 內建螢幕共享可能不接受無認證伺服器，未測）待維護者測試。
+
+已知小問題：螢幕上同時開著 Xfce 時，遠端桌面會跳 PolicyKit「authentication agent already exists」對話框（同一使用者已有代理），關掉即可；
+Onboard 在 headless 下沒有輸入裝置而崩潰（遠端用不到）。
+
 ## 其他觀察
 
 - `plasma-mobile.service` 的 `Environment=XDG_VTNR=tty1` 讓 pam_systemd 記一行 `Failed to parse ... 'tty1'`，logind 仍從 TTY 得到 VTNr=1，無實際影響（上游 unit 的寫法）。
@@ -152,7 +180,7 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
 - 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）、keyd-doc。
 - device 7-r33（本地檔安裝）。
 - 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
-- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
+- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr、wayvnc；`/usr/local/bin/xfce-remote`；`/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
   `/etc/greetd/sessions/text-console.desktop`、`/etc/pam.d/greetd-greeter`、`/usr/local/libexec/buffyboard-redraw`、
   `~/.config/autostart/org.kde.xwaylandvideobridge.desktop`；plasma-mobile.service 停用。
 - `/etc/nftables.d/51_waydroid.nft` 連結。
