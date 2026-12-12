@@ -22,7 +22,7 @@
 | Tianma 面板 | ⚠️ 有 DTB 子套件，未實測 | `device-xiaomi-begonia-kernel-tianma` | 無法實測（測試機是 CSOT） |
 | 9 V PD 快充、SMB1351 並聯充電 | ❌ 不支援（只開 I2C8） | 0214（7.3） | docs/24 r19 |
 | 藍牙通話聲音（HFP／SCO） | 🚫 不做 | — | docs/19 |
-| 影片硬體解碼 | 🧪 實驗中（pmaports `begonia-vdec`，未併入發布）：kernel 解碼器、mpv VA-API 可用；零複製需 Mesa 修正；Firefox 被 RDD 沙箱擋（bug 2080696） | — | docs/21、docs/31 |
+| 影片硬體解碼 | 🧪 實驗中（pmaports `begonia-vdec`，未併入發布）：kernel 解碼器、mpv VA-API（含零複製，需 temp/mesa）可用；Firefox 被 RDD 沙箱擋（bug 2080696） | — | docs/21、docs/31 |
 | Waydroid | ⚠️ kernel 有 Rust binder（binderfs），實際運作未驗證 | 7.4_rc5 `CONFIG_RUST`、`ANDROID_BINDER_IPC_RUST` | docs/29 |
 | deep（suspend-to-RAM）休眠 | 🚫 不做（只用 s2idle） | `mem_sleep_default=s2idle` | docs/14、docs/29 |
 | 光感絕對值校正 | 🚫 不做 | — | docs/24 |
