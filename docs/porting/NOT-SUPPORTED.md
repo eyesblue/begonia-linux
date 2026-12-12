@@ -23,7 +23,7 @@
 | 9 V PD 快充、SMB1351 並聯充電 | ❌ 不支援（只開 I2C8） | 0214（7.3） | docs/24 r19 |
 | 藍牙通話聲音（HFP／SCO） | 🚫 不做 | — | docs/19 |
 | 影片硬體解碼 | ✅ v0.1.2 起可用：kernel 解碼器（0225～0231）、`libva-v4l2_request`、`temp/mesa`；mpv 經 VA-API 零複製（`device-xiaomi-begonia-mpv`）。Firefox 被 RDD 沙箱擋（bug 2080696）；Parole／GStreamer 在 CPU 解 tile，1440p 掉幀 | 7.4_rc5-r5、device 7-r30／r31 | docs/21、docs/31 |
-| Waydroid | ⚠️ kernel 有 Rust binder（binderfs），實際運作未驗證 | 7.4_rc5 `CONFIG_RUST`、`ANDROID_BINDER_IPC_RUST` | docs/29 |
+| Waydroid | ✅ 7.4_rc5-r7 起可用（Rust binder mmap 修正）：LineageOS 20、Panfrost 繪圖、網路需啟用 `waydroid-nftrules`；測試機搭配 Plasma Mobile 驗證，不在發布映像 | 7.4_rc5-r7（補丁 0232，未發布） | docs/29、docs/32 |
 | deep（suspend-to-RAM）休眠 | 🚫 不做（只用 s2idle） | `mem_sleep_default=s2idle` | docs/14、docs/29 |
 | 光感絕對值校正 | 🚫 不做 | — | docs/24 |
 
@@ -209,7 +209,7 @@
 | 狀態 | 2026-12-11 使用者改為要做；v0.1.2（2026-12-12）發布：kernel 7.4_rc5-r5 解碼器、`temp/libva-v4l2_request`、`temp/mesa`（Panfrost MTK tiled 修正）、device 7-r30／r31（mpv 預設硬解、預設播放器）。未解：Firefox RDD 沙箱、GStreamer GL 解 tile shader 上游錯誤、Parole（Xv）CPU 解 tile、10-bit HEVC 未測。 |
 | 原始紀錄 | [docs/21](../21-影片硬體解碼評估-2026-12-04.md)、[docs/24](../24-周邊收尾-2026-12-05.md) 第十一節、[docs/31](../31-影片硬體解碼上機-2026-12-11.md)（kernel 解碼器、VA-API、Mesa 修正、mpv 預設、發布） |
 
-### NS-12 Waydroid（Rust binder）未驗證
+### NS-12 Waydroid（Rust binder）
 
 | 項目 | 內容 |
 | --- | --- |
@@ -218,11 +218,11 @@
 | 解法 | 開 `CONFIG_RUST=y`＋Rust binder；makedepends 加 `clang-libclang rust rust-bindgen rust-src rustfmt`（與 mainline 相同）。Rust binder 只提供 binderfs：沒有 `/dev/binder`，掛 binderfs 後有 binder、hwbinder、vndbinder（Waydroid 本來就用 binderfs）。 |
 | 補丁／套件 | kernel 7.4_rc5-r0 起 |
 | 上游查證 | pmaports `kconfigcheck.toml`（`>=7.4_rc1` aarch64 waydroid／rust 類別要求 `ANDROID_BINDER_IPC_RUST=y`）、pmOS `linux-postmarketos-mainline` 7.4_rc4。 |
-| 驗證 | 回歸表 binder 項為 binderfs（Rust）。Waydroid 實際運作沒有測。 |
-| 決定 | 沒有明確的「不做」決定；只是未驗證。 |
-| 若要做 | 裝 Waydroid、初始化映像，確認 binderfs 掛載與容器啟動；注意 GPU 是 panfrost（Mali-G76）。 |
-| 狀態 | 未驗證 |
-| 原始紀錄 | [docs/27](../27-Linux7.4遷移評估-2026-12-06.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) 第二節 |
+| 驗證 | 2026-12-12：r6 以前 binder mmap 一律 EINVAL（上游 bindgen 對 `sched_statistics` 對齊錯誤，`CONFIG_SCHEDSTATS=n` 觸發，Rust-for-Linux issue 1269），Waydroid 無法開機；7.4_rc5-r7 移植上游修正（補丁 0232）後 Android 25 秒開機、Panfrost 繪圖、網路正常。 |
+| 決定 | 不放進發布映像（測試機搭配 Plasma Mobile 驗證）；kernel 修正隨下次發布。 |
+| 使用 | 裝 `waydroid waydroid-nftrules`，`waydroid init`，連結 `/usr/share/nftables.avail/51_waydroid.nft` 到 `/etc/nftables.d/`，需要 Wayland 桌面（Plasma Mobile、Phosh 等）。 |
+| 狀態 | ✅ 可用（kernel r7 未發布） |
+| 原始紀錄 | [docs/27](../27-Linux7.4遷移評估-2026-12-06.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) 第二節、[docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md) |
 
 ### NS-13 deep 休眠（suspend-to-RAM）
 
@@ -259,7 +259,7 @@
 
 ## 未解決與待確認
 
-本頁各項的未解決部分：vmodem 常開耗電（NS-01）、vendor 節點未評估（NS-07）、Tianma 未實測（NS-08）、SMB1351 暫存器存取方式（NS-09）、Waydroid 未驗證（NS-12）。全專案彙整見下節。
+本頁各項的未解決部分：vmodem 常開耗電（NS-01）、vendor 節點未評估（NS-07）、Tianma 未實測（NS-08）、SMB1351 暫存器存取方式（NS-09）。全專案彙整見下節。
 
 ## 全專案未解決與待確認清單
 
@@ -315,7 +315,7 @@
 | `console-unblank-watch` 自寫輪詢 | 使用者空間（UI-08） | 待 buffybox 上游支援 unblank 重畫 | [docs/12](../12-自寫機制清查-2026-12-01.md) |
 | onboard 修正的重現方式 | 使用者空間（UI-15） | 沒有用舊版對照確認 | [docs/24](../24-周邊收尾-2026-12-05.md) 第九節 |
 | `/boot` fsck 欄位 | 使用者空間（UI-10）／建置 | 需改 pmbootstrap | [docs/12](../12-自寫機制清查-2026-12-01.md) |
-| Waydroid | 不支援（NS-12） | Rust binder 有，實際運作未驗證 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
+| Waydroid | 可用，不在發布映像（NS-12） | kernel 7.4_rc5-r7 修正 Rust binder 後實機驗證；r7 未發布 | [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md) |
 | 7.3 套件未同步 0220／0221／0222 | 建置／kernel | 只在 7.3 kernel 樹，7.3 不再是主線開發目標 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | `mode-recovery` 未加入 reboot-mode | 開機 | 刻意不做，待確認 | [docs/04](../04-從Linux重開進fastboot調查-2026-11-30.md) |
 | reboot-mode 改用 nvmem 的方案 | 開機 | 未確認的未來選項 | [docs/27](../27-Linux7.4遷移評估-2026-12-06.md) |

@@ -1,0 +1,100 @@
+# Plasma Mobile 與 Waydroid（Android 應用）上機（2026-12-12）
+
+維護者要求：在測試手機裝 Plasma Mobile，並要能跑 Android 應用，用來試這套 GUI。
+這是**測試安裝**：Plasma Mobile、Waydroid 不進發布映像與 `device-xiaomi-begonia`。唯一要進套件的是 kernel 的 Rust binder 修正（7.4_rc5-r7）。
+
+## 狀態一覽
+
+| 項目 | 狀態 |
+|---|---|
+| Plasma Mobile 6.8.4（`postmarketos-ui-plasma-mobile` 6-r11） | ✅ 開機直接進入（`plasma-mobile.service` 自動登入 user），KWin 抓到 DSI 面板 |
+| Waydroid 1.6.3＋LineageOS 20（VANILLA system、MAINLINE vendor） | ✅ kernel r7 後 Android 25 秒開機完成，應用出現在 Plasma 應用清單 |
+| Android 繪圖 | ✅ Mesa Panfrost（`ro.hardware.egl=mesa`、gralloc `minigbm_gbm_mesa`），計算機畫面正常；dmesg 無 GPU fault |
+| Android 網路 | ✅ 需啟用 `waydroid-nftrules` 規則（見下）；Android 判定 VALIDATED，ping 1.1.1.1 約 12 ms |
+| kernel Rust binder mmap | ✅ 7.4_rc5-r7 修正（r6 以前一律 EINVAL，Waydroid 無法開機） |
+| Play 商店 | 無（VANILLA 映像）；APK 可用 `waydroid app install` 安裝 |
+| 解鎖後的實際操作 | 未由 AI 驗證（解鎖要輸入密碼，留給維護者） |
+
+## 安裝
+
+- 空間：根分割區 37 GiB 可用；`apk add postmarketos-ui-plasma-mobile waydroid waydroid-nftrules dolphin qmlkonsole`，約 500 個套件，與 Xfce 不衝突。
+  自動帶入 `plasma-mobile-waydroid`（Plasma 設定裡的 Waydroid 整合）、`waydroid-systemd`、`waydroid-container.service`（已啟用）。
+- `waydroid init`（以 `systemd-run` 執行，避免 SSH 斷線）：從 Waydroid 官方 OTA（ota.waydro.id，檔案在 SourceForge）下載
+  `lineage-20.0-20260927-VANILLA-waydroid_arm64-system.zip`、`lineage-20.0-20261022-MAINLINE-waydroid_arm64-vendor.zip`，
+  驗證通過，解出 system.img 2.0 GB、vendor.img 0.4 GB（`/var/lib/waydroid/images`），約 1 分鐘。
+- 登入管理員：`systemctl disable lightdm`、`systemctl enable plasma-mobile.service`（unit 的 `Alias=display-manager.service`）。
+  回到 Xfce：反過來 `disable plasma-mobile`、`enable lightdm`。
+
+## 遇到的問題
+
+### 1. 不重開直接切換：前景 VT 還在 tty7
+
+停掉 lightdm 後前景 VT 仍是 tty7，tty1 的 Plasma 工作階段 `Active=no`，KWin `Failed to open drm node /dev/dri/card1: Permission denied`，
+spectacle 報「no outputs」。`chvt 1` 後還要把使用者端的 KWin 一起停掉重來（它是 user 服務，重啟 `plasma-mobile.service` 不會帶到）。
+重開機就沒有這個問題。
+
+### 2. 開機時 lightdm 又被帶起來
+
+維護者自裝的 RustDesk 測試設定 `/etc/systemd/system/rustdesk-prelogin.service` 有 `Requires=lightdm.service`，
+所以 lightdm 停用後開機仍會啟動、搶走螢幕。`rustdesk-prelogin`、`rustdesk-focus-fix` 都是給 LightDM／X11 用的，
+已 `systemctl disable`（檔案保留；回 Xfce 時再 `enable`）。這兩個服務不在 pmaports（測試工具，依規定不進套件）。
+
+### 3. Rust binder mmap 一律 EINVAL（kernel 問題，已修）
+
+- 症狀：`waydroid session start` 後容器馬上停止。主機端 `[gbinder] ERROR: /dev/binder failed to mmap: Invalid argument`；
+  Android 端 `hw-ProcessState: Mmapping /dev/hwbinder failed: Invalid argument`，`vold` 失敗，因 `reboot_on_failure` 讓整個 Android 關機。
+- 重現：主機上 Python 直接 open `/dev/binderfs/binder` 並 mmap（唯讀、1 MiB－2 頁），主執行緒也一樣 EINVAL；
+  可寫 mmap 回 EPERM，表示 `Process::mmap` 的行程與位址檢查都過了，錯誤來自 `create_mapping`／`register_with_vma` 的 mm 比對。
+- 根因（上游）：[Rust-for-Linux issue 1269](https://github.com/Rust-for-Linux/linux/issues/1269)。`CONFIG_SCHEDSTATS=n` 時
+  `struct sched_statistics` 是空的但有 `____cacheline_aligned`，bindgen 不保留空 struct 的對齊（[rust-bindgen 3549](https://github.com/rust-lang/rust-bindgen/issues/3549)），
+  Rust 看到的 `task_struct` 在 `stats` 之後的欄位位置錯了，`CurrentTask::mm()` 讀到錯的指標。我們的 kernel 正是 `# CONFIG_SCHEDSTATS is not set`、arm64、clang／rustc LLVM 23。
+- 修正：上游 Rust-for-Linux `db75368a8696`「rust: bindgen: Preserve sched_statistics alignment」（Peder Bergan，已進 `rust-fixes`，
+  回報者在 OnePlus 6T 驗證 Waydroid 可開）；`rust/bindgen_parameters` 加 `--opaque-type sched_statistics`，6 行。
+  v7.4-rc6 尚未收入（git.kernel.org 的 rc6 `rust/bindgen_parameters` 沒有這行）。
+- 做法：依上游優先，原樣 cherry-pick（`-x`）。不採用改開 `CONFIG_SCHEDSTATS=y` 的繞法：那只是避開空 struct，
+  且 bindgen 0.73.2 的問題不只影響 binder。
+  - kernel：VM `wt-vdec` 分支 `begonia-7.4-vdec` 578ad6bc29。
+  - pmaports：補丁 `0232-rust-bindgen-Preserve-sched_statistics-alignment.patch`，kernel **7.4_rc5-r7**；
+    實驗分支 `begonia-binderfix` 2fbdb4cc3a（從 `begonia-release` 開）；repo `pmaports-patches/linux-7.4/0041`。
+  - VM 建置約 22 分鐘。
+- 驗證：boot 備份 `local/backups/boot-7.4rc5-r6-d32-pre-binderfix-20261212.img`（sha256 `5c4a214b…dc46f23`，與分割區一致）；
+  `apk add` r7 → 重開成功，無失敗服務、無 err 等級 kernel 訊息；binder／hwbinder／vndbinder mmap 成功，Android 25 秒 `sys.boot_completed=1`。
+
+### 4. Android 沒有網路
+
+pmOS 預設防火牆（`/etc/nftables.nft` 的 `inet filter`）input／forward 預設 drop，沒放行 `waydroid0`。`waydroid-nftrules` 只把規則裝在
+`/usr/share/nftables.avail/51_waydroid.nft`（選用），依 pmOS 慣例要自己連結：
+
+```sh
+sudo ln -s /usr/share/nftables.avail/51_waydroid.nft /etc/nftables.d/
+sudo systemctl restart nftables
+sudo systemctl restart waydroid-container   # nftables 重啟會 flush 掉 Waydroid 自己加的 lxc NAT 表
+```
+
+之後 Android 取得 192.168.240.x，連線驗證通過。注意：Android shell 裡直接 `ping` 會顯示 Network unreachable（Android 的策略路由），
+要用 `ping -I eth0` 或看 `dumpsys connectivity` 的 VALIDATED。
+
+### 5. 「Unknown USB mode」通知
+
+Plasma Mobile 相依 `postmarketos-usb-moded`（`usb-signaller` 掛在 `usb-gadget.target`）。安裝時 target 已經啟動，`usb-signaller` 沒有跑，
+`usb-moded-notify` 就報這個通知。重開後正常（通知改為 USB Developer mode 與模式選項）。
+
+## 其他觀察
+
+- `plasma-mobile.service` 的 `Environment=XDG_VTNR=tty1` 讓 pam_systemd 記一行 `Failed to parse ... 'tty1'`，logind 仍從 TTY 得到 VTNr=1，無實際影響（上游 unit 的寫法）。
+- dmesg 的 `libprocessgroup: Failed to make and chown /sys/fs/cgroup/uid_*: Read-only file system`、`binder: ... undelivered ...`
+  是 Android 容器寫進 kmsg 的訊息，Waydroid 在 LXC 下的正常現象。`panfrost ... Purging N bytes` 是 Panfrost shrinker 的資訊訊息。
+- Plasma 啟動後預設是鎖定畫面；AI 不代為輸入密碼，所以解鎖後的觸控操作、Android 應用的實際使用由維護者測試。
+
+## 手機上的變更（測試機）
+
+- 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）。
+- 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
+- `/etc/nftables.d/51_waydroid.nft` 連結。
+- kernel 7.4_rc5-r7（未發布）。
+
+## 下一步（待維護者決定）
+
+1. kernel r7 併入 `begonia-release` 隨下次發布（與 device 7-r32 一起）。
+2. `begonia-7.4` 分支缺 r3（kconfig 補齊 9 項、`MODULE_SIG`），r4 起的 config checksum 對不上，該分支目前無法建置，需要補 r3 或改以 `begonia-release` 為準。
+3. 要不要提供 Plasma Mobile 作為發布版選項（目前只有文字介面＋選裝 Xfce）。
