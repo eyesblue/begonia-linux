@@ -52,7 +52,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | NetworkManager、DNS | ✅ 可用 | `mediatek-wifi-unmanaged.conf`；networkmanager r3 | 7.4_rc5-r1（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
 | USB 網路（接電腦，172.16.42.1） | ✅ 可用 | pmOS 預設 | 7.3 救援時使用（[docs/20](../20-開機黑屏-2026-12-03.md)） |
 | s2idle 時 Wi-Fi 保持連線 | ⚠️ 部分（封包會喚醒系統，約 1.2 秒就醒） | — | 7.4_rc5-r0（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
-| 網路芳鄰（SMB）掛載 | ✅ 用 kernel CIFS（NET-06）；gvfs 只有約 3 MB/s，不建議 | `CONFIG_CIFS=m`、`CONFIG_NLS_UTF8=y`（7.4_rc5-r6）；`cifs-utils`（device 7-r32 相依） | 7.4_rc5-r6：Wi-Fi 讀 NAS 29.5 MB/s，中文檔名正常（[docs/31](../31-影片硬體解碼上機-2026-12-11.md)） |
+| 網路芳鄰（SMB）掛載 | ✅ 用 kernel CIFS（NET-07）；gvfs 只有約 3 MB/s，不建議 | `CONFIG_CIFS=m`、`CONFIG_NLS_UTF8=y`（7.4_rc5-r6）；`cifs-utils`（device 7-r32 相依） | 7.4_rc5-r6：Wi-Fi 讀 NAS 29.5 MB/s，中文檔名正常（[docs/31](../31-影片硬體解碼上機-2026-12-11.md)） |
 
 ## 硬體與驅動
 
@@ -592,7 +592,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | 原始紀錄 | [docs/11](../11-已知問題修正-2026-12-01.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 
 
-### NET-06 網路芳鄰（SMB）一律用 kernel CIFS 掛載
+### NET-07 網路芳鄰（SMB）一律用 kernel CIFS 掛載
 
 | 項目 | 內容 |
 | --- | --- |
@@ -602,7 +602,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | gvfs 的來源 | 不是本專案的套件，也不是 pmOS `postmarketos-ui-xfce4` 的相依（pmOS 只有 GNOME、MATE、LXQt、COSMIC 的 UI 套件帶 gvfs）。測試手機上的 gvfs、gvfs-smb 等 7 個套件在 `/etc/apk/world`，是先前 AI 為了讓 Thunar 瀏覽網路芳鄰手動裝的；維護者一向用 CIFS。之後**不要再為網路芳鄰安裝 gvfs-smb**；使用者自己裝的 gvfs 可用於瀏覽、開小檔。 |
 | 補丁／套件 | kernel 7.4_rc5-r6（pmaports 5aff288a18）；device 7-r32 |
 | 上游查證 | pmaports 176 個 kernel 設定開 `CONFIG_CIFS`、抽查 60 個 aarch64 設定 37 個開 `CONFIG_NLS_UTF8`；沒有裝置套件預裝 `cifs-utils`（本專案的發行決定）。Alpine 的替代工具：`smb4k`（用 mount.cifs，但拖進 KDE）、`gigolo`（走 gvfs）、`autofs`（systemd automount 已涵蓋），都不採用。 |
-| 驗證 | 7.4_rc5-r6：`mount -t cifs … -o iocharset=utf8`（SMB 3.1.1、rsize 4 MiB）讀 300 MB 29.5 MB/s，中文檔名正常；device 7-r32 移除 `cifs-utils` 後重裝會自動帶回。fstab automount 範例未在實機以維護者帳密驗證。 |
+| 驗證 | 7.4_rc5-r6：`mount -t cifs … -o iocharset=utf8`（SMB 3.1.1、rsize 4 MiB）讀 300 MB 29.5 MB/s，中文檔名正常；device 7-r32 移除 `cifs-utils` 後重裝會自動帶回。fstab automount 範例未在實機以維護者帳密驗證。Thunar 顯示規則（下方）以 tmpfs、ext4 loop 掛載代替 CIFS 實測（GLib 規則看掛載路徑與檔案系統類型，tmpfs 被視為系統內部，所以「沒有 gvfs」的情況用 ext4 測）。 |
 | 狀態 | ✅ 可用；檔案管理員的 `smb://` 仍走 gvfs（慢），請改從掛載目錄開檔。 |
 | 原始紀錄 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)「Wi-Fi 與 SMB 速度」 |
 
@@ -622,6 +622,27 @@ ls /mnt/nas
 ```
 
 只讀可加 `ro`。NAS 只支援舊協定時加 `vers=2.0`（`vers=1.0` 不安全，不建議）。
+
+**在 Thunar 裡開啟**（2026-12-12 實測，GLib 2.90.2、Thunar 4.20.8、gvfs 1.62.0）：
+
+1. **建議：加書籤**。在 Thunar 開 `/mnt/nas`，選單「書籤 → 新增書籤」（或 Ctrl+D），之後側邊欄點書籤就會觸發 automount。
+   書籤存在 `~/.config/gtk-3.0/bookmarks`，也可以直接加一行（空格後面是顯示名稱）：
+
+   ```sh
+   mkdir -p ~/.config/gtk-3.0
+   echo 'file:///mnt/nas NAS' >> ~/.config/gtk-3.0/bookmarks
+   ```
+
+   書籤不需要 gvfs，掛載點放在哪裡都可以，也不會像 `smb://` 那樣走 gvfs。
+2. **`x-gvfs-show` 只在裝了 gvfs 時有用**。這個 fstab 選項（以及 `x-gvfs-name=名稱`，空格寫成 `%20`）是 gvfs 的
+   `gvfs-udisks2-volume-monitor` 在讀，GLib（libgio）本身不認得。發布版的 Xfce（`postmarketos-ui-xfce4`、Thunar 的相依）都**不帶 gvfs**，
+   所以預設加了也沒有作用；使用者自己裝了 `gvfs` 才會在側邊欄「裝置」看到這個項目，而且尚未掛載時也會顯示、點了就掛載。
+   實測：有 gvfs 時，加 `x-gvfs-show,x-gvfs-name=NAS%20test` 的 automount 項目在未掛載時就出現；沒加的不出現。
+3. **沒有 gvfs 時，側邊欄只顯示 `/media`、`/run/media/使用者`、家目錄底下而且「已經掛上」的掛載點**（GLib 的判斷規則；
+   `/mnt` 底下的不顯示）。automount 在第一次存取前只是 autofs（GLib 視為系統內部，不顯示），所以把掛載點改到 `/media/nas`
+   也要先開過一次才會出現。因此用書籤比較可靠。
+
+注意：側邊欄的「退出」對 fstab 掛載需要 root，一般使用者按了會失敗；閒置 10 分鐘會自動卸載，不需要手動退出。
 
 ## 試過但不採用的做法
 

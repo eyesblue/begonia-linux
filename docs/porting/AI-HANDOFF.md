@@ -74,7 +74,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 
 完整清單在 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的「全專案未解決與待確認清單」。較重要的：
 
-- **待發布**：device 7-r32（網路芳鄰一律用 kernel CIFS，見 [CONNECTIVITY NET-06](CONNECTIVITY.md)）；下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
+- **待發布**：device 7-r32（網路芳鄰一律用 kernel CIFS，見 [CONNECTIVITY NET-07](CONNECTIVITY.md)）；下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
 - **v0.1.2 映像未實機刷測**（維護者選擇直接發布）；方便清空手機時補做。
 
 - **Tianma 面板**：驅動與 dts 已做，但沒有實機驗證；也還不能從系統內判斷面板型號（目前做法：先刷 CSOT，黑屏再換 Tianma）。
