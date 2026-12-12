@@ -16,6 +16,8 @@ main/buffybox
 main/postmarketos-ui-buffyboard
 extra-repos/systemd/networkmanager
 temp/pulseaudio
+temp/mesa
+temp/libva-v4l2_request
 "
 rm -rf "$top/packages"
 mkdir -p "$top/packages"

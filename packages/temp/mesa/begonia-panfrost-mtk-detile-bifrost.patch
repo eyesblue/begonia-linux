@@ -1,0 +1,106 @@
+panfrost: fix MTK tiled detiling (DRM_FORMAT_MOD_MTK_16L_32S_TILE) on Bifrost
+
+Against Mesa 26.3.2 (same code in main as of 2026-12-12). Tested only on
+begonia (MT6785, Mali-G76 Bifrost) with mpv --hwdec=vaapi and the
+libva-v4l2_request MM21 fork; not submitted upstream. See docs/31.
+
+1. Infinite recursion (stack overflow, SIGSEGV): since 19022985
+   ("panfrost: Fix MTK tiled resources mapped as shader images", 26.3)
+   panfrost_set_shader_images() converts MTK tiled images to linear, and
+   that conversion is panfrost_mtk_detile_compute(), which binds the same
+   tiled source as a shader image again. The detile shader reads the tiled
+   source as raw linear memory on purpose, so skip the conversion while it
+   binds its images (ctx->in_mtk_detile).
+
+2. Clipped output on Bifrost and older: the tiled sources are imported as
+   linear images whose extent (tile_w*tile_h wide, one row per tile) differs
+   from width0/height0. Valhall image descriptors use the extent, but the
+   attribute-buffer images of PAN_ARCH <= 7 use width0/height0, so every
+   read past the picture height returned zero (only the first 1080 luma /
+   540 chroma linear rows were detiled; the rest of the frame was green).
+   Give the sources their linear extent for the dispatch and restore it.
+
+diff --git a/src/gallium/drivers/panfrost/pan_cmdstream.c b/src/gallium/drivers/panfrost/pan_cmdstream.c
+index 926aa09..836458e 100644
+--- a/src/gallium/drivers/panfrost/pan_cmdstream.c
++++ b/src/gallium/drivers/panfrost/pan_cmdstream.c
+@@ -4102,6 +4102,26 @@ panfrost_mtk_detile_compute(struct panfrost_context *ctx, struct pipe_blit_info
+    image[3].u.tex.first_layer = 0;
+    image[3].u.tex.last_layer = uv_dst ? (unsigned)(uv_dst->array_size - 1) : 0;
+ 
++   /* The tiled sources are imported as linear images whose real extent
++    * (tile_w * tile_h wide, one row per tile) differs from the picture size
++    * kept in width0/height0. Bifrost and older describe shader images as
++    * attribute buffers sized from width0/height0, which would clip every
++    * read past the picture height; give the sources their linear extent for
++    * the dispatch. Valhall image descriptors use the extent already. */
++   unsigned y_src_w0 = 0, y_src_h0 = 0, uv_src_w0 = 0, uv_src_h0 = 0;
++   if (y_src) {
++      y_src_w0 = y_src->width0;
++      y_src_h0 = y_src->height0;
++      y_src->width0 = pan_resource(y_src)->image.props.extent_px.width;
++      y_src->height0 = pan_resource(y_src)->image.props.extent_px.height;
++   }
++   if (uv_src) {
++      uv_src_w0 = uv_src->width0;
++      uv_src_h0 = uv_src->height0;
++      uv_src->width0 = pan_resource(uv_src)->image.props.extent_px.width;
++      uv_src->height0 = pan_resource(uv_src)->image.props.extent_px.height;
++   }
++
+    panfrost_flush_all_batches(ctx, "mtk_detile pre-barrier");
+ 
+    struct panfrost_batch *batch = panfrost_get_compute_batch(ctx);
+@@ -4110,7 +4130,9 @@ panfrost_mtk_detile_compute(struct panfrost_context *ctx, struct pipe_blit_info
+       goto out_restore_res;
+    }
+ 
++   ctx->in_mtk_detile = true;
+    pipe->set_shader_images(pipe, MESA_SHADER_COMPUTE, 0, 4, 0, image);
++   ctx->in_mtk_detile = false;
+ 
+    /* launch the compute shader */
+    struct pan_mod_convert_shader_data *shader =
+@@ -4147,6 +4169,14 @@ panfrost_mtk_detile_compute(struct panfrost_context *ctx, struct pipe_blit_info
+    pipe->set_constant_buffer(pipe, MESA_SHADER_COMPUTE, 0, &saved_const);
+ 
+ out_restore_res:
++   if (y_src) {
++      y_src->width0 = y_src_w0;
++      y_src->height0 = y_src_h0;
++   }
++   if (uv_src) {
++      uv_src->width0 = uv_src_w0;
++      uv_src->height0 = uv_src_h0;
++   }
+    panfrost_resource_restore_format(pan_resource(y_src), &y_src_save);
+    panfrost_resource_restore_format(pan_resource(uv_src), &uv_src_save);
+    panfrost_resource_restore_format(pan_resource(y_dst), &y_dst_save);
+diff --git a/src/gallium/drivers/panfrost/pan_context.c b/src/gallium/drivers/panfrost/pan_context.c
+index b2eb81a..40bb087 100644
+--- a/src/gallium/drivers/panfrost/pan_context.c
++++ b/src/gallium/drivers/panfrost/pan_context.c
+@@ -245,7 +245,7 @@ panfrost_set_shader_images(struct pipe_context *pctx,
+       /* Images don't work with AFBC/AFRC/tiled, since they require
+        * pixel-level granularity */
+       if (drm_is_afbc(rsrc->modifier) || drm_is_afrc(rsrc->modifier) ||
+-          drm_is_mtk_tiled(rsrc->modifier)) {
++          (drm_is_mtk_tiled(rsrc->modifier) && !ctx->in_mtk_detile)) {
+          pan_resource_modifier_convert(
+             ctx, rsrc, DRM_FORMAT_MOD_ARM_16X16_BLOCK_U_INTERLEAVED, true,
+             "Shader image");
+diff --git a/src/gallium/drivers/panfrost/pan_context.h b/src/gallium/drivers/panfrost/pan_context.h
+index fdb750b..dbeb7fa 100644
+--- a/src/gallium/drivers/panfrost/pan_context.h
++++ b/src/gallium/drivers/panfrost/pan_context.h
+@@ -124,6 +124,10 @@ struct panfrost_context {
+    /* Gallium context */
+    struct pipe_context base;
+ 
++   /* Set while the MTK detile compute shader binds its images: it reads
++    * the tiled source as raw linear memory on purpose. */
++   bool in_mtk_detile;
++
+    /* Context flags */
+    unsigned flags;
+ 

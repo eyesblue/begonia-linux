@@ -24,7 +24,7 @@ console 字型與熄屏、Panfrost GPU，以及影片硬體解碼評估。開機
 | Xorg（DRM 卡號互換） | ✅ 可用 | `device-xiaomi-begonia-x11`（device 7-r11） | 7.4_rc5（Xfce 登入、旋轉） |
 | GPU（Mali-G76 MC4，Panfrost） | ✅ 可用（GLES 3.1） | 0067、0068、0192 | 7.4_rc5-r0 |
 | GPU `DATA_INVALID_FAULT` | ⚠️ 出現過一次、無法重現 | — | glmark2 全套無錯（7.3.7-r18） |
-| 影片硬體解碼 | 🚫 不做（使用者決定） | — | 2026-12-07 評估 |
+| 影片硬體解碼 | ✅ v0.1.2 起可用（mpv 經 VA-API 零複製；Firefox、Parole 仍軟解／CPU 轉換） | 0225～0231、`temp/libva-v4l2_request`、`temp/mesa` | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)、NOT-SUPPORTED NS-11 |
 
 ## 硬體與驅動
 

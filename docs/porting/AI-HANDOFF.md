@@ -77,5 +77,6 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，ke
 - **Tianma 面板**：驅動與 dts 已做，但沒有實機驗證；也還不能從系統內判斷面板型號（目前做法：先刷 CSOT，黑屏再換 Tianma）。
 - **kernel 跟上 7.4 正式版**：目前是 7.4-rc5；正式版出來後 rebase，流程見 [KERNEL-MIGRATION.md](KERNEL-MIGRATION.md)。
 - **上游化**：自寫補丁中可送上游的（dts、面板驅動、充電相關）尚未送出。
-- **關機充電、影片硬體解碼、相機、指紋、數據機**等：見 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的原因與評估。
+- **關機充電、相機、指紋、數據機**等：見 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的原因與評估。
+- **影片硬體解碼**（v0.1.2 起）：kernel 解碼器＋`temp/libva-v4l2_request`＋`temp/mesa`（Panfrost MTK tiled 修正）＋`device-xiaomi-begonia-mpv`；完整紀錄 [docs/31](../31-影片硬體解碼上機-2026-12-11.md)。兩個 fork 要隨 Alpine 更新重編（見 [RELEASE.md](../RELEASE.md)）；Firefox、GStreamer 的限制見 NS-11。
 - **授權**：本 repo 的文件與腳本尚未選定授權條款（kernel 補丁依 GPL-2.0，pmaports 配方依其原授權）。

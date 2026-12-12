@@ -183,12 +183,13 @@
 | 12-11 | device-xiaomi-begonia | 7-r29 | 套件庫改為不加標籤，網址與公鑰由套件放在 `/usr/lib/apk/`（同 `postmarketos-repo-nightly`）；`begonia-upgrade` 改為轉換 v0.1.0 的標籤設定；`-xfce4` 拿掉 install_if（自動旋轉維持選裝） | [USERSPACE](USERSPACE.md) UI-21、[docs/30](../30-套件庫標籤與修正包更新-2026-12-09.md) |
 | 12-11 | temp/pulseaudio | 999917.0-r0 | 照 pmaports fork 慣例改用 `9999` 前綴版號；修補套件回到套件庫，官方更新時要重新編譯 | [docs/30](../30-套件庫標籤與修正包更新-2026-12-09.md) |
 | 12-11 | （發布） | v0.1.1 | 預製映像（kernel r4、device r29、PulseAudio 999917.0-r0）；套件庫由裝置套件設定、不加標籤。CSOT 刷測：rootfs 擴展到 50.2G、`apk update` 讀到套件庫、`apk upgrade -s` 無變動、裝 Xfce 自動帶入 `-x11` 與 `pulseaudio-utils-x11`、LightDM 登入畫面正常 | [RELEASE](../RELEASE.md) |
-| 12-11 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r5（實驗） | 無韌體影片解碼器（masterxq 移植，補丁 0225～0231）；只在 pmaports `begonia-vdec` 分支，未併入發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
-| 12-12 | temp/libva-v4l2_request | 99991.2_git20261205-r1（實驗） | masterxq 的 MM21 fork，mpv VA-API 可用；零複製需要 temp/mesa；只在 `begonia-vdec` 分支 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
-| 12-12 | temp/mesa | 999926.3.2-r0（實驗） | Alpine mesa 26.3.2-r0 加 Panfrost 修正（MTK tiled 解 tile 的遞迴與 Bifrost 尺寸），mpv 零複製可用；只在 `begonia-vdec` 分支 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
-| 12-12 | device-xiaomi-begonia | 7-r30（實驗） | 新增 `-mpv` 子套件：`/etc/mpv/mpv.conf` 設 `hwdec=vaapi`、`profile=fast`（隨 mpv＋libva-v4l2_request 自動安裝）；1440p30 由掉 527/600 幀變 0 掉幀；只在 `begonia-vdec` 分支 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
-| 12-12 | device-xiaomi-begonia | 7-r31（實驗） | `-mpv` 子套件另裝 `/etc/xdg/mimeapps.list`：影片預設用 mpv（Parole 在 1440p 只有 11～17 fps）；只在 `begonia-vdec` 分支 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
-| 12-12 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r6（實驗） | `CONFIG_NLS_UTF8=y`：CIFS 可用 `iocharset=utf8` 讀中文檔名，Wi-Fi 下讀 NAS 29.5 MB/s（gvfs 只有 2.6～3.7 MB/s）；只在 `begonia-vdec` 分支 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 12-11 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r5（v0.1.2） | 無韌體影片解碼器（masterxq 移植，補丁 0225～0231）；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 12-12 | temp/libva-v4l2_request | 99991.2_git20261205-r1（v0.1.2） | masterxq 的 MM21 fork，mpv VA-API 可用；零複製需要 temp/mesa；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 12-12 | temp/mesa | 999926.3.2-r0（v0.1.2） | Alpine mesa 26.3.2-r0 加 Panfrost 修正（MTK tiled 解 tile 的遞迴與 Bifrost 尺寸），mpv 零複製可用；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 12-12 | device-xiaomi-begonia | 7-r30（v0.1.2） | 新增 `-mpv` 子套件：`/etc/mpv/mpv.conf` 設 `hwdec=vaapi`、`profile=fast`（隨 mpv＋libva-v4l2_request 自動安裝）；1440p30 由掉 527/600 幀變 0 掉幀；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 12-12 | device-xiaomi-begonia | 7-r31（v0.1.2） | `-mpv` 子套件另裝 `/etc/xdg/mimeapps.list`：影片預設用 mpv（Parole 在 1440p 只有 11～17 fps）；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 12-12 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r6（v0.1.2） | `CONFIG_NLS_UTF8=y`：CIFS 可用 `iocharset=utf8` 讀中文檔名，Wi-Fi 下讀 NAS 29.5 MB/s（gvfs 只有 2.6～3.7 MB/s）；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 12-12 | （發布） | v0.1.2 | 預製映像（kernel 7.4_rc5-r6、device 7-r31、Mesa 999926.3.2-r0、libva-v4l2_request 99991.2_git20261205-r1）：影片硬體解碼、mpv 預設硬解、CIFS UTF-8。套件已在 CSOT 實機以 apk 升級驗證；**映像本身未刷測**（使用者決定直接發布），映像腳本的 checksum、套件庫設定、e2fsck 檢查通過 | [RELEASE](../RELEASE.md)、[docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 
 ## 試過但不採用的做法
 

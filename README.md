@@ -13,25 +13,25 @@ A port of [Nura](https://nura.eco) (formerly postmarketOS) to the **Xiaomi Redmi
 
 ## Contents
 
-- **Download and install** · [Download v0.1.1](#download-v011) · [Install and first login](#install-and-first-login) · [Full install guide](docs/INSTALL.en.md)
+- **Download and install** · [Download v0.1.2](#download-v012) · [Install and first login](#install-and-first-login) · [Full install guide](docs/INSTALL.en.md)
 - **Optional packages** · [Overview](#optional-packages) · [Package guide](docs/PACKAGES.en.md)
 - **Hardware** · [Summary](#hardware-support) · [Full hardware table and test results](docs/HARDWARE.en.md)
 - **Build from source** · [Build the kernel and the system image](docs/BUILD.en.md) · [Package recipes (begonia/pmaports)](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) · [Kernel source (begonia/kernel)](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) · [Recipe snapshot packages/](packages/)
 - **Porting notes** (Traditional Chinese) · [Index by subsystem](docs/porting/README.md) · [Version history](docs/porting/HISTORY.md) · [Unsupported and open issues](docs/porting/NOT-SUPPORTED.md) · [AI handoff](docs/porting/AI-HANDOFF.md)
 - **Maintainers** · [Release procedure](docs/RELEASE.md) · [Raw development notes docs/01–29](docs/)
 
-## Download v0.1.1
+## Download v0.1.2
 
 | File | Purpose |
 | --- | --- |
-| [begonia-csot-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/begonia-csot-boot.img) | Boot image (kernel, initramfs, DTB) for the CSOT panel, flash to `boot` |
-| [begonia-csot-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/begonia-csot-rootfs.img) | System image for the CSOT panel, flash to `userdata` |
-| [begonia-tianma-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/begonia-tianma-boot.img) | Boot image for the Tianma panel (**not tested on hardware**) |
-| [begonia-tianma-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/begonia-tianma-rootfs.img) | System image for the Tianma panel (**not tested on hardware**) |
-| [vbmeta-disabled.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/vbmeta-disabled.img) | vbmeta with verification disabled, flash to `vbmeta` |
-| [SHA256SUMS](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.1/SHA256SUMS) | SHA-256 checksums |
+| [begonia-csot-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/begonia-csot-boot.img) | Boot image (kernel, initramfs, DTB) for the CSOT panel, flash to `boot` |
+| [begonia-csot-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/begonia-csot-rootfs.img) | System image for the CSOT panel, flash to `userdata` |
+| [begonia-tianma-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/begonia-tianma-boot.img) | Boot image for the Tianma panel (**not tested on hardware**) |
+| [begonia-tianma-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/begonia-tianma-rootfs.img) | System image for the Tianma panel (**not tested on hardware**) |
+| [vbmeta-disabled.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/vbmeta-disabled.img) | vbmeta with verification disabled, flash to `vbmeta` |
+| [SHA256SUMS](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/SHA256SUMS) | SHA-256 checksums |
 
-v0.1.1: kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r4, `device-xiaomi-begonia` 7-r29, UI `buffyboard`, systemd; the begonia repository is set up untagged by the device package. [Release page](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.1)
+v0.1.2: kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r6, `device-xiaomi-begonia` 7-r31, UI `buffyboard`, systemd; the begonia repository is set up untagged by the device package. New: hardware video decoding (install `mpv libva-v4l2_request`; mpv then decodes in hardware). [Release page](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.2)
 
 ## Install and first login
 
@@ -86,7 +86,8 @@ PulseAudio, NetworkManager, buffybox and `postmarketos-ui-buffyboard` are offici
 | Power | Charging (5 V), battery level, thermal protection and throttling, s2idle, power off, off-mode charging ✅ · 9 V fast charging ❌ |
 | Audio | Speaker, earpiece, headset, microphones, jack detection ✅ |
 | Sensors | Accelerometer, gyroscope, magnetometer, proximity, ambient light ✅ |
-| Not provided | Calls and mobile data, cameras, GPS, FM, fingerprint, NFC (untested), hardware video decoding |
+| Video | Hardware decoding of H.264, HEVC, VP8, VP9, MPEG-2, MPEG-4 (mpv via VA-API; Firefox and Parole still decode / convert on the CPU) ✅ |
+| Not provided | Calls and mobile data, cameras, GPS, FM, fingerprint, NFC (untested) |
 
 ## Build from source
 

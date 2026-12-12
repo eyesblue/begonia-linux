@@ -9,7 +9,7 @@
 | 位置 | 內容 | 每次發布要更新 |
 | --- | --- | --- |
 | 分支 `begonia/pmaports` | 完整 pmaports：官方 Nura `main`＋本專案 commit | 是 |
-| `main` 的 `packages/` | 本專案維護的 7 個套件目錄快照，`packages/SOURCE` 記錄對應 commit | 是 |
+| `main` 的 `packages/` | 本專案維護的 9 個套件目錄快照，`packages/SOURCE` 記錄對應 commit | 是 |
 | `main` 的 `pmaports-patches/` | 這次改版從 pmaports 匯出的補丁 | 是 |
 | 分支 `begonia/kernel` | kernel 原始碼樹（v7.4-rc5 快照＋begonia commit） | kernel 有改時 |
 | GitHub Release `vX.Y.Z` | `begonia-{csot,tianma}-boot.img`、`begonia-{csot,tianma}-rootfs.img`、`vbmeta-disabled.img`、`SHA256SUMS` | 是 |
@@ -96,9 +96,11 @@ sh ~/release-tools/build-apk-repo.sh ~/nura/pmaports ~/release/apk     # VM
 
 #### 修補過的官方套件（照 pmaports 的 fork 慣例）
 
-- **從 Alpine fork 的套件**（目前是 `temp/pulseaudio`）：開頭註解寫 fork 原因與上游狀態，`_pkgver` 是 Alpine 版本，`pkgver=9999$_pkgver`，`pkgrel` 從 0 起算。和 pmaports `extra-repos/systemd/` 的 fork 相同。
+- **從 Alpine fork 的套件**（目前是 `temp/pulseaudio`、`temp/mesa`；`temp/libva-v4l2_request` 是 masterxq 的 fork，Alpine 沒有這個套件，也用 `9999` 前綴）：開頭註解寫 fork 原因與上游狀態，`_pkgver` 是 Alpine 版本，`pkgver=9999$_pkgver`，`pkgrel` 從 0 起算。和 pmaports `extra-repos/systemd/` 的 fork 相同。
 - **修改 pmaports 本身的套件**（NetworkManager、buffybox、`postmarketos-ui-buffyboard`）：在 pmaports 的 pkgrel 上遞增。
 - **跟版**：每次發布前，比對 Alpine 與 pmaports 的版本（例如 `apk policy pulseaudio`、pmaports `origin/main` 的 APKBUILD）。官方有新版本或重編時，把修補重新套上、更新 `_pkgver` 或 pkgrel、重新編譯後發布；否則手機會一直停在本專案的舊版。
+- **Mesa（`temp/mesa`）**：照搬 Alpine `main/mesa` 的 APKBUILD 與補丁，加 `begonia-panfrost-mtk-detile-bifrost.patch`；pmbootstrap 不展開 `$CARCH` 的 `case`，aarch64 的 makedepends（rust、libclc 等）另列在最上層。Alpine 每次改 mesa（含 pkgrel）都要同步配方、保留補丁重編，VM 冷建置約 72 分鐘；21 個子套件全部要放進套件庫（否則使用者從 Alpine 裝其他 mesa 子套件會版本衝突）。`build-apk-repo.sh` 讀 APKBUILD 時設 `CARCH=aarch64`，才列得到 `mesa-rusticl` 等依架構的子套件。
+- **libva-v4l2_request**：跟 masterxq 的 `lisbon` 分支；更新時改 `_commit` 與日期。它需要 `temp/mesa` 的修正（未修的 Mesa 在 mpv 零複製時會崩潰），兩者要一起發布。
 - **上游**：修正同時送上游（PulseAudio、Alpine aports、pmaports、buffybox）。上游發布後移除 fork，並在 Release 說明提醒使用者執行一次 `sudo apk upgrade -a`，把 `9999` 前綴的舊版換回官方版。
 
 ### 6. 建立 GitHub Release（Mac）
