@@ -6,7 +6,7 @@
 
 ## 1. 一句話現況
 
-Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，kernel `linux-postmarketos-mediatek-mt6785` **7.4_rc5-r4**、裝置套件 `device-xiaomi-begonia`。發布版只提供 **文字介面（console + buffyboard 螢幕鍵盤）**，Xfce4 是選裝。CSOT 面板已實機驗證，Tianma 面板未驗證。
+Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，最新發布 **v0.1.2**（2026-12-12）：kernel `linux-postmarketos-mediatek-mt6785` **7.4_rc5-r6**、裝置套件 `device-xiaomi-begonia` **7-r31**，含影片硬體解碼。pmaports `begonia-release` 已有 **7-r32（相依 `cifs-utils`，未發布，等下一批一起發）**。發布版只提供 **文字介面（console + buffyboard 螢幕鍵盤）**，Xfce4 是選裝。CSOT 面板已實機驗證，Tianma 面板未驗證。
 
 ## 2. 必守規則
 
@@ -73,6 +73,9 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，ke
 ## 7. 尚未完成、可以接著做的事
 
 完整清單在 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的「全專案未解決與待確認清單」。較重要的：
+
+- **待發布**：device 7-r32（網路芳鄰一律用 kernel CIFS，見 [CONNECTIVITY NET-06](CONNECTIVITY.md)）；下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
+- **v0.1.2 映像未實機刷測**（維護者選擇直接發布）；方便清空手機時補做。
 
 - **Tianma 面板**：驅動與 dts 已做，但沒有實機驗證；也還不能從系統內判斷面板型號（目前做法：先刷 CSOT，黑屏再換 Tianma）。
 - **kernel 跟上 7.4 正式版**：目前是 7.4-rc5；正式版出來後 rebase，流程見 [KERNEL-MIGRATION.md](KERNEL-MIGRATION.md)。
