@@ -101,6 +101,39 @@ Plasma Mobile 相依 `postmarketos-usb-moded`（`usb-signaller` 掛在 `usb-gadg
 結論：只有 Android 應用視窗開著時螢幕不會自動關，是 Waydroid 讓 Android 畫面保持亮著（同影片播放器的保持亮屏）；關掉 Android 應用即恢復。
 Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度」沒有在測試中重現（可能是當時 Android 視窗在前景）。
 
+### 8. 開機先進文字登入，再選文字／Xfce／Plasma（greetd＋tuigreet）
+
+維護者想要開機預設文字模式、需要時再切桌面。上游現成做法：Alpine 的 `greetd`（0.10.3）＋`greetd-tuigreet`（0.11.1），
+不自寫切換機制。設定（只在測試機）：
+
+- `/etc/greetd/config.toml`：`vt = 1`；greeter 為
+  `tuigreet --time --remember --remember-user-session --asterisks --width 50 --cmd "/bin/ash -l" --sessions /etc/greetd/sessions:/usr/share/wayland-sessions --xsessions /usr/share/xsessions`，以 `greetd` 帳號執行。
+- `/etc/greetd/sessions/text-console.desktop`：`Exec=/bin/ash -l`，讓「Text console (shell)」出現在選單。
+- `systemctl disable plasma-mobile; systemctl enable greetd`（`display-manager.service` 改指向 greetd）。
+- 操作：輸入帳號後按 F3 選工作階段（Plasma Mobile、Text console、Xfce Session、Xfce Session (Wayland)、Plasma 桌面版），每個使用者記住上次選擇。
+  buffyboard 的 F 鍵在 terminal 配置的第 5 層：字母層右下角「>_」進入，「ABC」返回（上游 buffybox `buffyboard/sq2lv_layouts.c` 的 `keycaps_actions_terminal_us`）。
+
+遇到的問題：
+
+1. **文字工作階段 exit 回登入畫面後，buffyboard 鍵盤只畫一半**（上排已換成 F 鍵層，下排仍是淡色字母鍵，按了沒反應）。
+   buffyboard 只在切換 VT 或收到 SIGUSR1 時整個重畫；上游 `buffyboard-systemd` 是用
+   `getty@.service.d/buffyboard.conf` 的 `ExecStartPost=-/usr/bin/pkill -USR1 -x buffyboard` 通知，
+   greetd 取代 getty@tty1 後就沒有人送。手動送 SIGUSR1 後恢復正常。
+   修正：greetd 對 greeter 會優先使用 PAM 服務 `greetd-greeter`（greetd 執行檔內的字串，不存在時退回 `greetd`），
+   新增 `/etc/pam.d/greetd-greeter`（include greetd 四類，再加
+   `session optional pam_exec.so quiet type=open_session /usr/local/libexec/buffyboard-redraw`），
+   腳本以 `setsid -f` 在 1 秒後 `pkill -USR1 -x buffyboard` 並寫 `logger -t buffyboard-redraw`。
+   實測 greeter 工作階段開啟後約 1.1 秒送出；模擬點「>_」→F3，buffyboard 送出 keycode 61，tuigreet 開出選單；維護者實機確認可用。
+   （曾試 `user@111.service` 的 drop-in，但 greeter 的 user manager 在登入畫面之間常不重啟，不可靠，已移除。）
+2. **Xfce Session (Wayland) 啟動失敗**：`startxfce4 --wayland` 預設用 labwc（Xfce 上游選擇），未安裝。裝 Alpine `labwc` 0.20.3 後
+   labwc、xfce4-session、面板、xfdesktop、Xwayland 都起來。
+3. **Xfce Wayland 全黑只剩游標**：裝 Plasma 時帶進的 `xwaylandvideobridge`（0.5.0）在 `/etc/xdg/autostart` 沒有
+   `OnlyShowIn`，Xfce 也會啟動它；它的隱藏視窗 KWin 會藏起來，labwc 不會，變成全螢幕黑視窗蓋住一切。
+   結束它後桌面、面板、Onboard 都出現。修正：`~/.config/autostart/org.kde.xwaylandvideobridge.desktop` 覆寫並加 `NotShowIn=XFCE;`。
+   維護者實機確認看得到桌面。
+
+尚未處理：Xfce Wayland 版沒有沿用 X11 版的 DPI，字很小（labwc 輸出縮放為 1）；Waydroid 的 autostart 在 Xfce 也會啟動 Android 工作階段。
+
 ## 其他觀察
 
 - `plasma-mobile.service` 的 `Environment=XDG_VTNR=tty1` 讓 pam_systemd 記一行 `Failed to parse ... 'tty1'`，logind 仍從 TTY 得到 VTNr=1，無實際影響（上游 unit 的寫法）。
@@ -113,6 +146,9 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
 - 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）、keyd-doc。
 - device 7-r33（本地檔安裝）。
 - 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
+- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim；`/etc/greetd/config.toml`、
+  `/etc/greetd/sessions/text-console.desktop`、`/etc/pam.d/greetd-greeter`、`/usr/local/libexec/buffyboard-redraw`、
+  `~/.config/autostart/org.kde.xwaylandvideobridge.desktop`；plasma-mobile.service 停用。
 - `/etc/nftables.d/51_waydroid.nft` 連結。
 - kernel 7.4_rc5-r7（未發布）。
 
@@ -121,3 +157,4 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
 1. kernel r7 併入 `begonia-release` 隨下次發布（與 device 7-r32 一起）。
 2. `begonia-7.4` 分支缺 r3（kconfig 補齊 9 項、`MODULE_SIG`），r4 起的 config checksum 對不上，該分支目前無法建置，需要補 r3 或改以 `begonia-release` 為準。
 3. 要不要提供 Plasma Mobile 作為發布版選項（目前只有文字介面＋選裝 Xfce）。
+4. 要不要把第 8 節的 greetd 開機選單做成發布版選項；若要，`greetd-greeter` PAM 與重畫腳本應進 pmaports（device 子套件），並考慮向上游 buffybox 提 greetd 的通知機制。
