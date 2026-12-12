@@ -148,7 +148,7 @@ Console／Xfce 上「按鍵按下後做什麼」（keyd 腳本與 buffyboard 的
 | 解法 | `console-power-key` 在 Xorg 分支之後：若有 logind `handle-power-key` 的 block 抑制鎖（PowerDevil、Phosh 等桌面的電源管理會登記），就把一次 KEY_POWER 按下＋放開寫進 keyd 的虛擬鍵盤（evdev 可寫入 `struct input_event`），交給桌面處理。沒有這個鎖時不轉送，所以 logind 不會因此關機；文字主控台、Xfce、長按 4 秒關機都不變。 |
 | 補丁／套件 | `device-xiaomi-begonia` 7-r33（`-buffyboard` 的 `console-power-key`）；pmaports `begonia-binderfix` b3e34eac07；repo `pmaports-patches/linux-7.4/0042` |
 | 上游查證 | keyd 2.6 的一個綁定只能送按鍵或執行指令其一，也沒有從外部送鍵的指令（`keyd --help`、keyd(1)）；PowerDevil 以 KGlobalAccel「Turn Off Screen」＝Power Off 鍵處理，並持有 `handle-power-key:handle-suspend-key:handle-hibernate-key:handle-lid-switch` 鎖。 |
-| 驗證 | Plasma Mobile 6.8.4：直接寫入虛擬鍵盤與以 root 執行新腳本，各 3 次，`card1-DSI-1/dpms` 與 `bl_power` 皆 On／Off 交替；logind 記「Power key pressed short.」但因鎖不動作。實體按鍵經 keyd 觸發待維護者確認。 |
+| 驗證 | Plasma Mobile 6.8.4：直接寫入虛擬鍵盤與以 root 執行新腳本，各 3 次，`card1-DSI-1/dpms` 與 `bl_power` 皆 On／Off 交替；logind 記「Power key pressed short.」但因鎖不動作。2026-12-12 維護者實機短按確認可開關螢幕。 |
 | 狀態 | 已修正（7-r33，未發布） |
 | 原始紀錄 | [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md) |
 

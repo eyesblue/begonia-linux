@@ -85,7 +85,7 @@ Plasma Mobile 相依 `postmarketos-usb-moded`（`usb-signaller` 掛在 `usb-gadg
 這個腳本只認得文字主控台與 Xorg，Plasma 也在 tty1，於是只對被蓋住的 console 做 `setterm --blank`，KWin 收不到按鍵。
 
 - 修正：有 logind `handle-power-key` 抑制鎖（PowerDevil 持有）且作用中 VT 不是 Xorg 時，把 KEY_POWER 寫進 keyd 的虛擬鍵盤
-  （`keyd virtual keyboard`，0fac:0ade）。實測每次都讓 PowerDevil 的「Turn Off Screen」切換螢幕（DPMS 與背光同時關／開）。
+  （`keyd virtual keyboard`，0fac:0ade）。實測每次都讓 PowerDevil 的「Turn Off Screen」切換螢幕（DPMS 與背光同時關／開）；維護者實機短按確認可用。
 - 詳見 [INPUT-SENSORS KEY-04b](porting/INPUT-SENSORS.md)。pmaports `begonia-binderfix` b3e34eac07，repo `0042`。
 
 ### 7. 「不會自動關螢幕，只降亮度」
