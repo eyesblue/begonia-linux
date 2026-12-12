@@ -136,7 +136,7 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
    （旋轉 270、縮放 1），與 X11 共用，不拿來改。改在 labwc 的 Xfce 設定目錄加 `~/.config/xfce4/labwc/autostart`：
    `wlr-randr --output DSI-1 --scale 2.5 &`（Alpine `wlr-randr` 0.5.0，labwc 支援 wlr-output-management）。
    當下以 wlr-randr 套用後截圖：面板、桌面圖示、Onboard 大小合適。縮放改變後 Onboard 的視窗會被隱藏，
-   用面板右上的鍵盤圖示（或 D-Bus `org.onboard.Onboard.Keyboard.Show`）叫出即可。
+   用面板右上的鍵盤圖示（或 D-Bus `org.onboard.Onboard.Keyboard.Show`）叫出即可。維護者實機確認 2.5 倍大小合適。
 
 尚未處理：Waydroid 的 autostart 在 Xfce 也會啟動 Android 工作階段。
 
