@@ -74,7 +74,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 
 完整清單在 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的「全專案未解決與待確認清單」。較重要的：
 
-- **待發布**：device 7-r32（網路芳鄰一律用 kernel CIFS，見 [CONNECTIVITY NET-07](CONNECTIVITY.md)）；kernel 7.4_rc5-r7（Rust binder 修正，Waydroid 可用，pmaports 實驗分支 `begonia-binderfix` 2fbdb4cc3a，見 [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md)）；下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
+- **待發布**：device 7-r32（網路芳鄰一律用 kernel CIFS，見 [CONNECTIVITY NET-07](CONNECTIVITY.md)）；kernel 7.4_rc5-r7（Rust binder 修正，Waydroid 可用，pmaports 實驗分支 `begonia-binderfix` 2fbdb4cc3a，見 [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md)）；device 7-r33（Wayland 桌面的電源鍵，同一分支 b3e34eac07）；下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
 - **`begonia-7.4` 分支缺 r3**（kconfig 9 項、`MODULE_SIG`），r4 起 config checksum 對不上，無法建置；改動請從 `begonia-release` 開分支。
 - **測試手機目前是 Plasma Mobile＋Waydroid**（lightdm 與 RustDesk 的 LightDM 服務已停用，見 docs/32）。
 - **v0.1.2 映像未實機刷測**（維護者選擇直接發布）；方便清空手機時補做。

@@ -1,0 +1,96 @@
+From b3e34eac0731d6937c8e85609ced6e06302eb3bb Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Sat, 12 Dec 2026 18:04:45 +0800
+Subject: [PATCH] device-xiaomi-begonia: forward the power key to Wayland
+ sessions (7-r33)
+
+keyd grabs the power key for the buffyboard console, so a Wayland
+session installed next to it (Plasma Mobile, Phosh, ...) never saw the
+key: console-power-key took the tty1 path and only blanked the hidden
+console. When a power manager holds logind's handle-power-key lock and
+Xorg does not own the active VT, write one KEY_POWER press and release
+into keyd's virtual keyboard so the session handles it. Without such a
+lock nothing is forwarded, so logind never acts on the key; the console,
+Xfce and the 4 s power-off hold are unchanged.
+
+Tested with Plasma Mobile 6.8.4: each press toggles the display (DPMS
+and backlight off/on) through PowerDevil's Turn Off Screen shortcut.
+---
+ device/testing/device-xiaomi-begonia/APKBUILD |  8 +++++---
+ .../device-xiaomi-begonia/console-power-key   | 20 +++++++++++++++++++
+ 2 files changed, 25 insertions(+), 3 deletions(-)
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index e9cfeeb9ed..ff8211abe4 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=32
++pkgrel=33
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -173,7 +173,9 @@ xfce4() {
+ buffyboard() {
+ 	# Power key and unblank handling for the framebuffer console UI. keyd
+ 	# grabs the power key, so the script also switches an X session's
+-	# monitor through DPMS when Xorg owns the active VT. Holding the key
++	# monitor through DPMS when Xorg owns the active VT, and forwards the
++	# key to a Wayland session that took logind's handle-power-key lock
++	# (Plasma Mobile, Phosh, ...). Holding the key
+ 	# for 4 s powers off (keyd timeout()).
+ 	pkgdesc="Xiaomi Redmi Note 8 Pro: power key for the buffyboard console"
+ 	install_if="$pkgname postmarketos-ui-buffyboard"
+@@ -226,7 +228,7 @@ ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5
+ fe2fac60768d06b7f4d8df633474775b29872cdcb90ecfbb670637e9da8228e7c074ba9c3b0d8ac055231db4088a1cfb9d8397d34d01470c2e598a66be3028f8  begonia-update-hint.sh
+ f00bfb70e09da4d0a606219ab1738beda086cd966ccb403825cf39553b5e602ab583a617a37d30ab247ec3fc1a4a9059ea394fc7b8852f5dbbd22e2a3f454182  begonia-upgrade
+ 3fdde9b0e995ad312ae41bd49a410ed9d2decd02b86a57cd79bfca17ad22012ed8c8a4870b78e754f46e8a55a15f143dab106a41c32c1c9edc1eed9538077add  pmos@local-6b0d38fc.rsa.pub
+-2678a422007e2427009d95d98c8a19e8dc28dbd27a139297f30d677f5f7905fc90ccd012f0e96c5a0057180b7805bd09776c68b8c4e101397891ecfbd8a245ea  console-power-key
++f2a651ae7e4ff086110c4a2f024a8348ff406c24e69b4931da48df56d2ae0e6faddefd0be9166380da29080705951f0c2d7591c823b2792fcddd37d3ebd2ff4a  console-power-key
+ 3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
+ d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+diff --git a/device/testing/device-xiaomi-begonia/console-power-key b/device/testing/device-xiaomi-begonia/console-power-key
+index 974de7bb24..ba6cc15793 100755
+--- a/device/testing/device-xiaomi-begonia/console-power-key
++++ b/device/testing/device-xiaomi-begonia/console-power-key
+@@ -5,6 +5,7 @@
+ #
+ # When an X server owns the active VT (XFCE through lightdm), the grab
+ # also keeps the key from X, so toggle the monitor through X DPMS there.
++# A Wayland session that handles the power key gets the key forwarded.
+ vt=$(cat /sys/class/tty/tty0/active)
+ if [ "$vt" != tty1 ]; then
+ 	for c in /proc/[0-9]*/cmdline; do
+@@ -22,6 +23,25 @@ if [ "$vt" != tty1 ]; then
+ 		exec xset dpms force on
+ 	done
+ fi
++# A Wayland session (Plasma Mobile, Phosh, ...) whose power manager took
++# logind's handle-power-key lock handles the key itself, but the grab
++# keeps the key from it: hand it one KEY_POWER press and release through
++# keyd's virtual keyboard. evdev accepts writes of struct input_event
++# (24 bytes on 64-bit: zero timeval, u16 type, u16 code, s32 value) and
++# stamps the time itself. EV_KEY is 1, KEY_POWER 116 (octal 164).
++if systemd-inhibit --list --mode=block --no-legend 2>/dev/null |
++	grep -q handle-power-key; then
++	for name in /sys/class/input/event*/device/name; do
++		[ "$(cat "$name")" = "keyd virtual keyboard" ] || continue
++		dev=${name%/device/name}
++		t='\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0'
++		syn="$t\0\0\0\0\0\0\0\0"
++		# shellcheck disable=SC2059
++		printf "$t\1\0\164\0\1\0\0\0$syn$t\1\0\164\0\0\0\0\0$syn" \
++			>/dev/input/"${dev##*/}"
++		exit 0
++	done
++fi
+ if grep -qx On /sys/class/drm/card*-*/dpms 2>/dev/null; then
+ 	TERM=linux exec setterm --blank force </dev/tty1 >/dev/tty1
+ fi
+-- 
+2.43.0
+

@@ -79,6 +79,28 @@ sudo systemctl restart waydroid-container   # nftables 重啟會 flush 掉 Waydr
 Plasma Mobile 相依 `postmarketos-usb-moded`（`usb-signaller` 掛在 `usb-gadget.target`）。安裝時 target 已經啟動，`usb-signaller` 沒有跑，
 `usb-moded-notify` 就報這個通知。重開後正常（通知改為 USB Developer mode 與模式選項）。
 
+### 6. 電源鍵沒反應（device 7-r33 修正）
+
+維護者回報：電源鍵沒反應。發布版的 `device-xiaomi-begonia-buffyboard` 用 keyd 獨占電源鍵，短按執行 `console-power-key`；
+這個腳本只認得文字主控台與 Xorg，Plasma 也在 tty1，於是只對被蓋住的 console 做 `setterm --blank`，KWin 收不到按鍵。
+
+- 修正：有 logind `handle-power-key` 抑制鎖（PowerDevil 持有）且作用中 VT 不是 Xorg 時，把 KEY_POWER 寫進 keyd 的虛擬鍵盤
+  （`keyd virtual keyboard`，0fac:0ade）。實測每次都讓 PowerDevil 的「Turn Off Screen」切換螢幕（DPMS 與背光同時關／開）。
+- 詳見 [INPUT-SENSORS KEY-04b](porting/INPUT-SENSORS.md)。pmaports `begonia-binderfix` b3e34eac07，repo `0042`。
+
+### 7. 「不會自動關螢幕，只降亮度」
+
+在手機不動的情況下記錄 `card1-DSI-1/dpms`、`bl_power`、亮度（每 5 秒）：
+
+| 情況 | 結果 |
+|---|---|
+| Waydroid 在跑、Android 計算機視窗開著 | 5 分鐘內完全不變（不降亮度、不關） |
+| Waydroid 停止 | 閒置約 130 秒螢幕關閉（DPMS Off、bl_power 4） |
+| Waydroid 工作階段在跑、沒有 Android 視窗 | 照常關閉 |
+
+結論：只有 Android 應用視窗開著時螢幕不會自動關，是 Waydroid 讓 Android 畫面保持亮著（同影片播放器的保持亮屏）；關掉 Android 應用即恢復。
+Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度」沒有在測試中重現（可能是當時 Android 視窗在前景）。
+
 ## 其他觀察
 
 - `plasma-mobile.service` 的 `Environment=XDG_VTNR=tty1` 讓 pam_systemd 記一行 `Failed to parse ... 'tty1'`，logind 仍從 TTY 得到 VTNr=1，無實際影響（上游 unit 的寫法）。
@@ -88,7 +110,8 @@ Plasma Mobile 相依 `postmarketos-usb-moded`（`usb-signaller` 掛在 `usb-gadg
 
 ## 手機上的變更（測試機）
 
-- 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）。
+- 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）、keyd-doc。
+- device 7-r33（本地檔安裝）。
 - 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
 - `/etc/nftables.d/51_waydroid.nft` 連結。
 - kernel 7.4_rc5-r7（未發布）。
