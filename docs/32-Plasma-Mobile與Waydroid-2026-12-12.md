@@ -132,7 +132,13 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
    結束它後桌面、面板、Onboard 都出現。修正：`~/.config/autostart/org.kde.xwaylandvideobridge.desktop` 覆寫並加 `NotShowIn=XFCE;`。
    維護者實機確認看得到桌面。
 
-尚未處理：Xfce Wayland 版沒有沿用 X11 版的 DPI，字很小（labwc 輸出縮放為 1）；Waydroid 的 autostart 在 Xfce 也會啟動 Android 工作階段。
+4. **Xfce Wayland 字太小**：labwc 輸出縮放預設 1（面板 1080x2340、寬 69 mm）。Xfce 的 `displays` xfconf 設定是 X11 版存的
+   （旋轉 270、縮放 1），與 X11 共用，不拿來改。改在 labwc 的 Xfce 設定目錄加 `~/.config/xfce4/labwc/autostart`：
+   `wlr-randr --output DSI-1 --scale 2.5 &`（Alpine `wlr-randr` 0.5.0，labwc 支援 wlr-output-management）。
+   當下以 wlr-randr 套用後截圖：面板、桌面圖示、Onboard 大小合適。縮放改變後 Onboard 的視窗會被隱藏，
+   用面板右上的鍵盤圖示（或 D-Bus `org.onboard.Onboard.Keyboard.Show`）叫出即可。
+
+尚未處理：Waydroid 的 autostart 在 Xfce 也會啟動 Android 工作階段。
 
 ## 其他觀察
 
@@ -146,7 +152,7 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
 - 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）、keyd-doc。
 - device 7-r33（本地檔安裝）。
 - 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
-- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim；`/etc/greetd/config.toml`、
+- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
   `/etc/greetd/sessions/text-console.desktop`、`/etc/pam.d/greetd-greeter`、`/usr/local/libexec/buffyboard-redraw`、
   `~/.config/autostart/org.kde.xwaylandvideobridge.desktop`；plasma-mobile.service 停用。
 - `/etc/nftables.d/51_waydroid.nft` 連結。
