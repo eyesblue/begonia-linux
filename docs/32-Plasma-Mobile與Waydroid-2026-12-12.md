@@ -156,7 +156,7 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
   headless labwc 不接實體面板，與手機螢幕上的 greetd／Plasma 並存；獨立 D-Bus 避免和螢幕上的 Xfce 搶 xfce4-session 名稱。
 - `~/.config/xfce4/labwc/autostart` 依 `WLR_BACKENDS` 分流：headless 時 `wlr-randr --output HEADLESS-1 --custom-mode 1920x1080`
   並啟動 `wayvnc 127.0.0.1 5900`；實體面板時照舊 `--scale 2.5`。
-- wayvnc 未設認證（RFB security type 1），所以只聽 loopback，經 SSH 通道使用：
+- wayvnc 起初未設認證（RFB security type 1，後改為帳密，見下方 noVNC 段），所以只聽 loopback，經 SSH 通道使用：
   `ssh -L 5901:127.0.0.1:5900 user@<手機>`，VNC 用戶端連 `localhost:5901`。
 - Alpine 的 `/etc/ssh/sshd_config` 有 `AllowTcpForwarding no`；經維護者同意新增
   `/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`：`AllowTcpForwarding local`（`GatewayPorts no` 不變）。
@@ -169,6 +169,23 @@ macOS 內建「螢幕共享」一定要填密碼才能按連線，不能用於�
 `websockify --web /usr/share/novnc 127.0.0.1:6080 127.0.0.1:5900`（`BindsTo=xfce-remote.service`，`stop` 一併停止）。
 電腦端 `ssh -L 6080:127.0.0.1:6080 user@<手機>`，瀏覽器開 `http://localhost:6080/vnc.html` 按 Connect。
 維護者實機確認瀏覽器看得到遠端 Xfce 畫面。`xfce-remote stop`／再 `start` 的整輪流程尚未實測（當時維護者正在使用中）。
+
+改為區網直連、不用 SSH 通道（維護者要求；帳密為測試用 `user`／`00000000`，上線不會用這組）：
+
+- wayvnc 開認證：`~/.config/wayvnc/config`（600）設 `enable_auth=true`、`username`、`password`、
+  `rsa_private_key_file=rsa_key.pem`（`ssh-keygen -m pem -t rsa -b 3072`）、`use_relative_paths=true`。
+  wayvnc 本身仍只聽 `127.0.0.1:5900`。
+- 只開 RSA-AES 時 wayvnc 提供安全類型 129、5；noVNC 1.7 只支援 RA2ne（6）與 ARD（30），兩者交集為空，
+  所以另設 `relax_encryption=true`，wayvnc 多提供 30（ARD）。ARD 以 Diffie-Hellman＋AES 加密帳密，但之後的畫面與輸入不加密。
+- 因此 websockify 加 TLS：`--ssl-only --cert/--key ~/.config/novnc-remote/{cert,key}.pem`（自簽 EC P-256，10 年，
+  SAN `begonia`、`begonia.local` 與手機的區網 IP；需 `openssl` 套件產生），監聽 `0.0.0.0:6080`。
+  頁面、WebSocket、VNC 資料都在 TLS 內；明文 http 被拒。
+- `/etc/nftables.d/52_novnc-remote.nft`：6080 只對私有網段（10/8、172.16/12、192.168/16、Tailscale 100.64/10、fe80::/10、fc00::/7）開放，比照 nura-console。
+- 使用：瀏覽器開 `https://<手機>:6080/vnc.html`，第一次接受自簽憑證，按 Connect 後輸入帳號密碼。
+  憑證 SHA-256 指紋 `A0:04:D7:5B:2E:07:FB:6B:3C:29:E9:41:6F:37:94:57:D5:A0:5E:CA:0F:BA:40:7E:F6:21:A7:06:5C:3A:86:06`。
+- 經 SSH 通道直連 5900 的 VNC 用戶端現在也要帳密（ARD 或 RSA-AES）。
+- 驗證：從 Mac `https` 取 `vnc.html` 回 200、`http` 被拒；經 TLS WebSocket 做 RFB 交握回 `RFB 003.008`，安全類型 `[129, 5, 30]`。
+  noVNC 實際登入與畫面待維護者實測。nura-console 未改動（維護者指示）。
 
 已知小問題：螢幕上同時開著 Xfce 時，遠端桌面會跳 PolicyKit「authentication agent already exists」對話框（同一使用者已有代理），關掉即可；
 Onboard 在 headless 下沒有輸入裝置而崩潰（遠端用不到）。
@@ -185,7 +202,7 @@ Onboard 在 headless 下沒有輸入裝置而崩潰（遠端用不到）。
 - 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）、keyd-doc。
 - device 7-r33（本地檔安裝）。
 - 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
-- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr、wayvnc、novnc、websockify；`/usr/local/bin/xfce-remote`；`/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
+- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr、wayvnc、novnc、websockify、openssl；`/usr/local/bin/xfce-remote`；`~/.config/wayvnc/`、`~/.config/novnc-remote/`、`/etc/nftables.d/52_novnc-remote.nft`；`/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
   `/etc/greetd/sessions/text-console.desktop`、`/etc/pam.d/greetd-greeter`、`/usr/local/libexec/buffyboard-redraw`、
   `~/.config/autostart/org.kde.xwaylandvideobridge.desktop`；plasma-mobile.service 停用。
 - `/etc/nftables.d/51_waydroid.nft` 連結。
