@@ -163,7 +163,12 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
   主檔第 15 行就 Include drop-in，sshd 取第一個值，故 drop-in 生效；`sshd.pam -T` 確認後 reload。
 
 驗證：headless 桌面 grim 截圖有桌面、上方面板、下方 Dock；從 Mac 經 `ssh -L` 通道做 RFB 交握，回 `RFB 003.008`、1920x1080、名稱 WayVNC。
-實際 VNC 用戶端（建議 TigerVNC／RealVNC Viewer；macOS 內建螢幕共享可能不接受無認證伺服器，未測）待維護者測試。
+macOS 內建「螢幕共享」一定要填密碼才能按連線，不能用於無認證的 wayvnc。
+
+瀏覽器（noVNC）：Alpine `novnc` 1.7.0＋`websockify` 0.13.0。`xfce-remote start` 另起使用者單元 `novnc-remote`：
+`websockify --web /usr/share/novnc 127.0.0.1:6080 127.0.0.1:5900`（`BindsTo=xfce-remote.service`，`stop` 一併停止）。
+電腦端 `ssh -L 6080:127.0.0.1:6080 user@<手機>`，瀏覽器開 `http://localhost:6080/vnc.html` 按 Connect。
+維護者實機確認瀏覽器看得到遠端 Xfce 畫面。`xfce-remote stop`／再 `start` 的整輪流程尚未實測（當時維護者正在使用中）。
 
 已知小問題：螢幕上同時開著 Xfce 時，遠端桌面會跳 PolicyKit「authentication agent already exists」對話框（同一使用者已有代理），關掉即可；
 Onboard 在 headless 下沒有輸入裝置而崩潰（遠端用不到）。
@@ -180,7 +185,7 @@ Onboard 在 headless 下沒有輸入裝置而崩潰（遠端用不到）。
 - 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）、keyd-doc。
 - device 7-r33（本地檔安裝）。
 - 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
-- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr、wayvnc；`/usr/local/bin/xfce-remote`；`/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
+- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr、wayvnc、novnc、websockify；`/usr/local/bin/xfce-remote`；`/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
   `/etc/greetd/sessions/text-console.desktop`、`/etc/pam.d/greetd-greeter`、`/usr/local/libexec/buffyboard-redraw`、
   `~/.config/autostart/org.kde.xwaylandvideobridge.desktop`；plasma-mobile.service 停用。
 - `/etc/nftables.d/51_waydroid.nft` 連結。
