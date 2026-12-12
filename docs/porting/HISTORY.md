@@ -187,6 +187,7 @@
 | 12-12 | temp/libva-v4l2_request | 99991.2_git20261205-r1（實驗） | masterxq 的 MM21 fork，mpv VA-API 可用；零複製需要 temp/mesa；只在 `begonia-vdec` 分支 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 | 12-12 | temp/mesa | 999926.3.2-r0（實驗） | Alpine mesa 26.3.2-r0 加 Panfrost 修正（MTK tiled 解 tile 的遞迴與 Bifrost 尺寸），mpv 零複製可用；只在 `begonia-vdec` 分支 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 | 12-12 | device-xiaomi-begonia | 7-r30（實驗） | 新增 `-mpv` 子套件：`/etc/mpv/mpv.conf` 設 `hwdec=vaapi`、`profile=fast`（隨 mpv＋libva-v4l2_request 自動安裝）；1440p30 由掉 527/600 幀變 0 掉幀；只在 `begonia-vdec` 分支 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 12-12 | device-xiaomi-begonia | 7-r31（實驗） | `-mpv` 子套件另裝 `/etc/xdg/mimeapps.list`：影片預設用 mpv（Parole 在 1440p 只有 11～17 fps）；只在 `begonia-vdec` 分支 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 
 ## 試過但不採用的做法
 
