@@ -599,6 +599,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | 症狀 | 從檔案管理員（Thunar 的 `smb://`，經 gvfs）讀 NAS 只有 2.6～3.7 MB/s，Wi-Fi 本身 iperf3 下載有 165～276 Mbit/s。 |
 | 根因 | gvfs 的 SMB 後端：同一台 NAS、同一個檔案，`smbclient`（同一套 libsmbclient）26～30 MB/s，gvfs 讀取時 CPU 幾乎閒置。上游 [gvfs issue 292](https://gitlab.gnome.org/GNOME/gvfs/-/issues/292)（大檔吞吐遠低於 smbclient／mount.cifs）未修，MR 134 草稿已關。另外 kernel 原本缺 `CONFIG_NLS_UTF8`，CIFS 掛載加 `iocharset=utf8` 會失敗（`iocharset utf8 not found`），檔名含中日文時找不到檔案。 |
 | 解法 | 維護者決定（2026-12-12）：發布的套件一律走 kernel CIFS。kernel 7.4_rc5-r6 加 `CONFIG_NLS_UTF8=y`；`device-xiaomi-begonia` 7-r32 相依 `cifs-utils`（`mount.cifs`）。掛載設定（NAS 位址、帳密）是使用者個人設定，不放進套件，用 systemd 標準的 fstab automount（見下方）。 |
+| gvfs 的來源 | 不是本專案的套件，也不是 pmOS `postmarketos-ui-xfce4` 的相依（pmOS 只有 GNOME、MATE、LXQt、COSMIC 的 UI 套件帶 gvfs）。測試手機上的 gvfs、gvfs-smb 等 7 個套件在 `/etc/apk/world`，是先前 AI 為了讓 Thunar 瀏覽網路芳鄰手動裝的；維護者一向用 CIFS。之後**不要再為網路芳鄰安裝 gvfs-smb**；使用者自己裝的 gvfs 可用於瀏覽、開小檔。 |
 | 補丁／套件 | kernel 7.4_rc5-r6（pmaports 5aff288a18）；device 7-r32 |
 | 上游查證 | pmaports 176 個 kernel 設定開 `CONFIG_CIFS`、抽查 60 個 aarch64 設定 37 個開 `CONFIG_NLS_UTF8`；沒有裝置套件預裝 `cifs-utils`（本專案的發行決定）。Alpine 的替代工具：`smb4k`（用 mount.cifs，但拖進 KDE）、`gigolo`（走 gvfs）、`autofs`（systemd automount 已涵蓋），都不採用。 |
 | 驗證 | 7.4_rc5-r6：`mount -t cifs … -o iocharset=utf8`（SMB 3.1.1、rsize 4 MiB）讀 300 MB 29.5 MB/s，中文檔名正常；device 7-r32 移除 `cifs-utils` 後重裝會自動帶回。fstab automount 範例未在實機以維護者帳密驗證。 |
