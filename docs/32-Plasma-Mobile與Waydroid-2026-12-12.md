@@ -210,7 +210,8 @@ RemoteDesktop，無頭 Wayland 很可能只看得到不能操作；X11 下 RustD
 - `/usr/local/bin/xfce-x11-remote start|stop|status`（只在測試機）：
   `xauth` 產生 `$XDG_RUNTIME_DIR/xfce-x11-remote.xauth` → `systemd-run --user` 起三個單元
   `xfce-x11-xvfb`（`Xvfb :1 -screen 0 1920x1080x24 -auth … -nolisten tcp`，大小可用 `XFCE_X11_REMOTE_SIZE` 改）、
-  `xfce-x11-remote`（`dbus-run-session -- startxfce4`，`XDG_SESSION_TYPE=x11`，拿掉 `WAYLAND_DISPLAY`）、
+  `xfce-x11-remote`（`dbus-run-session -- sh -c '. ~/.xprofile; exec startxfce4'`，先讀 `~/.xprofile` 取得
+  `GTK_IM_MODULE=fcitx`、`XMODIFIERS=@im=fcitx`、`LANG=zh_TW.UTF-8`，與 LightDM 相同，否則 fcitx5 酷音打不出字；`XDG_SESSION_TYPE=x11`，拿掉 `WAYLAND_DISPLAY`）、
   `xfce-x11-rustdesk`（`flatpak --user run com.rustdesk.RustDesk`）；後兩者 `BindsTo` Xvfb，停 Xvfb 全部一起停。
   與 Wayland 的 `xfce-remote` 共用 `~/.config/xfce4`，所以互斥（腳本會擋）。
 - 實測：三個單元 active；xfce4-session、xfwm4、xfce4-panel、rustdesk 都在；`ffmpeg -f x11grab` 截 `:1`
