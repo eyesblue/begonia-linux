@@ -6,7 +6,7 @@
 
 ## 1. 一句話現況
 
-Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，最新發布 **v0.1.2**（2026-12-12）：kernel `linux-postmarketos-mediatek-mt6785` **7.4_rc5-r6**、裝置套件 `device-xiaomi-begonia` **7-r31**，含影片硬體解碼。pmaports `begonia-release` 已有 **7-r32（相依 `cifs-utils`，未發布，等下一批一起發）**。發布版只提供 **文字介面（console + buffyboard 螢幕鍵盤）**，Xfce4 是選裝。CSOT 面板已實機驗證，Tianma 面板未驗證。
+Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，最新發布 **v0.1.3**（2026-12-13）：kernel `linux-postmarketos-mediatek-mt6785` **7.4_rc5-r7**、裝置套件 `device-xiaomi-begonia` **7-r36**（系統日誌預設只存記憶體，見 USERSPACE UI-22）。發布版只提供 **文字介面（console + buffyboard 螢幕鍵盤）**，Xfce4 是選裝。CSOT 面板已實機驗證，Tianma 面板未驗證。
 
 ## 2. 必守規則
 
@@ -76,8 +76,8 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 
 - **待發布**：device 7-r32（網路芳鄰一律用 kernel CIFS，見 [CONNECTIVITY NET-07](CONNECTIVITY.md)）；kernel 7.4_rc5-r7（Rust binder 修正，Waydroid 可用，pmaports 實驗分支 `begonia-binderfix` 2fbdb4cc3a，見 [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md)）；device 7-r33（Wayland 桌面的電源鍵，同一分支 b3e34eac07）；下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
 - **`begonia-7.4` 分支缺 r3**（kconfig 9 項、`MODULE_SIG`），r4 起 config checksum 對不上，無法建置；改動請從 `begonia-release` 開分支。
-- **測試手機目前是 Plasma Mobile＋Waydroid**（lightdm 與 RustDesk 的 LightDM 服務已停用，見 docs/32）。
-- **v0.1.2 映像未實機刷測**（維護者選擇直接發布）；方便清空手機時補做。
+- **測試手機**：v0.1.3 刷機後，再裝回維護者自用的遠端桌面（noVNC `xfce-remote`、RustDesk `xfce-x11-remote`）與酷音；這些只在測試機，不進 pmaports、不在發布內容（docs/32 第 9、9a 節）。Waydroid 方案已放棄。
+- **v0.1.3 的 CSOT 映像已實機刷測**（2026-12-13）。
 
 - **Tianma 面板**：驅動與 dts 已做，但沒有實機驗證；也還不能從系統內判斷面板型號（目前做法：先刷 CSOT，黑屏再換 Tianma）。
 - **kernel 跟上 7.4 正式版**：目前是 7.4-rc5；正式版出來後 rebase，流程見 [KERNEL-MIGRATION.md](KERNEL-MIGRATION.md)。

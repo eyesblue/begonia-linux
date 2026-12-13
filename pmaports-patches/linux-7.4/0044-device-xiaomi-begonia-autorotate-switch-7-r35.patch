@@ -1,0 +1,340 @@
+From ca0ed0ddcb936ad63fc66953ee4ba84a19d24b82 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Sun, 13 Dec 2026 16:54:45 +0800
+Subject: [PATCH] device-xiaomi-begonia: make Xfce auto-rotation opt-in (7-r35)
+
+Split the -xfce4 helper in two, like the asus-z01r board profile 1-r5:
+begonia-x11-touch-rotation always keeps the touchscreen mapped to the
+panel, following whatever rotation Xfce uses; begonia-x11-autorotate
+rotates the panel from the accelerometer only when the user enabled it
+(~/.config/begonia/autorotate) and exits at once otherwise.
+
+begonia-autorotate on|off|status toggles it per user without sudo. Over
+SSH "on" only saves the setting: iio-sensor-proxy lets only the active
+local session claim the accelerometer (polkit claim-sensor allow_active).
+
+Upstream: Xfce has no automatic rotation of its own; this keeps the
+existing iio-sensor-proxy approach and reuses the interface of the
+z01r-autorotate command from the asus-z01r board profile.
+---
+ device/testing/device-xiaomi-begonia/APKBUILD | 23 +++++-
+ .../device-xiaomi-begonia/begonia-autorotate  | 57 ++++++++++++++
+ .../device-xiaomi-begonia/x11-autorotate      | 77 ++++++++-----------
+ .../x11-autorotate.desktop                    |  4 +-
+ .../device-xiaomi-begonia/x11-touch-rotation  | 47 +++++++++++
+ .../x11-touch-rotation.desktop                |  6 ++
+ 6 files changed, 162 insertions(+), 52 deletions(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/begonia-autorotate
+ create mode 100644 device/testing/device-xiaomi-begonia/x11-touch-rotation
+ create mode 100644 device/testing/device-xiaomi-begonia/x11-touch-rotation.desktop
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 8133a18622..31ada4af61 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=34
++pkgrel=35
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -56,6 +56,9 @@ source="
+ 	reboot-bootloader
+ 	x11-autorotate
+ 	x11-autorotate.desktop
++	x11-touch-rotation
++	x11-touch-rotation.desktop
++	begonia-autorotate
+ 	systemd-begonia-watchdog.conf
+ 	sysctl-begonia-recovery.conf
+ 	ucm2/HiFi.conf
+@@ -161,13 +164,22 @@ xfce4() {
+ 	# follows iio-sensor-proxy like GNOME/Phosh do. Same approach as the
+ 	# asus-z01r board profile (z01r-xfce-autorotate/touch-rotation).
+ 	# Opt-in (no install_if): it pulls python3 and iio-sensor-proxy.
+-	pkgdesc="Xiaomi Redmi Note 8 Pro: automatic screen rotation for Xfce"
++	# The touchscreen always follows the Xfce display rotation; automatic
++	# rotation is off by default and toggled per user with
++	# begonia-autorotate on|off|status (~/.config/begonia/autorotate).
++	pkgdesc="Xiaomi Redmi Note 8 Pro: touchscreen alignment and optional automatic rotation for Xfce"
+ 	depends="iio-sensor-proxy python3 xev xinput xrandr"
+ 
++	install -Dm755 "$srcdir"/x11-touch-rotation \
++		"$subpkgdir"/usr/libexec/begonia-x11-touch-rotation
++	install -Dm644 "$srcdir"/x11-touch-rotation.desktop \
++		"$subpkgdir"/etc/xdg/autostart/begonia-x11-touch-rotation.desktop
+ 	install -Dm755 "$srcdir"/x11-autorotate \
+ 		"$subpkgdir"/usr/libexec/begonia-x11-autorotate
+ 	install -Dm644 "$srcdir"/x11-autorotate.desktop \
+ 		"$subpkgdir"/etc/xdg/autostart/begonia-x11-autorotate.desktop
++	install -Dm755 "$srcdir"/begonia-autorotate \
++		"$subpkgdir"/usr/bin/begonia-autorotate
+ }
+ 
+ buffyboard() {
+@@ -243,8 +255,11 @@ dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035
+ 8c6573f349cc340ba50338435a8143300135de548de539565aacc66e6a9449d524af6241cd663a8745ec40cecd114358ea4ea0658ae39fd9e866c3340f0c1829  mpv.conf
+ e26ac069ce3fd5c3e84bf878e5b4f456c0a77d88d71fdd3a7063d282c6df017594f4b55bab874ead83d7616c5198fdedcdc2ab69fdc6bc4fbc203c9d2c6770d3  mpv-mimeapps.list
+ 97f1de0ad0aa9b73705835dc707706963c6e48aea27cf7b67f483a73b9ce61cd1fa0bc3cbab15a97858982b51e5672d647aac8adbc209a40b3dd732fde62320f  reboot-bootloader
+-da29acf9c3fa8e0003c6082b3dfab11c98ceb1522672f7af9494cf4e324b12a949354fda571e5c9a921540569ebbcf237e91018dc956166d1b2322551a1dece0  x11-autorotate
+-3a0d43afe356b4f235467d4423c4f3ddb88632f8ebf3a02fd296ce1d5767efaaad99b10ef450e750eab77a6d979c092020dd52c06bdada81375b5dff6936b3e7  x11-autorotate.desktop
++29e8a8bd23042f5982ca7c9f27193a1ff202cda9519b035ea7173100e2da0c4ae570244b77dcda43c8fa106a57546ce4fc3c50a5210706225546ba445475dd42  x11-autorotate
++10f785c4d343c23ce9a29788e5d1d8ea77510a708c4fb0575ed2dab490f11d67b8cc32f8d0cfb7fe2f6ac49d4cc18f7076972931469ea7e70b497933b607b436  x11-autorotate.desktop
++45b51b807cecfbbb635253f769d9334fce5853388af456c449acf2450effb5dd737ca70e68f2da002bb61ece809d8c64298543e15e4cf37cba0f16911bf18c83  x11-touch-rotation
++be8fbec347ffd335f68721bbafd4cd5d1bbfa6de7fe030cdead559a49444bfc2883304ed56dd81648da86e264a1ac9a968fdaa3b2aec9e621a3ed65f2a9e6ede  x11-touch-rotation.desktop
++790ee54c0cf6faf2a3d59fffb92f4f4af4069e79455554f14b38c86a81d797806745fcd2e5c7a0969d4a5407491739bacd198da781b584a3cce46852b3e51943  begonia-autorotate
+ a21fc69bc090bc408548996530ac9f643fb3695613bd941a28d5f2019fb58afb303b62dc4816ccb5e89731a1fdd0cb0faa8f3697b529b13c28639545b8f7b541  systemd-begonia-watchdog.conf
+ 2f4ef7c8b1630e3b1d50d1010da2f5fa31f4a13095412d3620d17c7c207ed9f53c23cd1b8e7ce54cd2d786e6741a193afa6102312ca645f555fd5a80ff73caaa  sysctl-begonia-recovery.conf
+ e054dd43fcbb0112446777a2f4c6d791419a97ba0a35861405aef65cae40c511b23229d37668610970876e552334908e1f91956cc76d9995a68532df687057c5  HiFi.conf
+diff --git a/device/testing/device-xiaomi-begonia/begonia-autorotate b/device/testing/device-xiaomi-begonia/begonia-autorotate
+new file mode 100644
+index 0000000000..61e7f3c993
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/begonia-autorotate
+@@ -0,0 +1,57 @@
++#!/bin/sh
++# Turn the Redmi Note 8 Pro Xfce automatic screen rotation on or off for the
++# current user. The touchscreen alignment always follows the Xfce display
++# rotation and is not affected.
++# Same interface as z01r-autorotate (asus-z01r board-profile 1-r5).
++
++conf_dir="${XDG_CONFIG_HOME:-$HOME/.config}/begonia"
++flag="$conf_dir/autorotate"
++daemon=/usr/libexec/begonia-x11-autorotate
++
++running() {
++	pgrep -u "$(id -u)" -f "$daemon" >/dev/null 2>&1
++}
++
++usage() {
++	echo "Usage: begonia-autorotate on|off|status"
++	echo "  on      rotate the screen with the phone (saved, also used at the next login)"
++	echo "  off     keep the current screen rotation (default)"
++	echo "  status  show the saved setting and whether rotation is running"
++}
++
++case "$1" in
++on)
++	mkdir -p "$conf_dir"
++	echo on > "$flag"
++	if running; then
++		echo "Automatic rotation: on (already running)"
++	elif [ -n "$DISPLAY" ] && [ "$XDG_SESSION_TYPE" = x11 ]; then
++		setsid -f "$daemon" DSI-1 </dev/null >/dev/null 2>&1
++		echo "Automatic rotation: on"
++	else
++		# The accelerometer can only be claimed from the active local session
++		# (polkit net.hadess.SensorProxy.claim-sensor), so an SSH login cannot start it.
++		echo "Automatic rotation: on (saved; not started)"
++		echo "No Xfce display here. The accelerometer is only readable from the session"
++		echo "shown on the phone screen, so over SSH this only saves the setting."
++		echo "It starts at the next Xfce login, or run this command in an Xfce terminal."
++	fi
++	;;
++off)
++	rm -f "$flag"
++	if running; then
++		pkill -u "$(id -u)" -f "$daemon"
++	fi
++	echo "Automatic rotation: off (the screen keeps its current rotation)"
++	;;
++status)
++	if [ -e "$flag" ]; then setting=on; else setting=off; fi
++	if running; then state=running; else state="not running"; fi
++	echo "Automatic rotation: $setting ($state)"
++	;;
++*)
++	usage
++	[ "$1" = "-h" ] || [ "$1" = "--help" ] && exit 0
++	exit 2
++	;;
++esac
+diff --git a/device/testing/device-xiaomi-begonia/x11-autorotate b/device/testing/device-xiaomi-begonia/x11-autorotate
+index 8d2068a74e..ac9a361851 100644
+--- a/device/testing/device-xiaomi-begonia/x11-autorotate
++++ b/device/testing/device-xiaomi-begonia/x11-autorotate
+@@ -1,12 +1,14 @@
+ #!/usr/bin/python3
+ # Rotate the built-in panel of an X11 session from the iio-sensor-proxy
+-# accelerometer orientation and keep the touchscreen mapped to it.
+-# Usage: x11-autorotate OUTPUT TOUCHSCREEN
+-# Based on the asus-z01r z01r-xfce-autorotate.py and
+-# z01r-xfce-touch-rotation.py (same approach, merged into one process).
++# accelerometer orientation. The touchscreen follows through
++# begonia-x11-touch-rotation.
++#
++# Off by default. `begonia-autorotate on` enables it for the current user by
++# creating ~/.config/begonia/autorotate; without that file this exits at once.
++# Usage: x11-autorotate [OUTPUT]
++# Same approach as the asus-z01r z01r-xfce-autorotate.py (board-profile 1-r5).
+ import os
+ import re
+-import selectors
+ import signal
+ import subprocess
+ import sys
+@@ -20,56 +22,39 @@ ROTATIONS = {
+ ORIENTATION = re.compile(r"(?:orientation changed: |orientation: )([a-z-]+)")
+ 
+ 
+-def run(*cmd):
+-    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+-                   check=False)
++def stop(_signum, _frame):
++    raise SystemExit(0)
++
++
++def enabled():
++    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
++    return os.path.exists(os.path.join(config, "begonia", "autorotate"))
+ 
+ 
+ def main():
+-    if len(sys.argv) != 3:
+-        sys.exit("usage: x11-autorotate OUTPUT TOUCHSCREEN")
+-    output, touch = sys.argv[1], sys.argv[2]
++    output = sys.argv[1] if len(sys.argv) > 1 else "DSI-1"
+     if os.environ.get("XDG_SESSION_TYPE") != "x11" or not os.environ.get("DISPLAY"):
+         return
+-
+-    def stop(_signum, _frame):
+-        raise SystemExit(0)
++    if not enabled():
++        return
+ 
+     signal.signal(signal.SIGTERM, stop)
+     signal.signal(signal.SIGHUP, stop)
+-
+-    env = {**os.environ, "LC_ALL": "C"}
+-    # RandR may disable the output during a mode or rotation change, and other
+-    # tools (display settings) can rotate too: remap on every screen change.
+-    procs = [
+-        subprocess.Popen(["monitor-sensor", "--accel"], env=env,
+-                         stdout=subprocess.PIPE, text=True),
+-        subprocess.Popen(["xev", "-root", "-event", "randr"], env=env,
+-                         stdout=subprocess.PIPE, text=True),
+-    ]
+-    sel = selectors.DefaultSelector()
+-    for p in procs:
+-        sel.register(p.stdout, selectors.EVENT_READ, p)
+     current = None
+-    run("xinput", "map-to-output", touch, output)
+-    try:
+-        while True:
+-            for key, _ in sel.select():
+-                line = key.fileobj.readline()
+-                if not line:
+-                    return
+-                if key.data is procs[0]:
+-                    match = ORIENTATION.search(line)
+-                    rotation = ROTATIONS.get(match[1]) if match else None
+-                    if rotation and rotation != current:
+-                        current = rotation
+-                        run("xrandr", "--output", output, "--rotate", rotation)
+-                elif line.startswith("RRScreenChangeNotify event,"):
+-                    run("xinput", "map-to-output", touch, output)
+-    finally:
+-        for p in procs:
+-            if p.poll() is None:
+-                p.terminate()
++    with subprocess.Popen(["monitor-sensor", "--accel"],
++                          env={**os.environ, "LC_ALL": "C"},
++                          stdout=subprocess.PIPE, text=True) as monitor:
++        try:
++            for line in monitor.stdout:
++                match = ORIENTATION.search(line)
++                rotation = ROTATIONS.get(match[1]) if match else None
++                if rotation and rotation != current:
++                    current = rotation
++                    subprocess.run(["xrandr", "--output", output,
++                                    "--rotate", rotation], check=False)
++        finally:
++            if monitor.poll() is None:
++                monitor.terminate()
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/device/testing/device-xiaomi-begonia/x11-autorotate.desktop b/device/testing/device-xiaomi-begonia/x11-autorotate.desktop
+index b61333de79..e71185efde 100644
+--- a/device/testing/device-xiaomi-begonia/x11-autorotate.desktop
++++ b/device/testing/device-xiaomi-begonia/x11-autorotate.desktop
+@@ -1,6 +1,6 @@
+ [Desktop Entry]
+ Type=Application
+ Name=Automatic screen rotation
+-Comment=Rotate the panel and touchscreen from the accelerometer
+-Exec=/usr/libexec/begonia-x11-autorotate DSI-1 spi1.0
++Comment=Rotate the screen with the phone (off by default, see begonia-autorotate)
++Exec=/usr/libexec/begonia-x11-autorotate DSI-1
+ OnlyShowIn=XFCE;
+diff --git a/device/testing/device-xiaomi-begonia/x11-touch-rotation b/device/testing/device-xiaomi-begonia/x11-touch-rotation
+new file mode 100644
+index 0000000000..23fbde128d
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/x11-touch-rotation
+@@ -0,0 +1,47 @@
++#!/usr/bin/python3
++# Keep the touchscreen of an X11 session mapped to the built-in panel,
++# whatever its rotation (set by begonia-autorotate, the display settings or
++# xrandr). Always running; independent of automatic rotation.
++# Usage: x11-touch-rotation [OUTPUT [TOUCHSCREEN]]
++# Same approach as the asus-z01r z01r-xfce-touch-rotation.py.
++import os
++import signal
++import subprocess
++import sys
++
++
++def run(*cmd):
++    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
++                   check=False)
++
++
++def stop(_signum, _frame):
++    raise SystemExit(0)
++
++
++def main():
++    output = sys.argv[1] if len(sys.argv) > 1 else "DSI-1"
++    touch = sys.argv[2] if len(sys.argv) > 2 else "spi1.0"
++    if os.environ.get("XDG_SESSION_TYPE") != "x11" or not os.environ.get("DISPLAY"):
++        return
++
++    signal.signal(signal.SIGTERM, stop)
++    signal.signal(signal.SIGHUP, stop)
++
++    # RandR may disable the output during a mode or rotation change:
++    # remap on every screen change.
++    run("xinput", "map-to-output", touch, output)
++    with subprocess.Popen(["xev", "-root", "-event", "randr"],
++                          env={**os.environ, "LC_ALL": "C"},
++                          stdout=subprocess.PIPE, text=True) as xev:
++        try:
++            for line in xev.stdout:
++                if line.startswith("RRScreenChangeNotify event,"):
++                    run("xinput", "map-to-output", touch, output)
++        finally:
++            if xev.poll() is None:
++                xev.terminate()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/device/testing/device-xiaomi-begonia/x11-touch-rotation.desktop b/device/testing/device-xiaomi-begonia/x11-touch-rotation.desktop
+new file mode 100644
+index 0000000000..1117ed4092
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/x11-touch-rotation.desktop
+@@ -0,0 +1,6 @@
++[Desktop Entry]
++Type=Application
++Name=Touchscreen rotation
++Comment=Keep the touchscreen aligned with the screen rotation
++Exec=/usr/libexec/begonia-x11-touch-rotation DSI-1 spi1.0
++OnlyShowIn=XFCE;
+-- 
+2.43.0
+

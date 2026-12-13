@@ -10,7 +10,11 @@
 # minimum here, before the root filesystem is mounted:
 #   - show the battery level on the splash, then turn the backlight off
 #   - short press of the power key: show the level again
-#   - hold the power key for 2 s: continue the normal boot
+#   - hold the power key for 2 s: reboot, like the Android charger does,
+#     so LK boots normally and rewrites the boot mode (continuing this boot
+#     would leave /firmware/android/mode=charger and androidboot.* in the
+#     device tree; Waydroid's Android init reads them and then runs only
+#     the charger action, so zygote never starts)
 #   - charger unplugged for 3 s: power off
 # If the charger state cannot be read, boot normally instead of powering
 # off, so a missing driver cannot turn into a poweroff/power-on loop.
@@ -93,13 +97,11 @@ log "boot_mode $mode, charger online $state, battery $(capacity)%"
 # plymouth (XkbExtraEscButton), which toggles between the splash and the
 # boot log. While charging the power key only wakes the screen, so run
 # plymouth with XKB_KEY_VoidSymbol instead (plymouthd.conf is read
-# before plymouthd.defaults and the first value set wins), and restore
-# the normal configuration before continuing the boot.
-PLY_CONF=/etc/plymouth/plymouthd.conf
-PLY_SAVED=/tmp/begonia-plymouthd.conf
-
-restart_plymouth() {
-	command -v plymouthd > /dev/null || return
+# before plymouthd.defaults and the first value set wins). This boot
+# always ends in a reboot or poweroff, so the change is not undone.
+if command -v plymouthd > /dev/null; then
+	mkdir -p /etc/plymouth
+	printf "[Daemon]\nXkbExtraEscButton=0xffffff\n" >> /etc/plymouth/plymouthd.conf
 	plymouth quit 2>/dev/null
 	for _ in $(seq 1 20); do
 		plymouth --ping 2>/dev/null || break
@@ -107,32 +109,7 @@ restart_plymouth() {
 	done
 	plymouthd --mode=boot --attach-to-session
 	plymouth show-splash
-}
-
-if command -v plymouthd > /dev/null; then
-	mkdir -p /etc/plymouth
-	if [ -e "$PLY_CONF" ]; then
-		cp "$PLY_CONF" "$PLY_SAVED"
-	fi
-	printf "[Daemon]\nXkbExtraEscButton=0xffffff\n" >> "$PLY_CONF"
-	restart_plymouth
 fi
-
-continue_boot() {
-	if [ -e "$PLY_SAVED" ]; then
-		mv "$PLY_SAVED" "$PLY_CONF"
-	else
-		rm -f "$PLY_CONF"
-	fi
-	# Wait for the power key to be released, so the restarted plymouth
-	# does not take the held key as Escape
-	for _ in $(seq 1 50); do
-		iskey KEY_POWER || break
-		sleep 0.1
-	done
-	restart_plymouth
-	message "Loading"
-}
 
 show_level
 
@@ -150,10 +127,10 @@ while :; do
 		lit=$SCREEN_TICKS
 		if [ "$held" -ge "$HOLD_TICKS" ]; then
 			screen 0
-			message "Starting"
-			log "power key held, booting, battery $(capacity)%"
-			continue_boot
-			exit 0
+			message "Restarting"
+			log "power key held, rebooting, battery $(capacity)%"
+			sleep 1
+			reboot -f
 		fi
 	else
 		held=0

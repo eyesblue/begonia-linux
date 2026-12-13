@@ -1,0 +1,163 @@
+From 93b7b3ac4fc627ea01ccfca416aa091722c929a5 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Sun, 13 Dec 2026 22:28:37 +0800
+Subject: [PATCH] device-xiaomi-begonia: keep the journal in RAM by default
+ (7-r36)
+
+With the kernel default THP=always, ext4 caches journald's mmap'd journal
+files in 2 MiB folios (FilePmdMapped on system.journal and
+user-10000.journal), so every logged line was written back as several
+whole folios: measured 10-21 MiB of root filesystem writes per logged
+line against 0.2-1.2 MiB idle in 40 s windows.
+
+Store the journal in RAM (Storage=volatile, RuntimeMaxUse=32M), like
+postmarketOS OpenRC (busybox syslogd -C) and Android logcat, and add
+begonia-persistent-log on|off|status to write it to disk again while
+debugging (95- drop-in in /etc overrides the 90- default).
+
+Upstream searched: pmaports postmarketos-base-systemd only sets
+SystemMaxUse=1G (10-postmarketos.conf); no device in pmaports changes
+journald storage; THP default is mainline mm/Kconfig (left unchanged).
+Ported unchanged in behaviour from device-asus-z01r 14-r53 (80c7bacc6),
+same maintainer, reviewed and tested there.
+
+Tested on begonia: 5 logged lines per 40 s now 0.15-0.86 MiB, same as
+idle (0.23-1.3 MiB); journalctl reads RAM and old disk journals;
+on/off/status, usage (rc 2) and non-root (rc 1) behave as intended.
+---
+ .../90-begonia-volatile-journal.conf          | 10 ++++
+ device/testing/device-xiaomi-begonia/APKBUILD | 13 +++-
+ .../begonia-persistent-log                    | 59 +++++++++++++++++++
+ 3 files changed, 81 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/90-begonia-volatile-journal.conf
+ create mode 100644 device/testing/device-xiaomi-begonia/begonia-persistent-log
+
+diff --git a/device/testing/device-xiaomi-begonia/90-begonia-volatile-journal.conf b/device/testing/device-xiaomi-begonia/90-begonia-volatile-journal.conf
+new file mode 100644
+index 0000000000..26847fc340
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/90-begonia-volatile-journal.conf
+@@ -0,0 +1,10 @@
++# Keep the system journal in RAM (/run/log/journal) instead of on flash.
++# With the kernel's default THP=always, journald's mmap'd journal files are
++# cached in 2 MiB folios, so every logged line rewrote 10-21 MiB of flash
++# on an idle begonia (measured 2026-12-13). Phones and postmarketOS OpenRC
++# (busybox syslogd -C) keep logs in RAM for the same reason. Same setting
++# as device-asus-z01r 14-r53. Run "sudo begonia-persistent-log on" to
++# store logs on disk again while debugging crashes or boot problems.
++[Journal]
++Storage=volatile
++RuntimeMaxUse=32M
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 31ada4af61..8678430045 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=35
++pkgrel=36
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -61,6 +61,8 @@ source="
+ 	begonia-autorotate
+ 	systemd-begonia-watchdog.conf
+ 	sysctl-begonia-recovery.conf
++	90-begonia-volatile-journal.conf
++	begonia-persistent-log
+ 	ucm2/HiFi.conf
+ 	ucm2/init.conf
+ 	ucm2/mt6785-begonia.conf
+@@ -109,6 +111,13 @@ package() {
+ 	install -Dm644 "$srcdir"/sysctl-begonia-recovery.conf \
+ 		"$pkgdir"/usr/lib/sysctl.d/90-begonia-recovery.conf
+ 
++	# Journal in RAM by default (THP-sized writeback rewrote ~10-21 MiB of
++	# flash per logged line); begonia-persistent-log switches to disk for
++	# debugging. Same as device-asus-z01r 14-r53.
++	install -Dm644 "$srcdir"/90-begonia-volatile-journal.conf \
++		-t "$pkgdir"/usr/lib/systemd/journald.conf.d/
++	install -Dm755 "$srcdir"/begonia-persistent-log -t "$pkgdir"/usr/bin/
++
+ 	# Runtime PM for the USB controllers, left to user space by the drivers
+ 	install -Dm644 "$srcdir"/60-begonia-usb-runtime-pm.rules \
+ 		-t "$pkgdir"/usr/lib/udev/rules.d/
+@@ -262,6 +271,8 @@ be8fbec347ffd335f68721bbafd4cd5d1bbfa6de7fe030cdead559a49444bfc2883304ed56dd8164
+ 790ee54c0cf6faf2a3d59fffb92f4f4af4069e79455554f14b38c86a81d797806745fcd2e5c7a0969d4a5407491739bacd198da781b584a3cce46852b3e51943  begonia-autorotate
+ a21fc69bc090bc408548996530ac9f643fb3695613bd941a28d5f2019fb58afb303b62dc4816ccb5e89731a1fdd0cb0faa8f3697b529b13c28639545b8f7b541  systemd-begonia-watchdog.conf
+ 2f4ef7c8b1630e3b1d50d1010da2f5fa31f4a13095412d3620d17c7c207ed9f53c23cd1b8e7ce54cd2d786e6741a193afa6102312ca645f555fd5a80ff73caaa  sysctl-begonia-recovery.conf
++30beb4259a4f30f873815b936bf2176e84e46d3fb554de31a24b14b0f502c5fc5f67aeb86c66edd5201eb35571de61c3476eecf284abf6a56a8af7262ad7145b  90-begonia-volatile-journal.conf
++9871fa2ad0de34974fccc23d65c2d1a602057e3ef0c890aa6560536912dede678345d43d711ecf344f3805df295fc05f7a116c15047d6daccce107b7cd1e3b22  begonia-persistent-log
+ e054dd43fcbb0112446777a2f4c6d791419a97ba0a35861405aef65cae40c511b23229d37668610970876e552334908e1f91956cc76d9995a68532df687057c5  HiFi.conf
+ 8a3807e2b101177923ec539324235ce9773626062faf8edd269215dab29a2874a54e2bded1f86d70c8069e448aa531665d72264fcfd522b172e8bee9494dccde  init.conf
+ bea12bce1ef924288ad1413f5e74fd91d7e6ee82725d05dc8f705e8ab01143dd18cd2533f29466915d7ddb4d27a7cb1a2c331ea29884b64faba0e284437e28b6  mt6785-begonia.conf
+diff --git a/device/testing/device-xiaomi-begonia/begonia-persistent-log b/device/testing/device-xiaomi-begonia/begonia-persistent-log
+new file mode 100644
+index 0000000000..28fdae0836
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/begonia-persistent-log
+@@ -0,0 +1,59 @@
++#!/bin/sh
++# Switch the systemd journal between RAM (default) and disk.
++#   begonia-persistent-log on      keep logs on disk across reboots (debugging)
++#   begonia-persistent-log off     back to RAM only (default, saves flash wear)
++#   begonia-persistent-log status  show the current mode
++set -eu
++DROPIN=/etc/systemd/journald.conf.d/95-begonia-persistent-log.conf
++
++storage() {
++	if [ -e "$DROPIN" ]; then echo persistent; else echo volatile; fi
++}
++
++need_root() {
++	if [ "$(id -u)" != 0 ]; then
++		echo "Run this with sudo: sudo begonia-persistent-log $1" >&2
++		exit 1
++	fi
++}
++
++restart_journald() {
++	systemctl restart systemd-journald
++}
++
++case "${1:-}" in
++on)
++	need_root on
++	mkdir -p /var/log/journal "${DROPIN%/*}"
++	printf '%s\n' \
++		'# Written by "begonia-persistent-log on"; remove with "begonia-persistent-log off".' \
++		'[Journal]' 'Storage=persistent' >"$DROPIN"
++	restart_journald
++	journalctl --flush 2>/dev/null || true
++	echo "Persistent log: on (logs are written to /var/log/journal and kept across reboots)"
++	echo "This writes to flash continuously. Turn it off when done: sudo begonia-persistent-log off"
++	;;
++off)
++	need_root off
++	rm -f "$DROPIN"
++	restart_journald
++	echo "Persistent log: off (logs are kept in RAM and cleared at reboot)"
++	echo "Logs already saved in /var/log/journal stay readable with journalctl."
++	;;
++status)
++	mode=$(storage)
++	if [ "$mode" = persistent ]; then
++		echo "Persistent log: on (disk)"
++	else
++		echo "Persistent log: off (RAM only)"
++	fi
++	ram=$(du -sh /run/log/journal 2>/dev/null | cut -f1)
++	disk=$(du -sh /var/log/journal 2>/dev/null | cut -f1)
++	echo "Journal in RAM (/run/log/journal): ${ram:-0}"
++	echo "Journal on disk (/var/log/journal): ${disk:-0}"
++	;;
++*)
++	echo "Usage: begonia-persistent-log on|off|status" >&2
++	exit 2
++	;;
++esac
+-- 
+2.43.0
+

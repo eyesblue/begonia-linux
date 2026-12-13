@@ -5,6 +5,7 @@
 #
 # When an X server owns the active VT (XFCE through lightdm), the grab
 # also keeps the key from X, so toggle the monitor through X DPMS there.
+# A Wayland session that handles the power key gets the key forwarded.
 vt=$(cat /sys/class/tty/tty0/active)
 if [ "$vt" != tty1 ]; then
 	for c in /proc/[0-9]*/cmdline; do
@@ -20,6 +21,25 @@ if [ "$vt" != tty1 ]; then
 			exec xset dpms force off
 		fi
 		exec xset dpms force on
+	done
+fi
+# A Wayland session (Plasma Mobile, Phosh, ...) whose power manager took
+# logind's handle-power-key lock handles the key itself, but the grab
+# keeps the key from it: hand it one KEY_POWER press and release through
+# keyd's virtual keyboard. evdev accepts writes of struct input_event
+# (24 bytes on 64-bit: zero timeval, u16 type, u16 code, s32 value) and
+# stamps the time itself. EV_KEY is 1, KEY_POWER 116 (octal 164).
+if systemd-inhibit --list --mode=block --no-legend 2>/dev/null |
+	grep -q handle-power-key; then
+	for name in /sys/class/input/event*/device/name; do
+		[ "$(cat "$name")" = "keyd virtual keyboard" ] || continue
+		dev=${name%/device/name}
+		t='\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0'
+		syn="$t\0\0\0\0\0\0\0\0"
+		# shellcheck disable=SC2059
+		printf "$t\1\0\164\0\1\0\0\0$syn$t\1\0\164\0\0\0\0\0$syn" \
+			>/dev/input/"${dev##*/}"
+		exit 0
 	done
 fi
 if grep -qx On /sys/class/drm/card*-*/dpms 2>/dev/null; then

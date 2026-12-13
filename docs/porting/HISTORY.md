@@ -8,8 +8,8 @@
 
 | 功能 | 狀態 | 相關補丁／套件 | 最後驗證 |
 | --- | --- | --- | --- |
-| 目前 kernel | ✅ 可用 | 7.4_rc5-r4（實機與發布版） | 2026-12-09 |
-| 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r26 | 2026-12-09 |
+| 目前 kernel | ✅ 可用 | 7.4_rc5-r7（實機與發布版 v0.1.3） | 2026-12-13 |
+| 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r36（v0.1.3） | 2026-12-13 |
 | 韌體 | ✅ 可用 | `firmware-xiaomi-begonia` 20260618-r1 | 2026-12-08（r1 內容紀錄缺漏） |
 | 其他 | ✅ 可用 | buffybox 3.6.0-r2、postmarketos-ui-buffyboard 4-r2、networkmanager r3、temp/pulseaudio 999917.0-r0（pmaports fork 版號；temp/onboard 已移除，改用 Alpine 1.4.4.6-r0） | 2026-12-11 |
 
@@ -190,9 +190,13 @@
 | 12-12 | device-xiaomi-begonia | 7-r31（v0.1.2） | `-mpv` 子套件另裝 `/etc/xdg/mimeapps.list`：影片預設用 mpv（Parole 在 1440p 只有 11～17 fps）；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 | 12-12 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r6（v0.1.2） | `CONFIG_NLS_UTF8=y`：CIFS 可用 `iocharset=utf8` 讀中文檔名，Wi-Fi 下讀 NAS 29.5 MB/s（gvfs 只有 2.6～3.7 MB/s）；v0.1.2 發布 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 | 12-12 | （發布） | v0.1.2 | 預製映像（kernel 7.4_rc5-r6、device 7-r31、Mesa 999926.3.2-r0、libva-v4l2_request 99991.2_git20261205-r1）：影片硬體解碼、mpv 預設硬解、CIFS UTF-8。套件已在 CSOT 實機以 apk 升級驗證；**映像本身未刷測**（使用者決定直接發布），映像腳本的 checksum、套件庫設定、e2fsck 檢查通過 | [RELEASE](../RELEASE.md)、[docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
-| 12-12 | device-xiaomi-begonia | 7-r32（未發布） | 相依 `cifs-utils`：網路芳鄰一律用 kernel CIFS 掛載（gvfs 約 3 MB/s、CIFS 29.5 MB/s）；實機驗證移除後重裝會自動帶回 `mount.cifs` | [CONNECTIVITY NET-07](CONNECTIVITY.md) |
-| 12-12 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r7（未發布） | 0232：backport 上游「rust: bindgen: Preserve sched_statistics alignment」，修正 Rust binder mmap 一律 EINVAL；Waydroid 可用（測試機搭配 Plasma Mobile 驗證） | [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md) |
-| 12-12 | device-xiaomi-begonia | 7-r33（未發布） | `console-power-key`：有 logind `handle-power-key` 鎖的 Wayland 桌面（Plasma Mobile 等）由 keyd 虛擬鍵盤轉交 KEY_POWER；文字主控台、Xfce 不變 | [INPUT-SENSORS KEY-04b](INPUT-SENSORS.md) |
+| 12-12 | device-xiaomi-begonia | 7-r32（v0.1.3） | 相依 `cifs-utils`：網路芳鄰一律用 kernel CIFS 掛載（gvfs 約 3 MB/s、CIFS 29.5 MB/s）；實機驗證移除後重裝會自動帶回 `mount.cifs` | [CONNECTIVITY NET-07](CONNECTIVITY.md) |
+| 12-12 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r7（v0.1.3） | 0232：backport 上游「rust: bindgen: Preserve sched_statistics alignment」，修正 Rust binder mmap 一律 EINVAL；Waydroid 可用（測試機搭配 Plasma Mobile 驗證） | [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md) |
+| 12-12 | device-xiaomi-begonia | 7-r33（v0.1.3） | `console-power-key`：有 logind `handle-power-key` 鎖的 Wayland 桌面（Plasma Mobile 等）由 keyd 虛擬鍵盤轉交 KEY_POWER；文字主控台、Xfce 不變 | [INPUT-SENSORS KEY-04b](INPUT-SENSORS.md) |
+| 12-13 | device-xiaomi-begonia | 7-r34（v0.1.3） | 關機充電時長按電源鍵改為 `reboot -f`（原本在充電模式 kernel 內繼續開機，裝置樹留著 `androidboot.mode=charger`，Waydroid 的 Android init 只跑 charger）；實機確認重開為 `mode=normal`；pmaports `0f67484a59` | [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md) 第 11 節 |
+| 12-13 | device-xiaomi-begonia | 7-r35（v0.1.3） | Xfce 自動轉向改為可開關、預設關閉（`begonia-autorotate on|off|status`，比照 Z01R board-profile 1-r5）；觸控對齊一直執行；實機測試正常；pmaports `ca0ed0ddcb` | [USERSPACE](USERSPACE.md) UI-14 |
+| 12-13 | device-xiaomi-begonia | 7-r36（v0.1.3） | 系統日誌預設只存記憶體（`Storage=volatile`、`RuntimeMaxUse=32M`），新增 `begonia-persistent-log on|off|status`；寫 1 行日誌由 10～21 MB 降到與待機相同；比照 Z01R 14-r53；pmaports `93b7b3ac4f` | [USERSPACE](USERSPACE.md) UI-22 |
+| 12-13 | （發布） | v0.1.3 | 預製映像（kernel 7.4_rc5-r7、device 7-r36）。CSOT 刷測：rootfs 擴展到 50.2G、無失敗服務、日誌存記憶體、Wi-Fi、`apk update` 讀到套件庫、`apk upgrade -s` 無變動；`begonia/kernel` 加上 0232 的 commit | [RELEASE](../RELEASE.md) |
 
 ## 試過但不採用的做法
 

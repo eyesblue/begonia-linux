@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=6
+pkgrel=7
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -278,6 +278,7 @@ source="
 	0229-media-mediatek-vcodec-decoder-add-MT6785-MPEG-2-MPEG.patch
 	0230-arm64-dts-mediatek-mt6785-add-the-video-decoder.patch
 	0231-arm64-dts-mediatek-begonia-enable-the-video-decoder.patch
+	0232-rust-bindgen-Preserve-sched_statistics-alignment.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -545,4 +546,5 @@ bfa7ff12b892d7f90ba04817e17c7da5091b54ff0b14695c137f46a1e6d847b800735df841a933d3
 dced9bfc88132c07dc83285b86198b88ae9fd8fee86785ae034e2934015643b6832a1e8a5220d96d8a20c359ec409736cd4893e575b1fef1f10bb93edfc770f4  0229-media-mediatek-vcodec-decoder-add-MT6785-MPEG-2-MPEG.patch
 e100509afa45e9c4d59a2e605053eb527f6d42a509a40d865944b81b8b2b64e395b1f79a3d2eaf4122e6c3c51c653e019fda1ce272f2f7853dac9d9c1611f9ae  0230-arm64-dts-mediatek-mt6785-add-the-video-decoder.patch
 0d11b35285514f951f14fcecd59fc51e9544f0ec8eade7192c11c8ae96a1b4c79e409e877629a81d7856d33aec674152b0a33fd396a65dcabec69d81353f3011  0231-arm64-dts-mediatek-begonia-enable-the-video-decoder.patch
+fd5205e90c95c7051192757bc11d7d7c6217db47021e27ffa56ed65897147b9b83b3cc5b6fec0333b062b5f8c517fc9298593a424367fbe907f4cd823b4f3381  0232-rust-bindgen-Preserve-sched_statistics-alignment.patch
 "

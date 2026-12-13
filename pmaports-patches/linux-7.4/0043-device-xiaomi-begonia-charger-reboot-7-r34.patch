@@ -1,0 +1,136 @@
+From 0f67484a59925c08a9c54bbf4aa40254638f70c7 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Sun, 13 Dec 2026 12:33:19 +0800
+Subject: [PATCH] device-xiaomi-begonia: reboot from power-off charging (7-r34)
+
+Holding the power key during power-off charging used to continue the
+boot in the same kernel. LK had booted that kernel in charger mode, so
+the device tree kept /firmware/android/mode=charger and androidboot.*
+for the whole session. Waydroid's Android init reads those, sets
+ro.boot.mode=charger and runs only the charger action: zygote never
+starts and the host loops on "Failed to get service waydroidplatform".
+
+Reboot instead, like the Android charger does, so LK boots normally.
+A reboot with the charger plugged in was checked to give mode=normal.
+The plymouth configuration no longer needs restoring, since this boot
+always ends in a reboot or poweroff.
+
+Upstream: postmarketOS removed charging-sdl (pmaports!3872, #1224) and
+pmaports main/community have no handling for androidboot.mode=charger;
+no Waydroid report of charger mode found (docs.waydro.id, UBports and
+Manjaro forums).
+---
+ device/testing/device-xiaomi-begonia/APKBUILD |  4 +-
+ .../device-xiaomi-begonia/initfs-hook.sh      | 51 +++++--------------
+ 2 files changed, 16 insertions(+), 39 deletions(-)
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index ff8211abe4..8133a18622 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=33
++pkgrel=34
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -232,7 +232,7 @@ f2a651ae7e4ff086110c4a2f024a8348ff406c24e69b4931da48df56d2ae0e6faddefd0be9166380
+ 3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
+ d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+-41519ad96758e3544666397b10bad10b62cdf7976fe74f25cc47d01af77d7d37dcc2e2b0ac6ec378752bdfafce13dfba395d98e1f1950106eb03c7db1f61bc4d  initfs-hook.sh
++33205d2ff11ae0c802e3db59dc61dafd7d2c92afff38a1b1a6e9659e5be97acefc934934f8fc32fd6a2fdc06f84d39778faeb4f48c7f6938e6ea1652ed85ab71  initfs-hook.sh
+ 231967b65bda4e98ef3ba737a4a00975a1c40b74c21d1d9274ce0959a6e71f329b008ee94e927c001c096e9fc812eb563b34e9a4ce17cfef91c163fea80e3768  kernel-cmdline.conf
+ 545a2cc143cc464bc47b6e298a24941372acfa2040a8425dea2d85c25b265d8a0ecaa69abde19ad1550430ea153e4076f11e4f319859cae74349ba0073857941  keyd-power-key.conf
+ cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
+diff --git a/device/testing/device-xiaomi-begonia/initfs-hook.sh b/device/testing/device-xiaomi-begonia/initfs-hook.sh
+index d561a7e19e..528083a03f 100644
+--- a/device/testing/device-xiaomi-begonia/initfs-hook.sh
++++ b/device/testing/device-xiaomi-begonia/initfs-hook.sh
+@@ -10,7 +10,11 @@
+ # minimum here, before the root filesystem is mounted:
+ #   - show the battery level on the splash, then turn the backlight off
+ #   - short press of the power key: show the level again
+-#   - hold the power key for 2 s: continue the normal boot
++#   - hold the power key for 2 s: reboot, like the Android charger does,
++#     so LK boots normally and rewrites the boot mode (continuing this boot
++#     would leave /firmware/android/mode=charger and androidboot.* in the
++#     device tree; Waydroid's Android init reads them and then runs only
++#     the charger action, so zygote never starts)
+ #   - charger unplugged for 3 s: power off
+ # If the charger state cannot be read, boot normally instead of powering
+ # off, so a missing driver cannot turn into a poweroff/power-on loop.
+@@ -93,13 +97,11 @@ log "boot_mode $mode, charger online $state, battery $(capacity)%"
+ # plymouth (XkbExtraEscButton), which toggles between the splash and the
+ # boot log. While charging the power key only wakes the screen, so run
+ # plymouth with XKB_KEY_VoidSymbol instead (plymouthd.conf is read
+-# before plymouthd.defaults and the first value set wins), and restore
+-# the normal configuration before continuing the boot.
+-PLY_CONF=/etc/plymouth/plymouthd.conf
+-PLY_SAVED=/tmp/begonia-plymouthd.conf
+-
+-restart_plymouth() {
+-	command -v plymouthd > /dev/null || return
++# before plymouthd.defaults and the first value set wins). This boot
++# always ends in a reboot or poweroff, so the change is not undone.
++if command -v plymouthd > /dev/null; then
++	mkdir -p /etc/plymouth
++	printf "[Daemon]\nXkbExtraEscButton=0xffffff\n" >> /etc/plymouth/plymouthd.conf
+ 	plymouth quit 2>/dev/null
+ 	for _ in $(seq 1 20); do
+ 		plymouth --ping 2>/dev/null || break
+@@ -107,33 +109,8 @@ restart_plymouth() {
+ 	done
+ 	plymouthd --mode=boot --attach-to-session
+ 	plymouth show-splash
+-}
+-
+-if command -v plymouthd > /dev/null; then
+-	mkdir -p /etc/plymouth
+-	if [ -e "$PLY_CONF" ]; then
+-		cp "$PLY_CONF" "$PLY_SAVED"
+-	fi
+-	printf "[Daemon]\nXkbExtraEscButton=0xffffff\n" >> "$PLY_CONF"
+-	restart_plymouth
+ fi
+ 
+-continue_boot() {
+-	if [ -e "$PLY_SAVED" ]; then
+-		mv "$PLY_SAVED" "$PLY_CONF"
+-	else
+-		rm -f "$PLY_CONF"
+-	fi
+-	# Wait for the power key to be released, so the restarted plymouth
+-	# does not take the held key as Escape
+-	for _ in $(seq 1 50); do
+-		iskey KEY_POWER || break
+-		sleep 0.1
+-	done
+-	restart_plymouth
+-	message "Loading"
+-}
+-
+ show_level
+ 
+ held=0
+@@ -150,10 +127,10 @@ while :; do
+ 		lit=$SCREEN_TICKS
+ 		if [ "$held" -ge "$HOLD_TICKS" ]; then
+ 			screen 0
+-			message "Starting"
+-			log "power key held, booting, battery $(capacity)%"
+-			continue_boot
+-			exit 0
++			message "Restarting"
++			log "power key held, rebooting, battery $(capacity)%"
++			sleep 1
++			reboot -f
+ 		fi
+ 	else
+ 		held=0
+-- 
+2.43.0
+

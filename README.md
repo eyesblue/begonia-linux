@@ -13,25 +13,25 @@ A port of [Nura](https://nura.eco) (formerly postmarketOS) to the **Xiaomi Redmi
 
 ## Contents
 
-- **Download and install** · [Download v0.1.2](#download-v012) · [Install and first login](#install-and-first-login) · [Full install guide](docs/INSTALL.en.md)
+- **Download and install** · [Download v0.1.3](#download-v013) · [Install and first login](#install-and-first-login) · [Full install guide](docs/INSTALL.en.md)
 - **Optional packages** · [Overview](#optional-packages) · [Package guide](docs/PACKAGES.en.md)
 - **Hardware** · [Summary](#hardware-support) · [Full hardware table and test results](docs/HARDWARE.en.md)
 - **Build from source** · [Build the kernel and the system image](docs/BUILD.en.md) · [Package recipes (begonia/pmaports)](https://github.com/eyesblue/begonia-linux/tree/begonia/pmaports) · [Kernel source (begonia/kernel)](https://github.com/eyesblue/begonia-linux/tree/begonia/kernel) · [Recipe snapshot packages/](packages/)
 - **Porting notes** (Traditional Chinese) · [Index by subsystem](docs/porting/README.md) · [Version history](docs/porting/HISTORY.md) · [Unsupported and open issues](docs/porting/NOT-SUPPORTED.md) · [AI handoff](docs/porting/AI-HANDOFF.md)
 - **Maintainers** · [Release procedure](docs/RELEASE.md) · [Raw development notes docs/01–29](docs/)
 
-## Download v0.1.2
+## Download v0.1.3
 
 | File | Purpose |
 | --- | --- |
-| [begonia-csot-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/begonia-csot-boot.img) | Boot image (kernel, initramfs, DTB) for the CSOT panel, flash to `boot` |
-| [begonia-csot-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/begonia-csot-rootfs.img) | System image for the CSOT panel, flash to `userdata` |
-| [begonia-tianma-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/begonia-tianma-boot.img) | Boot image for the Tianma panel (**not tested on hardware**) |
-| [begonia-tianma-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/begonia-tianma-rootfs.img) | System image for the Tianma panel (**not tested on hardware**) |
-| [vbmeta-disabled.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/vbmeta-disabled.img) | vbmeta with verification disabled, flash to `vbmeta` |
-| [SHA256SUMS](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.2/SHA256SUMS) | SHA-256 checksums |
+| [begonia-csot-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.3/begonia-csot-boot.img) | Boot image (kernel, initramfs, DTB) for the CSOT panel, flash to `boot` |
+| [begonia-csot-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.3/begonia-csot-rootfs.img) | System image for the CSOT panel, flash to `userdata` |
+| [begonia-tianma-boot.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.3/begonia-tianma-boot.img) | Boot image for the Tianma panel (**not tested on hardware**) |
+| [begonia-tianma-rootfs.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.3/begonia-tianma-rootfs.img) | System image for the Tianma panel (**not tested on hardware**) |
+| [vbmeta-disabled.img](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.3/vbmeta-disabled.img) | vbmeta with verification disabled, flash to `vbmeta` |
+| [SHA256SUMS](https://github.com/eyesblue/begonia-linux/releases/download/v0.1.3/SHA256SUMS) | SHA-256 checksums |
 
-v0.1.2: kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r6, `device-xiaomi-begonia` 7-r31, UI `buffyboard`, systemd; the begonia repository is set up untagged by the device package. New: hardware video decoding (install `mpv libva-v4l2_request`; mpv then decodes in hardware). [Release page](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.2)
+v0.1.3: kernel `linux-postmarketos-mediatek-mt6785` 7.4_rc5-r7, `device-xiaomi-begonia` 7-r36, UI `buffyboard`, systemd; the begonia repository is set up untagged by the device package. New: the system journal is kept in RAM by default (`sudo begonia-persistent-log on|off|status` stores it on disk while debugging), holding the power key while charging powered off reboots, opt-in Xfce auto-rotation (`begonia-autorotate`), Rust Binder fix, `cifs-utils`. [Release page](https://github.com/eyesblue/begonia-linux/releases/tag/v0.1.3)
 
 ## Install and first login
 
