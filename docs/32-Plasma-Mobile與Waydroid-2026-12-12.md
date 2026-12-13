@@ -225,11 +225,30 @@ Plasma 6 的元件（kwin_wayland、plasmashell、ksmserver 等）是 systemd **
 處置：`sudo reboot`（不是關機後插線開機）。重開後 mode=`normal`、bootreason=`lk_crash`，
 Waydroid 的 `sys.boot_completed=1`，zygote、system_server、surfaceflinger 都在（維護者確認可用）。
 
-尚未根治：只要在關機狀態插 USB 被帶起來就會再發生。可能的方向是不讓 LXC 容器看到主機的
-`/proc/device-tree/firmware/android`（例如在 Waydroid 的 LXC 設定蓋掉該目錄），或在 kernel／DT 端處理；
-動手前須先查 Waydroid 上游。已搜尋：Waydroid 文件（docs.waydro.id）、UBports 論壇
-「Waydroid not booting」、Manjaro 論壇「Failed to get service waydroidplatform」——都沒有提到充電模式，
-上游是否已有處理**尚未確認**。
+真正的觸發點（boot -1 日誌）：
+
+```
+01:01:46 begonia-charging: boot_mode 8, charger online 1, battery 78%
+         begonia-charging: power key held, booting, battery 100%
+```
+
+LK 以關機充電（ATAG boot_mode 8）帶起手機，device 套件的 initfs hook（`initfs-hook.sh`）顯示充電畫面；
+充飽後長按電源鍵，hook **在同一個 kernel 裡接著開機**。Android 的 charger 在這一步會 `reboot()`，
+由 LK 重新判斷為正常開機；我們沒有重開，DT 的 `mode=charger` 就一直留到下次重開。
+
+上游：postmarketOS 已移除 charging-sdl（pmaports!3872、#1224），pmaports main／community 沒有處理
+`androidboot.mode=charger` 的機制；Waydroid 文件（docs.waydro.id）、UBports 論壇「Waydroid not booting」、
+Manjaro 論壇「Failed to get service waydroidplatform」都沒提到充電模式。所以修在我們自己的 hook，
+不另外改 Waydroid 的 LXC 設定（那只治 Waydroid 一個症狀）。
+
+**修正（device 7-r34，VM pmaports `begonia-binderfix` 分支 0f67484a59）**：長按電源鍵 2 秒改為 `reboot -f`
+（畫面顯示「Restarting」），與 Android 相同；因為這次開機必定以重開或關機結束，原本接著開機前還原
+plymouth 設定的程式一併刪除。依據：插著 USB 時 `sudo reboot`，重開後 mode=`normal`、bootreason=`lk_crash`，
+LK 不會再進充電模式（bootreason 為何是 `lk_crash` 另待查）。
+
+已裝上手機：5 個 device 子套件升到 7-r34，initramfs 內 hook 已是新版（含 `reboot -f`，busybox 有 reboot applet），
+boot 分割區內容與 `/boot/boot.img` 相同。**實機測試待維護者**：插著 USB 關機 → 出現充電畫面 →
+長按電源鍵 2 秒 → 應顯示 Restarting 並重開 → 進系統後 `mode` 為 normal、Waydroid 可開。
 
 ## 其他觀察
 
@@ -243,7 +262,7 @@ Waydroid 的 `sys.boot_completed=1`，zygote、system_server、surfaceflinger �
 ## 手機上的變更（測試機）
 
 - 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）、keyd-doc。
-- device 7-r33（本地檔安裝）。
+- device 7-r33，後改 7-r34（本地檔安裝，第 11 節）。
 - 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
 - 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr、wayvnc、novnc、websockify、openssl；`/usr/local/bin/xfce-remote`；`~/.config/wayvnc/`、`~/.config/novnc-remote/`、`/etc/nftables.d/52_novnc-remote.nft`；`/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
   `/etc/greetd/sessions/text-console.desktop`、`/etc/pam.d/greetd-greeter`、`/usr/local/libexec/buffyboard-redraw`、
@@ -257,4 +276,4 @@ Waydroid 的 `sys.boot_completed=1`，zygote、system_server、surfaceflinger �
 2. `begonia-7.4` 分支缺 r3（kconfig 補齊 9 項、`MODULE_SIG`），r4 起的 config checksum 對不上，該分支目前無法建置，需要補 r3 或改以 `begonia-release` 為準。
 3. 要不要提供 Plasma Mobile 作為發布版選項（目前只有文字介面＋選裝 Xfce）。
 4. 要不要把第 8 節的 greetd 開機選單做成發布版選項；若要，`greetd-greeter` PAM 與重畫腳本應進 pmaports（device 子套件），並考慮向上游 buffybox 提 greetd 的通知機制。
-5. Waydroid 充電模式問題（第 11 節）的根本修正：先查 Waydroid 上游，再決定改 LXC 設定、回報上游或在 device 套件處理。
+5. device 7-r34（第 11 節，充電模式長按電源鍵改為重開）實機測試後，與 r32／r33、kernel r7 一起發布。
