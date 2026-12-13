@@ -217,7 +217,7 @@ RemoteDesktop，無頭 Wayland 很可能只看得到不能操作；X11 下 RustD
 - 實測：三個單元 active；xfce4-session、xfwm4、xfce4-panel、rustdesk 都在；`ffmpeg -f x11grab` 截 `:1`
   看到 Xfce 桌面與 RustDesk 視窗（狀態 Ready，已連上維護者的自架 RustDesk 伺服器）。
   手機螢幕（tty1 文字登入）不受影響。
-- 維護者以 RustDesk 用戶端實際連線（2026-12-13）：畫面正常、可以操作，確認可用。
+- 維護者以 RustDesk 用戶端實際連線（2026-12-13）：畫面正常、可以操作，確認可用；讀 `~/.xprofile` 後酷音（Ctrl+Space）可打中文，維護者實測確認。
 
 ### 10. 從 Plasma 切回 greetd 後，再進 Plasma 黑畫面（2026-12-13）
 
