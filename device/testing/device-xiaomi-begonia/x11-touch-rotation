@@ -1,0 +1,47 @@
+#!/usr/bin/python3
+# Keep the touchscreen of an X11 session mapped to the built-in panel,
+# whatever its rotation (set by begonia-autorotate, the display settings or
+# xrandr). Always running; independent of automatic rotation.
+# Usage: x11-touch-rotation [OUTPUT [TOUCHSCREEN]]
+# Same approach as the asus-z01r z01r-xfce-touch-rotation.py.
+import os
+import signal
+import subprocess
+import sys
+
+
+def run(*cmd):
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   check=False)
+
+
+def stop(_signum, _frame):
+    raise SystemExit(0)
+
+
+def main():
+    output = sys.argv[1] if len(sys.argv) > 1 else "DSI-1"
+    touch = sys.argv[2] if len(sys.argv) > 2 else "spi1.0"
+    if os.environ.get("XDG_SESSION_TYPE") != "x11" or not os.environ.get("DISPLAY"):
+        return
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
+
+    # RandR may disable the output during a mode or rotation change:
+    # remap on every screen change.
+    run("xinput", "map-to-output", touch, output)
+    with subprocess.Popen(["xev", "-root", "-event", "randr"],
+                          env={**os.environ, "LC_ALL": "C"},
+                          stdout=subprocess.PIPE, text=True) as xev:
+        try:
+            for line in xev.stdout:
+                if line.startswith("RRScreenChangeNotify event,"):
+                    run("xinput", "map-to-output", touch, output)
+        finally:
+            if xev.poll() is None:
+                xev.terminate()
+
+
+if __name__ == "__main__":
+    main()

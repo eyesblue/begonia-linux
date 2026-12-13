@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Touchscreen rotation
+Comment=Keep the touchscreen aligned with the screen rotation
+Exec=/usr/libexec/begonia-x11-touch-rotation DSI-1 spi1.0
+OnlyShowIn=XFCE;

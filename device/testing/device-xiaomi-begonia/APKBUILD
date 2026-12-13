@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 pkgname=device-xiaomi-begonia
 pkgdesc="Xiaomi Redmi Note 8 Pro"
 pkgver=7
-pkgrel=34
+pkgrel=35
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -56,6 +56,9 @@ source="
 	reboot-bootloader
 	x11-autorotate
 	x11-autorotate.desktop
+	x11-touch-rotation
+	x11-touch-rotation.desktop
+	begonia-autorotate
 	systemd-begonia-watchdog.conf
 	sysctl-begonia-recovery.conf
 	ucm2/HiFi.conf
@@ -161,13 +164,22 @@ xfce4() {
 	# follows iio-sensor-proxy like GNOME/Phosh do. Same approach as the
 	# asus-z01r board profile (z01r-xfce-autorotate/touch-rotation).
 	# Opt-in (no install_if): it pulls python3 and iio-sensor-proxy.
-	pkgdesc="Xiaomi Redmi Note 8 Pro: automatic screen rotation for Xfce"
+	# The touchscreen always follows the Xfce display rotation; automatic
+	# rotation is off by default and toggled per user with
+	# begonia-autorotate on|off|status (~/.config/begonia/autorotate).
+	pkgdesc="Xiaomi Redmi Note 8 Pro: touchscreen alignment and optional automatic rotation for Xfce"
 	depends="iio-sensor-proxy python3 xev xinput xrandr"
 
+	install -Dm755 "$srcdir"/x11-touch-rotation \
+		"$subpkgdir"/usr/libexec/begonia-x11-touch-rotation
+	install -Dm644 "$srcdir"/x11-touch-rotation.desktop \
+		"$subpkgdir"/etc/xdg/autostart/begonia-x11-touch-rotation.desktop
 	install -Dm755 "$srcdir"/x11-autorotate \
 		"$subpkgdir"/usr/libexec/begonia-x11-autorotate
 	install -Dm644 "$srcdir"/x11-autorotate.desktop \
 		"$subpkgdir"/etc/xdg/autostart/begonia-x11-autorotate.desktop
+	install -Dm755 "$srcdir"/begonia-autorotate \
+		"$subpkgdir"/usr/bin/begonia-autorotate
 }
 
 buffyboard() {
@@ -243,8 +255,11 @@ dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035
 8c6573f349cc340ba50338435a8143300135de548de539565aacc66e6a9449d524af6241cd663a8745ec40cecd114358ea4ea0658ae39fd9e866c3340f0c1829  mpv.conf
 e26ac069ce3fd5c3e84bf878e5b4f456c0a77d88d71fdd3a7063d282c6df017594f4b55bab874ead83d7616c5198fdedcdc2ab69fdc6bc4fbc203c9d2c6770d3  mpv-mimeapps.list
 97f1de0ad0aa9b73705835dc707706963c6e48aea27cf7b67f483a73b9ce61cd1fa0bc3cbab15a97858982b51e5672d647aac8adbc209a40b3dd732fde62320f  reboot-bootloader
-da29acf9c3fa8e0003c6082b3dfab11c98ceb1522672f7af9494cf4e324b12a949354fda571e5c9a921540569ebbcf237e91018dc956166d1b2322551a1dece0  x11-autorotate
-3a0d43afe356b4f235467d4423c4f3ddb88632f8ebf3a02fd296ce1d5767efaaad99b10ef450e750eab77a6d979c092020dd52c06bdada81375b5dff6936b3e7  x11-autorotate.desktop
+29e8a8bd23042f5982ca7c9f27193a1ff202cda9519b035ea7173100e2da0c4ae570244b77dcda43c8fa106a57546ce4fc3c50a5210706225546ba445475dd42  x11-autorotate
+10f785c4d343c23ce9a29788e5d1d8ea77510a708c4fb0575ed2dab490f11d67b8cc32f8d0cfb7fe2f6ac49d4cc18f7076972931469ea7e70b497933b607b436  x11-autorotate.desktop
+45b51b807cecfbbb635253f769d9334fce5853388af456c449acf2450effb5dd737ca70e68f2da002bb61ece809d8c64298543e15e4cf37cba0f16911bf18c83  x11-touch-rotation
+be8fbec347ffd335f68721bbafd4cd5d1bbfa6de7fe030cdead559a49444bfc2883304ed56dd81648da86e264a1ac9a968fdaa3b2aec9e621a3ed65f2a9e6ede  x11-touch-rotation.desktop
+790ee54c0cf6faf2a3d59fffb92f4f4af4069e79455554f14b38c86a81d797806745fcd2e5c7a0969d4a5407491739bacd198da781b584a3cce46852b3e51943  begonia-autorotate
 a21fc69bc090bc408548996530ac9f643fb3695613bd941a28d5f2019fb58afb303b62dc4816ccb5e89731a1fdd0cb0faa8f3697b529b13c28639545b8f7b541  systemd-begonia-watchdog.conf
 2f4ef7c8b1630e3b1d50d1010da2f5fa31f4a13095412d3620d17c7c207ed9f53c23cd1b8e7ce54cd2d786e6741a193afa6102312ca645f555fd5a80ff73caaa  sysctl-begonia-recovery.conf
 e054dd43fcbb0112446777a2f4c6d791419a97ba0a35861405aef65cae40c511b23229d37668610970876e552334908e1f91956cc76d9995a68532df687057c5  HiFi.conf
