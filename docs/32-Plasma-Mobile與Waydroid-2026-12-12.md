@@ -199,6 +199,25 @@ macOS 內建「螢幕共享」一定要填密碼才能按連線，不能用於�
 已知小問題：螢幕上同時開著 Xfce 時，遠端桌面會跳 PolicyKit「authentication agent already exists」對話框（同一使用者已有代理），關掉即可；
 Onboard 在 headless 下沒有輸入裝置而崩潰（遠端用不到）。
 
+### 9a. 遠端用的無頭 X11 Xfce＋RustDesk（xfce-x11-remote，2026-12-13）
+
+RustDesk 在 Wayland 要靠 portal（畫面 ScreenCast＋輸入 RemoteDesktop），labwc 用的 `xdg-desktop-portal-wlr` 沒有
+RemoteDesktop，無頭 Wayland 很可能只看得到不能操作；X11 下 RustDesk 直接用 XTest／XShm，最成熟。
+做法：Alpine `xvfb`（Xvfb）開虛擬螢幕 `:1`，在上面跑 X11 `startxfce4`，再讓使用者既有的 RustDesk Flatpak
+（`com.rustdesk.RustDesk`，使用者自裝的測試工具，設定在 `~/.var/app/com.rustdesk.RustDesk`）以 `DISPLAY=:1` 執行。
+不自寫擷取或輸入機制，只是把上游元件接起來。
+
+- `/usr/local/bin/xfce-x11-remote start|stop|status`（只在測試機）：
+  `xauth` 產生 `$XDG_RUNTIME_DIR/xfce-x11-remote.xauth` → `systemd-run --user` 起三個單元
+  `xfce-x11-xvfb`（`Xvfb :1 -screen 0 1920x1080x24 -auth … -nolisten tcp`，大小可用 `XFCE_X11_REMOTE_SIZE` 改）、
+  `xfce-x11-remote`（`dbus-run-session -- startxfce4`，`XDG_SESSION_TYPE=x11`，拿掉 `WAYLAND_DISPLAY`）、
+  `xfce-x11-rustdesk`（`flatpak --user run com.rustdesk.RustDesk`）；後兩者 `BindsTo` Xvfb，停 Xvfb 全部一起停。
+  與 Wayland 的 `xfce-remote` 共用 `~/.config/xfce4`，所以互斥（腳本會擋）。
+- 實測：三個單元 active；xfce4-session、xfwm4、xfce4-panel、rustdesk 都在；`ffmpeg -f x11grab` 截 `:1`
+  看到 Xfce 桌面與 RustDesk 視窗（狀態 Ready，已連上維護者的自架 RustDesk 伺服器）。
+  手機螢幕（tty1 文字登入）不受影響。
+- 尚待使用者以 RustDesk 用戶端實際連線，確認畫面與滑鼠／鍵盤操作。
+
 ### 10. 從 Plasma 切回 greetd 後，再進 Plasma 黑畫面（2026-12-13）
 
 Plasma 6 的元件（kwin_wayland、plasmashell、ksmserver 等）是 systemd **user unit**（`plasma-*.service`、`plasma-workspace.target`），
