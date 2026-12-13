@@ -314,7 +314,7 @@ Waydroid 也已把兩個節點掛進容器，但 LineageOS 映像沒有 V4L2 Cod
 ## 手機上的變更（測試機）
 
 - 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）、keyd-doc。
-- device 7-r33，後改 7-r34（本地檔安裝，第 11 節）。
+- device 7-r33，後改 7-r34（第 11 節）、7-r35（Xfce 自動轉向開關，含 `-xfce4` 子套件），都是本地檔安裝。Waydroid 已移除（見「決定」一節）。
 - 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
 - 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr、wayvnc、novnc、websockify、openssl；`/usr/local/bin/xfce-remote`；`~/.config/wayvnc/`、`~/.config/novnc-remote/`、`/etc/nftables.d/52_novnc-remote.nft`；`/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
   `/etc/greetd/sessions/text-console.desktop`、`/etc/pam.d/greetd-greeter`、`/usr/local/libexec/buffyboard-redraw`、
@@ -327,6 +327,13 @@ Waydroid 也已把兩個節點掛進容器，但 LineageOS 映像沒有 V4L2 Cod
 維護者決定不再以 Waydroid 作為執行 Android 應用的方案。理由：問題只要出在 Waydroid 內（Android 映像只有軟體解碼、
 音訊走 Waydroid 自帶的 ALSA pulse 外掛等），本專案都無法在不自行重編 Android 映像的情況下修正，目前不可行。
 第 11 節的充電重開修正（device 7-r34）與 Waydroid 無關、仍然有效，照常保留。
+
+已從測試機移除（2026-12-13）：停用 `waydroid-container`、`apk del waydroid waydroid-nftrules`、刪除
+`/etc/nftables.d/51_waydroid.nft` 連結並重載 nftables、刪除映像 `/var/lib/waydroid`（2.3 GB）與 Android 使用者資料
+`~/.local/share/waydroid`（1.3 GB）、`~/.local/share/applications/waydroid.*.desktop`（16 個）。第 12 節測試用的
+alsa-lib-dev、pulseaudio-dev、autoconf、automake、libtool、make、git、pkgconf 從 world 移除（make、pkgconf 是先前
+build-base 等套件的相依，仍保留），`~/halspin` 與 `/tmp` 測試檔刪除。根分割區可用空間 30.0 → 33.7 GiB。
+kernel 7.4_rc5-r7 的 Rust binder 修正（第 3 節）是上游修正，保留。
 
 ## 下一步（待維護者決定）
 
