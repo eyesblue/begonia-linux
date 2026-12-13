@@ -201,6 +201,9 @@ Onboard 在 headless 下沒有輸入裝置而崩潰（遠端用不到）。
 
 ### 9a. 遠端用的無頭 X11 Xfce＋RustDesk（xfce-x11-remote，2026-12-13）
 
+> 維護者決定（2026-12-13）：第 9 節的 noVNC（`xfce-remote`）和本節的 RustDesk（`xfce-x11-remote`）兩套都保留在測試機，
+> 作為維護者自用的遠端桌面；不進 pmaports，也不在發布內容中（發布版只提供文字介面）。
+
 RustDesk 在 Wayland 要靠 portal（畫面 ScreenCast＋輸入 RemoteDesktop），labwc 用的 `xdg-desktop-portal-wlr` 沒有
 RemoteDesktop，無頭 Wayland 很可能只看得到不能操作；X11 下 RustDesk 直接用 XTest／XShm，最成熟。
 做法：Alpine `xvfb`（Xvfb）開虛擬螢幕 `:1`，在上面跑 X11 `startxfce4`，再讓使用者既有的 RustDesk Flatpak
