@@ -322,6 +322,12 @@ Waydroid 也已把兩個節點掛進容器，但 LineageOS 映像沒有 V4L2 Cod
 - `/etc/nftables.d/51_waydroid.nft` 連結。
 - kernel 7.4_rc5-r7（未發布）。
 
+## 決定：放棄 Waydroid 方案（2026-12-13）
+
+維護者決定不再以 Waydroid 作為執行 Android 應用的方案。理由：問題只要出在 Waydroid 內（Android 映像只有軟體解碼、
+音訊走 Waydroid 自帶的 ALSA pulse 外掛等），本專案都無法在不自行重編 Android 映像的情況下修正，目前不可行。
+第 11 節的充電重開修正（device 7-r34）與 Waydroid 無關、仍然有效，照常保留。
+
 ## 下一步（待維護者決定）
 
 1. kernel r7 併入 `begonia-release` 隨下次發布（與 device 7-r32 一起）。
