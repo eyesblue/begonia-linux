@@ -61,7 +61,7 @@ The image ships the text console only. Install these packages as needed. This pr
 | Package | What it does | Install |
 | --- | --- | --- |
 | Xfce desktop: `postmarketos-ui-xfce4`, `xf86-input-libinput` | Xfce on Xorg + LightDM; the Xorg graphics setup `device-xiaomi-begonia-x11` is installed automatically. Then run `sudo systemctl set-default graphical.target` and reboot. | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
-| `device-xiaomi-begonia-xfce4` | Rotates the Xfce display and touch with the phone orientation (no rotation lock). **Optional**, not installed automatically; pulls in python3 and iio-sensor-proxy (about 38 MiB). Without it the screen stays in portrait. | `sudo apk add device-xiaomi-begonia-xfce4` |
+| `device-xiaomi-begonia-xfce4` | Keeps Xfce touch aligned with the screen rotation; automatic rotation with the phone orientation is **off by default**, turn it on or off per user with `begonia-autorotate on`/`off`/`status` (no sudo; run `on` in an Xfce terminal on the phone, over SSH it only saves the setting for the next login). **Optional**, not installed automatically; pulls in python3 and iio-sensor-proxy (about 38 MiB). Without it the screen stays in portrait. | `sudo apk add device-xiaomi-begonia-xfce4` |
 | `onboard` | On-screen keyboard for Xfce (Alpine's build; 1.4.4.6 and later include the fix for the crash on udev events). | `sudo apk add onboard` |
 | `bluez` | Bluetooth pairing and management (`bluetoothctl`); the subpackages for Bluetooth networking and headphones are installed automatically. | `sudo apk add bluez` |
 | `iio-sensor-proxy` | Sensor service; `monitor-sensor` shows accelerometer, light, proximity and compass readings. | `sudo apk add iio-sensor-proxy` |

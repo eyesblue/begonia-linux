@@ -95,7 +95,7 @@ sudo apk del <套件名稱>          # 移除
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
 | **Xfce 桌面**：`postmarketos-ui-xfce4`、`xf86-input-libinput` | 以 Xorg＋LightDM 執行的 Xfce 桌面。`device-xiaomi-begonia-x11`（Xorg 的顯示卡設定：開機畫面由 simpledrm 接手後，`mediatek-drm` 變成 card1）與 `pulseaudio-utils-x11` 會自動一起裝上。`xf86-input-libinput` 一定要裝，否則觸控在 X 裡沒有反應。安裝後切換開機目標，見下節。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
-| `device-xiaomi-begonia-xfce4` | Xfce 畫面與觸控跟著手機方向旋轉：透過 iio-sensor-proxy 讀加速度計，用 XRandR 轉畫面、`xinput` 重新對應觸控。**選裝**，不會自動安裝；會一併安裝 python3 與 iio-sensor-proxy（約 38 MiB）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4` |
+| `device-xiaomi-begonia-xfce4` | Xfce 觸控對齊與可開關的自動轉向：觸控一直以 `xinput` 跟著畫面方向對齊；依手機方向自動轉螢幕（iio-sensor-proxy 讀加速度計、XRandR 轉畫面）**預設關閉**，用 `begonia-autorotate on`／`off`／`status` 開關（各帳號自己的 `~/.config/begonia/autorotate`，不用 sudo；從 SSH 執行 `on` 只存設定，下次登入 Xfce 才生效）。7-r35 起。**選裝**，不會自動安裝；會一併安裝 python3 與 iio-sensor-proxy（約 38 MiB）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4` |
 | `onboard` | Xfce 的螢幕鍵盤。Alpine 官方 1.4.4.6-r0 起已含 udev 事件 GIL 當掉的修正，本專案不再另外提供。 | `sudo apk add onboard` |
 | 藍牙工具：`bluez`、`bluez-btmgmt` | 藍牙配對與管理（`bluetoothctl`）。`networkmanager-bluetooth`（藍牙網路）與 `pulseaudio-bluez`（藍牙耳機 A2DP）會自動一起裝上。 | `sudo apk add bluez bluez-btmgmt` |
 | 感測器服務：`iio-sensor-proxy` | 加速度計、光感、距離、磁力計，提供給桌面環境使用；`monitor-sensor` 可查看讀值。 | `sudo apk add iio-sensor-proxy` |

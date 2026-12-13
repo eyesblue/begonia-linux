@@ -19,7 +19,7 @@
 | 非電源鍵喚醒後重畫鍵盤（console-unblank-watch） | ✅ 可用（自寫輪詢，待上游） | `device-xiaomi-begonia-buffyboard` | device 7-r12 |
 | 喚醒時鍵盤區短暫閃一下 | 🚫 不做 | — | docs/07 |
 | Xfce 桌面（選裝） | ✅ 可用 | `postmarketos-ui-xfce4`、`xf86-input-libinput`、`device-xiaomi-begonia-x11`、`pulseaudio-utils-x11`（後兩者 v0.1.0 之後的映像預裝） | 7.4_rc5-r0 在場 |
-| Xfce 自動旋轉＋觸控對齊 | ✅ 可用（沒有旋轉鎖定；選裝，不預裝） | `device-xiaomi-begonia-xfce4`（7-r19 起） | 7.4_rc5-r0 在場 |
+| Xfce 自動旋轉＋觸控對齊 | ✅ 可用（自動轉向預設關閉，`begonia-autorotate` 開關，7-r35；選裝，不預裝） | `device-xiaomi-begonia-xfce4`（7-r19 起） | 7.4_rc5-r0 在場 |
 | Xfce 電源鍵／DPMS | ✅ 可用 | `console-power-key`（xset） | docs/07；vblank 逾時 7.3.7-r16 修 |
 | Xfce 螢幕鍵盤 onboard | ✅ 可用 | Alpine 官方 `onboard` 1.4.4.6-r0（上游已修，`temp/onboard` 已移除） | UI-15 |
 | 使用者自裝測試工具（RustDesk 等） | 🚫 不放進發布映像 | — | docs/29 |
@@ -238,7 +238,7 @@
 | 補丁／套件 | device 7-r19，pmaports `1e75695a41`，匯出 `pmaports-patches/linux-7.3/0022-…` |
 | 上游查證 | Z01R 套件（實機套件清單、`@z01r` apk 庫、GitHub `eyesblue/z01r-linux` 分支 `z01r/pmaports-r27`）、Alpine rot8（不採用，見下）、iio-sensor-proxy。 |
 | 驗證 | 使用者在場：四方向畫面跟轉、點擊正確；Xfce 設定手動旋轉後觸控正確；ssh 以 xrandr 轉 inverted／right／normal，觸控矩陣 1.5 秒內更新。docs/29 在 7.4 上再測通過。 |
-| 狀態 | 已解決；沒有「鎖定旋轉」開關（手動設定方向後，實體方向一改變自動旋轉會再接手），未解決 |
+| 狀態 | 已解決。7-r35（2026-12-13）起比照 Z01R board-profile 1-r5 加開關：拆成 `begonia-x11-touch-rotation`（一直執行，只跟著 Xfce 畫面方向對齊觸控）與 `begonia-x11-autorotate`（沒有 `~/.config/begonia/autorotate` 就直接結束）；`/usr/bin/begonia-autorotate on\|off\|status` 不用 sudo，`on` 立即啟動並保留到下次登入，`off` 停止並維持目前方向。從 SSH 執行 `on` 只存設定（iio-sensor-proxy 的 polkit `claim-sensor` 只允許作用中的本機工作階段）。 |
 | 原始紀錄 | [docs/22](../22-與Z01R共用使用者空間評估-2026-12-04.md)、[docs/26](../26-Z01R修正比對-2026-12-06.md) 第二節、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 
 ### UI-15 onboard 螢幕鍵盤 SIGSEGV
@@ -366,7 +366,6 @@
 - 待回饋上游（對外動作需使用者同意，都還沒推送）：pmaports `postmarketos-ui-buffyboard` 的 unit 修正（PIDFile、2 秒後 SIGUSR1）、`main/buffybox` 拆 `buffyboard-systemd` 子套件；buffybox 的 getty drop-in `kill` 在 busybox 無效、熄屏觸控只喚醒、unblank 時重畫；agetty 不印 `/etc/issue` 的熄屏序列；console UI 電源鍵／熄屏處理可提給 `postmarketos-ui-buffyboard`（[docs/07](../07-console電源鍵熄屏字型-2026-12-01.md)、[docs/12](../12-自寫機制清查-2026-12-01.md)、[docs/16](../16-交接-2026-12-02.md)）。
 - `/etc/fstab` 的 `/boot` fsck 欄位要改 pmbootstrap 才能進安裝流程（UI-10）。
 - Xfce 熄屏時背光是否關閉，文件沒有明確結論（UI-13）。
-- Xfce 自動旋轉沒有鎖定開關（UI-14）。
 - onboard 修正沒有用舊版對照確認重現方式（UI-15；已改回官方套件）。
 - 首次開機 plymouthd 結束時 SIGSEGV 是上游 plymouth drm renderer 的 bug，是否回報上游待使用者決定（UI-20）。
 - `-x11` 子套件寫死 `card1`，前提是 simpledrm 先註冊；若之後拿掉 simpledrm 或 DRM 註冊順序改變，Xorg 會再次 `no screens found`（UI-12）。

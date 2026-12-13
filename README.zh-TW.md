@@ -61,7 +61,7 @@ fastboot reboot
 | 套件 | 作用 | 安裝指令 |
 | --- | --- | --- |
 | Xfce 桌面：`postmarketos-ui-xfce4`、`xf86-input-libinput` | Xorg＋LightDM 的 Xfce 桌面；Xorg 的顯示卡設定 `device-xiaomi-begonia-x11` 會自動裝上。安裝後執行 `sudo systemctl set-default graphical.target` 再重開。 | `sudo apk add postmarketos-ui-xfce4 xf86-input-libinput` |
-| `device-xiaomi-begonia-xfce4` | Xfce 畫面與觸控隨手機方向自動旋轉（沒有旋轉鎖定）。**選裝**，不會自動安裝；會一併安裝 python3 與 iio-sensor-proxy（約 38 MiB）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4` |
+| `device-xiaomi-begonia-xfce4` | Xfce 觸控一直跟著畫面方向對齊；依手機方向自動轉螢幕**預設關閉**，各帳號用 `begonia-autorotate on`／`off`／`status` 開關（不用 sudo；`on` 要在手機畫面的 Xfce 終端機執行，從 SSH 只會存設定、下次登入生效）。**選裝**，不會自動安裝；會一併安裝 python3 與 iio-sensor-proxy（約 38 MiB）。不裝就固定直向。 | `sudo apk add device-xiaomi-begonia-xfce4` |
 | `onboard` | Xfce 的螢幕鍵盤（Alpine 官方版；1.4.4.6 起已含 udev 事件當掉的修正）。 | `sudo apk add onboard` |
 | `bluez` | 藍牙配對與管理（`bluetoothctl`）；藍牙網路與藍牙耳機的子套件會自動裝上。 | `sudo apk add bluez` |
 | `iio-sensor-proxy` | 感測器服務，`monitor-sensor` 可看加速度、光感、距離、磁力讀值。 | `sudo apk add iio-sensor-proxy` |
