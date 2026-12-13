@@ -13,7 +13,7 @@
 | 套件 | 作用 |
 | --- | --- |
 | `linux-postmarketos-mediatek-mt6785` | Kernel：Linux v7.4-rc5，加上 mt6785-mainline 的 SoC 支援與本專案的 begonia 補丁（Wi-Fi、藍牙、充電、音效、感測器、顯示電源管理等）。 |
-| `device-xiaomi-begonia` | 裝置主套件：開機映像參數（`deviceinfo`）、kernel 參數、Wi-Fi 啟動服務、ALSA UCM 音效設定、USB 省電規則、感測器規則、硬體看門狗、oops 自動重開、`reboot-bootloader` 指令。 |
+| `device-xiaomi-begonia` | 裝置主套件：開機映像參數（`deviceinfo`）、kernel 參數、Wi-Fi 啟動服務、ALSA UCM 音效設定、USB 省電規則、感測器規則、硬體看門狗、oops 自動重開、`reboot-bootloader` 指令；系統日誌預設只存記憶體，除錯時用 `sudo begonia-persistent-log on|off|status` 改存磁碟（7-r36）。 |
 | `device-xiaomi-begonia-kernel-csot`／`-kernel-tianma` | 選擇面板對應的 DTB。兩者擇一，映像依面板版本預裝其中一個。 |
 | `device-xiaomi-begonia-buffyboard` | Console 的電源鍵處理：短按熄屏／亮屏，長按 4 秒關機。裝了 `postmarketos-ui-buffyboard` 時自動安裝。 |
 | `firmware-xiaomi-begonia-connectivity` | Wi-Fi／藍牙晶片（CONNSYS）韌體。 |

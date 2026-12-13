@@ -24,6 +24,7 @@
 | Xfce 螢幕鍵盤 onboard | ✅ 可用 | Alpine 官方 `onboard` 1.4.4.6-r0（上游已修，`temp/onboard` 已移除） | UI-15 |
 | 使用者自裝測試工具（RustDesk 等） | 🚫 不放進發布映像 | — | docs/29 |
 | 「越來越慢」回報與 journal 大小 | ✅ 已診斷 | 見 UI-19 | docs/11、14 |
+| 系統日誌大量寫入快閃記憶體 | ✅ 已修正（日誌預設只存記憶體，7-r36） | 見 UI-22 | docs/32 第 13 節 |
 | 首次開機 plymouthd 結束時 SIGSEGV | 🚫 維持原狀（上游 plymouth bug，無功能影響） | 見 UI-20 | 2026-12-09 v0.1.0 實機 |
 | 登入提示與套件更新 | ✅ 可用 | `begonia-upgrade`、`/etc/profile.d/begonia-update-hint.sh`（7-r27）；7-r29 起套件庫不加標籤，設定由套件提供 | UI-21 |
 
@@ -350,6 +351,19 @@
 | 7-r29 驗證 | 2026-12-11 手機：重現 v0.1.0（`@begonia` 單行、world 無標籤、PulseAudio 17.0-r99），執行 `apk add -u device-xiaomi-begonia@begonia` 與 `begonia-upgrade` 後：舊設定檔刪除、world 無 `@begonia`、PulseAudio 全部升到 999917.0-r0（含 `pulseaudio-bluez`、`pulseaudio-utils-x11`）、`networkmanager-bluetooth` 自動換成 r3，`apk upgrade -s` 無變動。沒有 `-u` 時 `apk add` 不升級已安裝的套件。 |
 | 7-r28 驗證 | 2026-12-10 手機：裝回 v0.1.0 的 r99／r3／r2 建置、world 拿掉標籤後執行，PulseAudio 換回官方 r11、`pulseaudio-bluez` 為 r12、其他修補套件保留，world 只有 device、kernel、韌體帶 `@begonia`；之後 `apk upgrade -s` 與重跑都沒有變動。 |
 | 狀態 | ✅ 可用 |
+
+### UI-22 系統日誌每寫一行就寫入 10～21 MB 快閃記憶體（日誌改存記憶體）
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | ZenFone 5Z（Z01R）2026-12-13 發現待機一天寫入約 5.5 GB，主因是 systemd-journald。begonia 量測：根分割區（`loop0p2`）每 40 秒，待機 0.2～1.2 MB，`logger` 寫 1 行後 10～21 MB。 |
+| 根因 | kernel THP 為 `always`（主線 `mm/Kconfig` 預設）。7.4 的 ext4 支援 large folio，journald 用 mmap 開的日誌檔被放進 2 MB 大頁（`/proc/<journald>/smaps` 中 `system.journal`、`user-10000.journal` 的 `FilePmdMapped` 為 2～6 MB；`/proc/meminfo` 的 `FileHugePages` 約 400 MB）。寫一行會改到檔頭、資料、雜湊表、entry array 等幾個不同的大頁，寫回時整頁寫出。 |
+| 解法 | THP 維持主線預設，不改 kernel。日誌改成只存記憶體，和 postmarketOS OpenRC 版（busybox `syslogd -C`）、Android logcat 相同：`/usr/lib/systemd/journald.conf.d/90-begonia-volatile-journal.conf`（`Storage=volatile`、`RuntimeMaxUse=32M`）。除錯時用 `sudo begonia-persistent-log on` 寫 `/etc/systemd/journald.conf.d/95-begonia-persistent-log.conf`（`Storage=persistent`，排在 90 之後所以會覆蓋）、重啟 journald 並 `journalctl --flush`；`off` 刪掉該檔並重啟；`status` 列出 `/run/log/journal`、`/var/log/journal` 的大小。 |
+| 連帶影響 | 預設模式下 `journalctl --list-boots`、`journalctl -b -1` 只看得到以前存在磁碟的舊開機紀錄，重開機後不會多一筆。查開機黑屏、當機前，要先 `sudo begonia-persistent-log on` 再重現（見 [BOOT.md](BOOT.md) BOOT-06、[BUILD-ENV.md](BUILD-ENV.md) ENV-27）。判斷是否重開機請比對 `/proc/sys/kernel/random/boot_id`。 |
+| 補丁／套件 | `device-xiaomi-begonia` 7-r36；pmaports `93b7b3ac4f` |
+| 上游查證 | pmaports `postmarketos-base-systemd` 只設 `SystemMaxUse=1G`（`10-postmarketos.conf`）；pmaports 沒有裝置改 journald 儲存位置；THP 預設來自主線（pmaports 中開 THP 的 kernel 幾乎都是 `always`）。做法照搬同一維護者的 `device-asus-z01r` 14-r53（已在 Z01R 實測）。 |
+| 驗證 | 2026-12-13 手機：寫 5 行日誌，40 秒寫入 0.15～0.86 MB，與待機（0.23～1.3 MB）相同；`journalctl` 可讀記憶體中的日誌與 `/var/log/journal` 的舊日誌；`on` 後新日誌寫到 `/var/log/journal`，`off` 後回記憶體；參數錯誤結束碼 2，非 root 執行 `on` 結束碼 1。 |
+| 狀態 | ✅ 已修正 |
 
 ## 試過但不採用的做法
 

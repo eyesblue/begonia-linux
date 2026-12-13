@@ -408,7 +408,7 @@
 | --- | --- |
 | 症狀 | (1) 手機上 `journalctl --since` 結果不可靠；(2) 自行重置時 journal 最後一筆多在開機 27～33 秒，比最後回 ping（62～92 秒）早 25～36 秒，一度誤推論「ssh 登出 6 秒後卡住」。 |
 | 根因 | (1) 未確認（文件沒寫，推測與 RTC／時間同步有關；expdb 紀錄顯示 RTC 年份多 68、比系統時鐘快約 16 秒）；(2) `vm.dirty_expire_centisecs = 3000`、`dirty_writeback_centisecs = 500`，重置時還沒寫回的 journal 頁面直接遺失。 |
-| 解法 | (1) 改用 `journalctl --show-cursor`／`--after-cursor`；(2) 除錯時設 `/etc/sysctl.d/99-debug-writeback.conf`（1 秒）或改用網路串流 log（ENV-28）。開機黑屏但 kernel 有跑到 systemd 時，rootfs 的 journal 是持久的：刷回能開的版本後用 `journalctl --list-boots`、`journalctl -b -N` 看，是最有用的資料來源。 |
+| 解法 | (1) 改用 `journalctl --show-cursor`／`--after-cursor`；(2) 除錯時設 `/etc/sysctl.d/99-debug-writeback.conf`（1 秒）或改用網路串流 log（ENV-28）。開機黑屏但 kernel 有跑到 systemd 時，rootfs 的 journal 若是持久的（7-r36 起預設只存記憶體，需先 `sudo begonia-persistent-log on`，見 USERSPACE UI-22）：刷回能開的版本後用 `journalctl --list-boots`、`journalctl -b -N` 看，是最有用的資料來源。 |
 | 補丁／套件 | 無 |
 | 上游查證 | 無 |
 | 驗證 | 7.3 黑屏就是靠持久 journal 找出 UFS 與面板問題。 |

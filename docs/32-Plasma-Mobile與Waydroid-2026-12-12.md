@@ -334,6 +334,14 @@ Waydroid 也已把兩個節點掛進容器，但 LineageOS 映像沒有 V4L2 Cod
   原始碼與測試程式在 `~/halspin`（alsa-lib 1.2.8、Waydroid alsa-plugins、上游 alsa-plugins）。
 - 這個忙等會跟軟體解碼搶 CPU，可能加重影片卡頓，但不是 4K 沒畫面的原因。
 
+### 13. 系統日誌大量寫入快閃記憶體；日誌改存記憶體（device 7-r36，2026-12-13）
+
+依 ZenFone 5Z 當天查到的問題在 begonia 量測：THP `[always]`、`FileHugePages` 405504 kB；journald 的
+`system.journal`、`user-10000.journal` 映射成 2 MB 大頁。根分割區 `loop0p2` 每 40 秒：待機 0.2～1.2 MB，寫 1 行日誌 10～21 MB
+（5 分鐘行程差值：kworker 寫回 27 MB、journald 4 MB）。維護者決定照 ZenFone 做法：日誌預設只存記憶體，加 `begonia-persistent-log`
+開關（詳見 [porting/USERSPACE.md](porting/USERSPACE.md) UI-22）。r36 安裝後重啟 journald 實測：寫 5 行 0.15～0.86 MB，與待機相同；開關正常。
+提交：pmaports `93b7b3ac4f`。
+
 ## 其他觀察
 
 - `plasma-mobile.service` 的 `Environment=XDG_VTNR=tty1` 讓 pam_systemd 記一行 `Failed to parse ... 'tty1'`，logind 仍從 TTY 得到 VTNr=1，無實際影響（上游 unit 的寫法）。

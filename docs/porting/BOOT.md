@@ -125,7 +125,7 @@
 | --- | --- |
 | 症狀 | 最初所有 7.3 開機都是黑屏、沒有網路。一度推論「卡在 `early_initcall` 之前」。 |
 | 根因 | 推論錯誤：kernel 有跑到 systemd。實際是兩個上游 7.2 變更：(1) UFS e72323f3b0 讓 lane 數與 DT 不符時 link startup 失敗（`Tx lane mismatch [config,reported] [2,1]`、`link startup failed -67`），rootfs 找不到、initramfs 進 debug shell；(2) DSI 3e191eddbd 讓 HS clock 只在 pre-enable 開，面板 DCS 失敗（`Wait DSI IRQ(0x00000002) Timeout`、`sending dcs data ff 25 failed: -62`，見 DISP-03）。 |
-| 解法 | 除錯方法：rootfs 的 journal 是持久的，刷回 7.1-r48 後用 `journalctl --list-boots`／`journalctl -b -N` 讀 7.3 那次開機的完整紀錄，這是最有用的資料來源。修正：DT `lanes-per-direction = <1>`（0173）、nt36672a `prepare_prev_first`（0174）。另：只換 Image 沿用舊模組會 `failed to validate module … BTF: -22`，**Image 與模組必須一起建置與安裝**，不能用 `KERNELRELEASE=` 硬套。 |
+| 解法 | 除錯方法：當時 rootfs 的 journal 是持久的（7-r36 起預設只存記憶體，要先 `sudo begonia-persistent-log on` 再重現，見 USERSPACE UI-22），刷回 7.1-r48 後用 `journalctl --list-boots`／`journalctl -b -N` 讀 7.3 那次開機的完整紀錄，這是最有用的資料來源。修正：DT `lanes-per-direction = <1>`（0173）、nt36672a `prepare_prev_first`（0174）。另：只換 Image 沿用舊模組會 `failed to validate module … BTF: -22`，**Image 與模組必須一起建置與安裝**，不能用 `KERNELRELEASE=` 硬套。 |
 | 補丁／套件 | 0173-arm64-dts-mediatek-mt6785-xiaomi-begonia-UFS-has-one…、0174-drm-panel-novatek-nt36672a-Set-prepare_prev_first（kernel 7.3.7-r0）。 |
 | 上游查證 | 上游 e72323f3b0、3e191eddbd；kalpak `16116edfbc`（同樣設 1 lane）；同類修正 0a08168d2d（ebbg-ft8719）。 |
 | 驗證 | `boot73-r3.img`：開機到 Wi-Fi ssh 約 20 秒，面板、背光、fbcon、UFS、Wi-Fi、藍牙、充電、感測器、音效都正常；7 秒進 fastboot、`fastboot reboot` 22 秒回 7.3。 |

@@ -13,7 +13,7 @@ The prebuilt image provides only a **text console (Console)**: after boot you ge
 | Package | Purpose |
 | --- | --- |
 | `linux-postmarketos-mediatek-mt6785` | Kernel: Linux v7.4-rc5 plus the mt6785-mainline SoC support and this project's begonia patches (Wi-Fi, Bluetooth, charging, audio, sensors, display power management, and more). |
-| `device-xiaomi-begonia` | Main device package: boot image parameters (`deviceinfo`), kernel parameters, Wi-Fi startup service, ALSA UCM audio configuration, USB power-saving rules, sensor rules, hardware watchdog, automatic reboot on oops, and the `reboot-bootloader` command. |
+| `device-xiaomi-begonia` | Main device package: boot image parameters (`deviceinfo`), kernel parameters, Wi-Fi startup service, ALSA UCM audio configuration, USB power-saving rules, sensor rules, hardware watchdog, automatic reboot on oops, and the `reboot-bootloader` command; the system journal is kept in RAM by default, and `sudo begonia-persistent-log on|off|status` stores it on disk while debugging (7-r36). |
 | `device-xiaomi-begonia-kernel-csot` / `-kernel-tianma` | The DTB for the selected panel. Choose one of the two; the image comes with one preinstalled according to its panel version. |
 | `device-xiaomi-begonia-buffyboard` | Power button handling for the console: short press turns the screen off/on, a 4-second long press powers off. Installed automatically when `postmarketos-ui-buffyboard` is installed. |
 | `firmware-xiaomi-begonia-connectivity` | Wi-Fi/Bluetooth chip (CONNSYS) firmware. |
