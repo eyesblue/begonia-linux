@@ -140,6 +140,15 @@ Plasma 的 DPMS 與面板驅動本身正常。維護者看到的「只降亮度�
 
 尚未處理：Waydroid 的 autostart 在 Xfce 也會啟動 Android 工作階段。
 
+**2026-12-13 撤除 greetd**：從 greetd 選 Xfce Session（X11）時，Xorg 正常起來但 `startxfce4` 約 0.5 秒就結束
+（Xorg 日誌 `Server terminated successfully (0)`；在 Xvfb 上直接跑 `startxfce4` 正常，原因未查明）。
+維護者決定不用 greetd，改回一開始的開機方式，需要桌面時用無頭 Xfce（第 9 節 `xfce-remote`）。
+已做：`systemctl disable --now greetd`（拿掉 `display-manager.service`）、`systemctl set-default multi-user.target`、
+`apk del greetd greetd-tuigreet`、刪除 `/etc/greetd`、`/etc/pam.d/greetd-greeter`、`/usr/local/libexec/buffyboard-redraw`、
+`/var/cache/tuigreet`、`greetd` 帳號與 `/var/lib/greetd`；`getty@tty1`＋buffyboard 恢復（上游 `buffyboard-systemd`
+的 getty drop-in 負責重畫）。`xfce-remote start` 實測：labwc、xfce4-session、wayvnc 127.0.0.1:5900、noVNC 6080 回 200。
+注意：無頭 Xfce 是 Wayland（labwc），device `-xfce4` 的自動轉向／觸控對齊只在 X11 Xfce 執行，與它無關。
+
 ### 9. 遠端用的 Xfce Wayland（xfce-remote＋wayvnc）
 
 維護者的使用情境：在手機前用 greetd 選 Plasma；人在遠端時從 terminal 啟動 Xfce Wayland 再用遠端桌面。
@@ -316,7 +325,7 @@ Waydroid 也已把兩個節點掛進容器，但 LineageOS 映像沒有 V4L2 Cod
 - 新增套件：Plasma Mobile 一套、Waydroid、dolphin、qmlkonsole、spectacle（截圖用）、keyd-doc。
 - device 7-r33，後改 7-r34（第 11 節）、7-r35（Xfce 自動轉向開關，含 `-xfce4` 子套件），都是本地檔安裝。Waydroid 已移除（見「決定」一節）。
 - 登入管理員改為 `plasma-mobile.service`；lightdm、rustdesk-prelogin、rustdesk-focus-fix 停用。
-- 之後改為 greetd＋tuigreet（第 8 節）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr、wayvnc、novnc、websockify、openssl；`/usr/local/bin/xfce-remote`；`~/.config/wayvnc/`、`~/.config/novnc-remote/`、`/etc/nftables.d/52_novnc-remote.nft`；`/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
+- 之後改為 greetd＋tuigreet（第 8 節；2026-12-13 已撤除，改回 multi-user.target＋getty 文字登入）：新增 greetd、greetd-tuigreet、labwc、grim、wlr-randr、wayvnc、novnc、websockify、openssl；`/usr/local/bin/xfce-remote`；`~/.config/wayvnc/`、`~/.config/novnc-remote/`、`/etc/nftables.d/52_novnc-remote.nft`；`/etc/ssh/sshd_config.d/60-test-local-forwarding.conf`；`~/.config/xfce4/labwc/autostart`；`/etc/greetd/config.toml`、
   `/etc/greetd/sessions/text-console.desktop`、`/etc/pam.d/greetd-greeter`、`/usr/local/libexec/buffyboard-redraw`、
   `~/.config/autostart/org.kde.xwaylandvideobridge.desktop`；plasma-mobile.service 停用。
 - `/etc/nftables.d/51_waydroid.nft` 連結。
