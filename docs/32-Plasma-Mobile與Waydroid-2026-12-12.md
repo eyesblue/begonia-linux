@@ -185,16 +185,59 @@ macOS 內建「螢幕共享」一定要填密碼才能按連線，不能用於�
   憑證 SHA-256 指紋 `A0:04:D7:5B:2E:07:FB:6B:3C:29:E9:41:6F:37:94:57:D5:A0:5E:CA:0F:BA:40:7E:F6:21:A7:06:5C:3A:86:06`。
 - 經 SSH 通道直連 5900 的 VNC 用戶端現在也要帳密（ARD 或 RSA-AES）。
 - 驗證：從 Mac `https` 取 `vnc.html` 回 200、`http` 被拒；經 TLS WebSocket 做 RFB 交握回 `RFB 003.008`，安全類型 `[129, 5, 30]`。
-  noVNC 實際登入與畫面待維護者實測。nura-console 未改動（維護者指示）。
+  維護者已實測 noVNC 登入並看到畫面（2026-12-12）。nura-console 未改動（維護者指示）。
 
 已知小問題：螢幕上同時開著 Xfce 時，遠端桌面會跳 PolicyKit「authentication agent already exists」對話框（同一使用者已有代理），關掉即可；
 Onboard 在 headless 下沒有輸入裝置而崩潰（遠端用不到）。
+
+### 10. 從 Plasma 切回 greetd 後，再進 Plasma 黑畫面（2026-12-13）
+
+Plasma 6 的元件（kwin_wayland、plasmashell、ksmserver 等）是 systemd **user unit**（`plasma-*.service`、`plasma-workspace.target`），
+不屬於登入工作階段的 scope。從 SSH 下 `loginctl terminate-session <id>` 只結束工作階段，這些 unit 仍留著；
+下一次從 greetd 進 Plasma Mobile 時，ksplash 報 `Failed to create wl_display`，畫面只剩黑底。
+
+- 正確做法：在 Plasma 裡用「登出」；若必須從外部結束，結束工作階段後再清 user unit：
+  ```sh
+  sudo loginctl terminate-session <id>
+  systemctl --user stop plasma-workspace.target plasma-core.target 'plasma-*.service'
+  systemctl --user reset-failed
+  ```
+- greetd 選單裡的「Plasma (Wayland)」是桌面版 Plasma，需要 `plasma-desktop`（未安裝），
+  進去只有游標、日誌為 `invalid corona org.kde.plasma.desktop`。手機請選「Plasma Mobile」。
+- 從 Xfce 結束時，`xfce4-power-manager` 曾不理 SIGTERM，讓工作階段卡在 closing，需 SIGKILL（原因未查）。
+
+### 11. Waydroid 起不來：bootloader 以「充電模式」開機（2026-12-13）
+
+現象：Waydroid 視窗不出來，主機端日誌一直重複 `Failed to get service waydroidplatform, trying again...`；
+容器內只有 init、ueventd、logd、servicemanager 等，沒有 zygote／system_server。
+
+原因：
+
+1. 01:01 從 Plasma 電源選單關機（`plasma-shutdown` 經 logind 關機）。
+2. 關機時插著 USB，LK 把下一次開機當成關機充電：cmdline 為 `androidboot.bootreason=usb`，
+   device tree `/proc/device-tree/firmware/android/mode` 被寫成 `charger`。
+3. postmarketOS 不看這個值，照常開機；但 Waydroid 內的 Android init 會讀主機 device tree 的
+   `/firmware/android/*`，於是 `ro.boot.mode=ro.bootmode=charger`，只執行 `charger` action、跳過 `late-init`，
+   zygote 永遠不起來，主機端就一直等不到 `waydroidplatform`。
+
+前一次正常的開機，bootreason 是 `lk_crash`、mode 不是 charger。
+
+處置：`sudo reboot`（不是關機後插線開機）。重開後 mode=`normal`、bootreason=`lk_crash`，
+Waydroid 的 `sys.boot_completed=1`，zygote、system_server、surfaceflinger 都在（維護者確認可用）。
+
+尚未根治：只要在關機狀態插 USB 被帶起來就會再發生。可能的方向是不讓 LXC 容器看到主機的
+`/proc/device-tree/firmware/android`（例如在 Waydroid 的 LXC 設定蓋掉該目錄），或在 kernel／DT 端處理；
+動手前須先查 Waydroid 上游。已搜尋：Waydroid 文件（docs.waydro.id）、UBports 論壇
+「Waydroid not booting」、Manjaro 論壇「Failed to get service waydroidplatform」——都沒有提到充電模式，
+上游是否已有處理**尚未確認**。
 
 ## 其他觀察
 
 - `plasma-mobile.service` 的 `Environment=XDG_VTNR=tty1` 讓 pam_systemd 記一行 `Failed to parse ... 'tty1'`，logind 仍從 TTY 得到 VTNr=1，無實際影響（上游 unit 的寫法）。
 - dmesg 的 `libprocessgroup: Failed to make and chown /sys/fs/cgroup/uid_*: Read-only file system`、`binder: ... undelivered ...`
   是 Android 容器寫進 kmsg 的訊息，Waydroid 在 LXC 下的正常現象。`panfrost ... Purging N bytes` 是 Panfrost shrinker 的資訊訊息。
+- systemd-backlight 在關機時存下亮度、開機時還原；在 Plasma Mobile 把亮度調低後重開，greetd 畫面也會很暗
+  （2026-12-13 存的是 452/1879），不是故障。已手動調回 1127。
 - Plasma 啟動後預設是鎖定畫面；AI 不代為輸入密碼，所以解鎖後的觸控操作、Android 應用的實際使用由維護者測試。
 
 ## 手機上的變更（測試機）
@@ -214,3 +257,4 @@ Onboard 在 headless 下沒有輸入裝置而崩潰（遠端用不到）。
 2. `begonia-7.4` 分支缺 r3（kconfig 補齊 9 項、`MODULE_SIG`），r4 起的 config checksum 對不上，該分支目前無法建置，需要補 r3 或改以 `begonia-release` 為準。
 3. 要不要提供 Plasma Mobile 作為發布版選項（目前只有文字介面＋選裝 Xfce）。
 4. 要不要把第 8 節的 greetd 開機選單做成發布版選項；若要，`greetd-greeter` PAM 與重畫腳本應進 pmaports（device 子套件），並考慮向上游 buffybox 提 greetd 的通知機制。
+5. Waydroid 充電模式問題（第 11 節）的根本修正：先查 Waydroid 上游，再決定改 LXC 設定、回報上游或在 device 套件處理。
