@@ -99,7 +99,6 @@ sudo apk del <套件名稱>          # 移除
 | `onboard` | Xfce 的螢幕鍵盤。Alpine 官方 1.4.4.6-r0 起已含 udev 事件 GIL 當掉的修正，本專案不再另外提供。 | `sudo apk add onboard` |
 | 藍牙工具：`bluez`、`bluez-btmgmt` | 藍牙配對與管理（`bluetoothctl`）。`networkmanager-bluetooth`（藍牙網路）與 `pulseaudio-bluez`（藍牙耳機 A2DP）會自動一起裝上。 | `sudo apk add bluez bluez-btmgmt` |
 | 感測器服務：`iio-sensor-proxy` | 加速度計、光感、距離、磁力計，提供給桌面環境使用；`monitor-sensor` 可查看讀值。 | `sudo apk add iio-sensor-proxy` |
-| 中文輸入：`fcitx5`、`fcitx5-chewing`、`font-noto-cjk` | Xfce 下的注音輸入與中文字型。 | `sudo apk add fcitx5 fcitx5-chewing fcitx5-gtk font-noto-cjk` |
 
 ### 修補過的官方套件
 

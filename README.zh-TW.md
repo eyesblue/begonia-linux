@@ -65,7 +65,6 @@ fastboot reboot
 | `onboard` | Xfce 的螢幕鍵盤（Alpine 官方版；1.4.4.6 起已含 udev 事件當掉的修正）。 | `sudo apk add onboard` |
 | `bluez` | 藍牙配對與管理（`bluetoothctl`）；藍牙網路與藍牙耳機的子套件會自動裝上。 | `sudo apk add bluez` |
 | `iio-sensor-proxy` | 感測器服務，`monitor-sensor` 可看加速度、光感、距離、磁力讀值。 | `sudo apk add iio-sensor-proxy` |
-| `fcitx5-chewing`、`font-noto-cjk` | Xfce 下的注音輸入與中文字型。 | `sudo apk add fcitx5 fcitx5-chewing fcitx5-gtk font-noto-cjk` |
 | 系統與 kernel 更新 | 取得比映像更新的 kernel、裝置套件與修補套件。會改寫開機分割區，請接著電源，完成後重開。 | `sudo apk update && sudo apk upgrade` |
 
 > [!IMPORTANT]

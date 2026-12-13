@@ -99,7 +99,6 @@ This project's packages are installed by name like the official ones; the subpac
 | `onboard` | On-screen keyboard for Xfce. Alpine's onboard 1.4.4.6-r0 and later include the fix for the GIL crash on udev events, so this project no longer ships its own build. | `sudo apk add onboard` |
 | Bluetooth tools: `bluez`, `bluez-btmgmt` | Bluetooth pairing and management (`bluetoothctl`). `networkmanager-bluetooth` (Bluetooth networking) and `pulseaudio-bluez` (Bluetooth headphones, A2DP) are installed with it automatically. | `sudo apk add bluez bluez-btmgmt` |
 | Sensor service: `iio-sensor-proxy` | Accelerometer, ambient light, proximity, and magnetometer, made available to the desktop environment; `monitor-sensor` shows the readings. | `sudo apk add iio-sensor-proxy` |
-| Chinese input: `fcitx5`, `fcitx5-chewing`, `font-noto-cjk` | Zhuyin input and Chinese fonts under Xfce. | `sudo apk add fcitx5 fcitx5-chewing fcitx5-gtk font-noto-cjk` |
 
 ### Patched official packages
 
