@@ -250,6 +250,41 @@ LK 不會再進充電模式（bootreason 為何是 `lk_crash` 另待查）。
 boot 分割區內容與 `/boot/boot.img` 相同。**實機測試待維護者**：插著 USB 關機 → 出現充電畫面 →
 長按電源鍵 2 秒 → 應顯示 Restarting 並重開 → 進系統後 `mode` 為 normal、Waydroid 可開。
 
+### 12. Waydroid 影片沒畫面／卡頓；音訊 HAL 吃一整顆 CPU（2026-12-13，調查中）
+
+充電重開（device 7-r34）實機測試通過：長按電源鍵後重開，開機 mode=`normal`、bootreason=`lk_crash`，Waydroid 正常
+（充電那一輪在掛 rootfs 前就重開，不留日誌，以維護者目視為準）。
+
+**影片**：Telegram X（`org.thunderdog.challegram`）播放 4K HEVC 沒畫面。logcat：
+`Format exceeds selected codec's capabilities [video/hevc, 3840x2160, bitrate=8127954 ... OMX.google.hevc.decoder]`。
+Waydroid 的 Android 只有 Google 軟體解碼器（`OMX.google.*`，`debug.stagefright.ccodec=0`），全部吃 CPU。
+繪圖正常走 GPU（gralloc minigbm_gbm_mesa、EGL mesa、Vulkan panfrost）。主機有 MTK 硬體解碼器
+（`/dev/video0` stateless：H.264／HEVC／VP8／VP9／MPEG-2；`/dev/video1` stateful：H.263／MPEG-4／Xvid），
+Waydroid 也已把兩個節點掛進容器，但 LineageOS 映像沒有 V4L2 Codec2 元件。Waydroid 上游無支援
+（[waydroid#1088](https://github.com/waydroid/waydroid/issues/1088) 已關閉），只有第三方樹莓派實驗
+（[PiTV#21](https://github.com/CaseyCZ/PiTV/pull/21)）。自製要重編 Android vendor 映像，暫不做；
+建議 Telegram 改低畫質，或存檔用主機 mpv（硬解）播。
+
+**音訊 HAL 忙等**：播放時 `android.hardware.audio.service` 的 `writer` 執行緒（HIDL StreamOut 寫入執行緒，
+32 位元）約 95% 單核，暫停即降到約 0。用 Eleven 播 48 kHz 測試音可穩定重現（`/sdcard/Download/halt.wav`）。
+
+- `perf`：熱點在 libpulse／ALSA pulse 外掛（`pa_stream_writable_size`、`pa_context_get_state`、`snd1_pcm_wait_nocheck`、
+  `snd1_pcm_write_areas`、`__ppoll`）；系統呼叫約 85 萬次／秒，幾乎全是 `ppoll`＋`futex`。
+- HAL（[audio_hw.c lineage-20](https://github.com/waydroid/android_hardware_waydroid/blob/lineage-20/audio/audio_hw.c)）
+  以阻塞模式開 `pulse` PCM，periods=4、buffer 1024 frames，直接 `snd_pcm_writei()`，HAL 本身沒有忙等。
+- 推測機制：alsa-plugins pulse 的 poll 管道只在寫入路徑與 PulseAudio request 回呼更新，`poll_revents` 不清管道；
+  管道有資料但 revents 不是可寫時，`snd_pcm_wait` 會一直 poll 立即返回。同樣現象見
+  [music-assistant local-audio-addon#37](https://github.com/music-assistant/local-audio-addon/issues/37)
+  （其修正 [#41](https://github.com/music-assistant/local-audio-addon/pull/41) 是改用原生 libpulse，避開外掛）。
+  alsa-plugins 上游 `pulse/` 的提交紀錄沒有針對這個的修正。
+- Waydroid 內：alsa-lib 1.2.8、alsa-plugins 為 Waydroid 分支
+  [android_external_alsa-plugins](https://github.com/waydroid/android_external_alsa-plugins)（lineage-17.1，1.2.7.1，2023-01）。
+- **主機重現不了**：在手機主機用相同參數（"pulse"、S16_LE 2ch 48 kHz、periods 4、buffer 1024，阻塞 writei，
+  chunk 1024／960／256）寫小程式測，alsa-lib 1.2.16＋alsa-plugins 1.2.12 只用 6～8% CPU。差異可能在
+  alsa-lib 1.2.8 或 Waydroid 分支的外掛；下一步是在主機編譯這兩個舊版本比對，確認後再找最小修正
+  （候選：Waydroid overlay 換外掛 .so，或向上游回報）。
+- 這個忙等會跟軟體解碼搶 CPU，可能加重影片卡頓，但不是 4K 沒畫面的原因。
+
 ## 其他觀察
 
 - `plasma-mobile.service` 的 `Environment=XDG_VTNR=tty1` 讓 pam_systemd 記一行 `Failed to parse ... 'tty1'`，logind 仍從 TTY 得到 VTNr=1，無實際影響（上游 unit 的寫法）。
