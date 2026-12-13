@@ -19,7 +19,7 @@
 | 非電源鍵喚醒後重畫鍵盤（console-unblank-watch） | ✅ 可用（自寫輪詢，待上游） | `device-xiaomi-begonia-buffyboard` | device 7-r12 |
 | 喚醒時鍵盤區短暫閃一下 | 🚫 不做 | — | docs/07 |
 | Xfce 桌面（選裝） | ✅ 可用 | `postmarketos-ui-xfce4`、`xf86-input-libinput`、`device-xiaomi-begonia-x11`、`pulseaudio-utils-x11`（後兩者 v0.1.0 之後的映像預裝） | 7.4_rc5-r0 在場 |
-| Xfce 自動旋轉＋觸控對齊 | ✅ 可用（自動轉向預設關閉，`begonia-autorotate` 開關，7-r35；選裝，不預裝） | `device-xiaomi-begonia-xfce4`（7-r19 起） | 7.4_rc5-r0 在場 |
+| Xfce 自動旋轉＋觸控對齊 | ✅ 可用（自動轉向預設關閉，`begonia-autorotate` 開關，7-r35；選裝，不預裝） | `device-xiaomi-begonia-xfce4`（7-r19 起） | 7-r35 在場（2026-12-13） |
 | Xfce 電源鍵／DPMS | ✅ 可用 | `console-power-key`（xset） | docs/07；vblank 逾時 7.3.7-r16 修 |
 | Xfce 螢幕鍵盤 onboard | ✅ 可用 | Alpine 官方 `onboard` 1.4.4.6-r0（上游已修，`temp/onboard` 已移除） | UI-15 |
 | 使用者自裝測試工具（RustDesk 等） | 🚫 不放進發布映像 | — | docs/29 |
@@ -238,7 +238,7 @@
 | 解法 | device 7-r19 新增 `device-xiaomi-begonia-xfce4` 子套件（`install_if="device-xiaomi-begonia postmarketos-ui-xfce4"`，相依 iio-sensor-proxy、python3、xev、xinput、xrandr）。`/usr/libexec/begonia-x11-autorotate DSI-1 spi1.0` 由 `/etc/xdg/autostart/` 啟動：`monitor-sensor --accel` 方向改變 → `xrandr --output DSI-1 --rotate …`；`xev -root -event randr` 收到 RRScreenChangeNotify → `xinput map-to-output spi1.0 DSI-1`，所以 Xfce「顯示」設定手動旋轉時觸控也會對齊。合併 Z01R 的 `z01r-xfce-autorotate.py` 與 `z01r-xfce-touch-rotation.py`，軸向交給 kernel mount-matrix。 |
 | 補丁／套件 | device 7-r19，pmaports `1e75695a41`，匯出 `pmaports-patches/linux-7.3/0022-…` |
 | 上游查證 | Z01R 套件（實機套件清單、`@z01r` apk 庫、GitHub `eyesblue/z01r-linux` 分支 `z01r/pmaports-r27`）、Alpine rot8（不採用，見下）、iio-sensor-proxy。 |
-| 驗證 | 使用者在場：四方向畫面跟轉、點擊正確；Xfce 設定手動旋轉後觸控正確；ssh 以 xrandr 轉 inverted／right／normal，觸控矩陣 1.5 秒內更新。docs/29 在 7.4 上再測通過。 |
+| 驗證 | 使用者在場：四方向畫面跟轉、點擊正確；Xfce 設定手動旋轉後觸控正確；ssh 以 xrandr 轉 inverted／right／normal，觸控矩陣 1.5 秒內更新。docs/29 在 7.4 上再測通過。7-r35 開關版 2026-12-13 維護者實機測試自動轉向正常。 |
 | 狀態 | 已解決。7-r35（2026-12-13）起比照 Z01R board-profile 1-r5 加開關：拆成 `begonia-x11-touch-rotation`（一直執行，只跟著 Xfce 畫面方向對齊觸控）與 `begonia-x11-autorotate`（沒有 `~/.config/begonia/autorotate` 就直接結束）；`/usr/bin/begonia-autorotate on\|off\|status` 不用 sudo，`on` 立即啟動並保留到下次登入，`off` 停止並維持目前方向。從 SSH 執行 `on` 只存設定（iio-sensor-proxy 的 polkit `claim-sensor` 只允許作用中的本機工作階段）。 |
 | 原始紀錄 | [docs/22](../22-與Z01R共用使用者空間評估-2026-12-04.md)、[docs/26](../26-Z01R修正比對-2026-12-06.md) 第二節、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 
