@@ -279,10 +279,27 @@ Waydroid 也已把兩個節點掛進容器，但 LineageOS 映像沒有 V4L2 Cod
   alsa-plugins 上游 `pulse/` 的提交紀錄沒有針對這個的修正。
 - Waydroid 內：alsa-lib 1.2.8、alsa-plugins 為 Waydroid 分支
   [android_external_alsa-plugins](https://github.com/waydroid/android_external_alsa-plugins)（lineage-17.1，1.2.7.1，2023-01）。
-- **主機重現不了**：在手機主機用相同參數（"pulse"、S16_LE 2ch 48 kHz、periods 4、buffer 1024，阻塞 writei，
-  chunk 1024／960／256）寫小程式測，alsa-lib 1.2.16＋alsa-plugins 1.2.12 只用 6～8% CPU。差異可能在
-  alsa-lib 1.2.8 或 Waydroid 分支的外掛；下一步是在主機編譯這兩個舊版本比對，確認後再找最小修正
-  （候選：Waydroid overlay 換外掛 .so，或向上游回報）。
+- **觸發條件**：Waydroid 連續播放時 writer 只用約 2%；暫停（HAL standby 會 `snd_pcm_close`）後再播放（重新
+  `snd_pcm_open`）常會開始空轉並一直持續。6 次暫停／恢復的紀錄顯示，空轉時 sink「configured latency」都是 16 ms，
+  不空轉時是 5.3 或 8 ms。
+- **主機重現**：在手機主機寫測試程式（`~/halspin/t2.c`：與 HAL 相同參數開 "pulse" PCM、寫 4 秒、關閉、重開），
+  在**目前上游** alsa-lib 1.2.16＋alsa-plugins 1.2.12＋libpulse 17 也重現過（重開後 94%），
+  在主機編的 alsa-lib 1.2.8＋Waydroid 分支外掛也一樣（77～93%）。所以不是 Waydroid 舊版本特有，是上游行為。
+  但能否重現取決於 PulseAudio sink 當下狀態，不是每次都中。
+- **根本原因**（在 poll_revents 加除錯輸出量到）：外掛要求 tlength 4096 B（1024 frames），伺服器實際給 5120 B
+  （sink 16 ms 的 3072 B＋2×minreq）。外掛 `check_active()` 用伺服器的可寫量判斷（1028 ≥ minreq 1024 → POLLOUT），
+  但 ALSA 的假環形緩衝依要求的 4096 B 記帳，認為已滿（appl−hw＝1024 frames，avail 0 < avail_min 256）。
+  於是 `snd_pcm_wait()` 每次 poll 都立刻回來、`snd_pcm_write_areas()` 又因 avail 不足再等，形成忙等。
+  2012 年郵件論壇已有人提過「PA 與 ALSA 緩衝大小不同」的問題（[pulseaudio-discuss 2012-07](https://lists.freedesktop.org/archives/pulseaudio-discuss/2012-July/014091.html)、
+  [lore 2012 patch](https://lore.kernel.org/all/alpine.LFD.2.00.1202231008560.4520@lpc8.fields.utoronto.ca/T/)），
+  上游 alsa-plugins master（811c2ce，2026-10-15）的 `check_active()` 仍未處理。
+- **試做的修正不可用**：在 `check_active()` 把伺服器多給的 tlength 加進門檻（`need = minreq + (srv_tlength − req_tlength)`），
+  1024 frames 時 CPU 與 xrun 都正常，但緩衝縮小到 512／256／128 frames 時 xrun 變成 3／46／118 次（未修正為 0／0／2），
+  代表原本的記帳誤差其實讓 ALSA 能多塞資料、避免斷音；單純提高門檻會餓死 sink。修正方向要重新設計
+  （例如讓 poll 結果直接以 ALSA 自己的 avail 為準，或在 prepare 後依伺服器實際 tlength 調整記帳），尚未完成，
+  也還沒找到能穩定重現的主機測試條件。
+- 手機上為此加裝 alsa-lib-dev、pulseaudio-dev、autoconf、automake、libtool、make、git（測試用），
+  原始碼與測試程式在 `~/halspin`（alsa-lib 1.2.8、Waydroid alsa-plugins、上游 alsa-plugins）。
 - 這個忙等會跟軟體解碼搶 CPU，可能加重影片卡頓，但不是 4K 沒畫面的原因。
 
 ## 其他觀察
