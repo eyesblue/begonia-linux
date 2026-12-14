@@ -111,6 +111,27 @@ nmcli device wifi connect "<SSID>" --ask
 | 更新系統 | `sudo apk update && sudo apk upgrade`（需先設定 `@begonia` 套件庫，見 [PACKAGES.md](PACKAGES.md)） |
 | 關機充電 | 關機狀態插上充電器，畫面顯示 `Charging NN%`，10 秒後熄屏；短按電源鍵重新顯示電量，按住電源鍵約 2 秒正常開機，拔掉充電器會關機 |
 
+### 從 SSH 或遠端桌面播放沒有聲音
+
+預設帳號**不在 `audio` 群組**，這和 postmarketOS 上游相同（上游在 2026-06 以安全為由把 `audio`、`video` 從預設群組移除，[MR 8803](https://gitlab.postmarketos.org/postmarketOS/pmaports/-/merge_requests/8803)）。音效裝置的存取權改由 systemd-logind 自動發給**正在手機上登入的使用者**：在手機上用文字主控台或 Xfce 登入時，聲音可以直接使用。
+
+沒有人在手機上登入時就沒有這個權限，例如：
+
+- 只從 SSH 登入後播放（`paplay`、`mpv` 等）；
+- 用 Xvfb、VNC、RustDesk 這類開機自動啟動、沒有經過登入的無頭桌面；
+- 開機後由 systemd 使用者服務在背景播放。
+
+這時 PulseAudio 只會看到虛擬輸出 `auto_null`（`pactl list short sinks`），`aplay -l` 顯示 `no soundcards found`，播放不會出錯但沒有聲音。
+
+需要這種用法時，把帳號加入 `audio` 群組，再**重開機**（或結束這個帳號的所有登入，包括 SSH 與背景服務）讓新群組生效：
+
+```sh
+sudo addgroup user audio
+sudo reboot
+```
+
+代價：這個帳號的任何程式（包括從 SSH 執行的）都能直接使用喇叭與麥克風，不論誰正在用手機。不需要時用 `sudo delgroup user audio` 移除，重開機後恢復預設。
+
 ## 9. 回到 Android
 
 進 fastboot，刷回第 2 節備份的原廠 `vbmeta`、`boot`、`userdata`（或用 MIUI 線刷包）。

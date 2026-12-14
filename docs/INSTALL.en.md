@@ -111,6 +111,27 @@ Or use the text menu: `nmtui`.
 | Update the system | `sudo apk update && sudo apk upgrade` (set up the `@begonia` repository first, see [PACKAGES.en.md](PACKAGES.en.md)) |
 | Charging while off | Plug in a charger while powered off; the screen shows `Charging NN%` and turns off after 10 seconds. Short-press the power button to show the charge level again, hold the power button for about 2 seconds to boot normally, and unplugging the charger powers off |
 
+### No sound when playing from SSH or a remote desktop
+
+The default account is **not in the `audio` group**, the same as upstream postmarketOS (upstream removed `audio` and `video` from the default groups in 2026-06 for security reasons, [MR 8803](https://gitlab.postmarketos.org/postmarketOS/pmaports/-/merge_requests/8803)). Instead, systemd-logind automatically grants audio device access to **the user who is logged in on the phone itself**: when you log in on the phone with the text console or Xfce, sound works directly.
+
+When nobody is logged in on the phone, there is no such access, for example:
+
+- you only log in over SSH and play from there (`paplay`, `mpv`, and so on);
+- you use a headless desktop that starts at boot without a login, such as Xvfb, VNC or RustDesk;
+- something plays in the background from a systemd user service after boot.
+
+PulseAudio then only shows the dummy output `auto_null` (`pactl list short sinks`), `aplay -l` says `no soundcards found`, and playback runs without errors but makes no sound.
+
+If you need this kind of use, add the account to the `audio` group, then **reboot** (or end every login of this account, including SSH and background services) so the new group takes effect:
+
+```sh
+sudo addgroup user audio
+sudo reboot
+```
+
+Trade-off: any program of this account (including ones run over SSH) can use the speaker and microphones directly, no matter who is using the phone. To undo it, run `sudo delgroup user audio` and reboot.
+
 ## 9. Return to Android
 
 Enter fastboot and flash back the original `vbmeta`, `boot`, and `userdata` you backed up in section 2 (or use a MIUI fastboot ROM package).

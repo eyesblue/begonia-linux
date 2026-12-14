@@ -52,6 +52,8 @@ fastboot reboot
 
 Log in as **`user`** with password **`00000000`**, on the phone with the on-screen keyboard, or over USB with `ssh user@172.16.42.1`. Wi-Fi: `nmcli device wifi connect "<SSID>" --ask`.
 
+Sound is only available to the user logged in on the phone itself; if playback over SSH or a remote desktop is silent, see [this note in the install guide](docs/INSTALL.en.md#no-sound-when-playing-from-ssh-or-a-remote-desktop).
+
 Backup list, rescue steps and details: [install guide](docs/INSTALL.en.md).
 
 ## Optional packages

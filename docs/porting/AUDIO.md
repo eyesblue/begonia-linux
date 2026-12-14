@@ -310,6 +310,19 @@ PulseAudio 17.0（pmOS 預設後端 `postmarketos-base-ui-audio-backend-pulseaud
 | 狀態 | ✅ 已解決 |
 | 原始紀錄 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) 發布前修正一節 |
 
+### AUD-21 沒有在手機上登入時沒有聲音（預設帳號不在 `audio` 群組）
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | 2026-12-14 v0.1.3 刷機後，從 RustDesk 用無頭 X11 Xfce（`xfce-x11-remote`，開機由 systemd 使用者服務啟動）播放沒有聲音：`pactl` 只有 `auto_null`，`aplay -l` 顯示 `no soundcards found`，但 `/proc/asound/cards` 有 `mt6785-mt6359`。 |
+| 根因 | `/dev/snd/*` 是 `root:audio 0660`，存取權靠 logind 的 uaccess ACL，只發給 seat0 上的 active session。預設帳號不在 `audio` 群組（`pmaports.cfg` 的 `install_user_groups=netdev,plugdev,wheel`），無頭桌面與 SSH 都沒有 seat session，所以 PulseAudio 開不了音效卡。刷機前用 LightDM 登入時有 seat session，所以沒遇過。 |
+| 解法 | **照上游，映像不加 `audio` 群組**（使用者決定）；在 INSTALL.md／INSTALL.en.md 第 8 節與首頁說明狀況與處理方式：需要時 `sudo addgroup user audio` 後重開機，並寫明代價。維護者測試機已手動加入。 |
+| 補丁／套件 | 無（只改文件）。 |
+| 上游查證 | pmbootstrap `pmb/install/_install.py` `set_user()`：群組取自 `pmaports.cfg` 的 `install_user_groups`（pmbootstrap 自己的預設值含 audio、video），再加 UI 套件的 `_pmb_groups`；pmaports `63713ff744`（Aster Boese，2026-06-12，MR 8803）以安全為由從 `install_user_groups` 移除 audio、video。 |
+| 驗證 | 測試機 `addgroup user audio` 並重開後，PulseAudio 預設 sink 為 `HiFi__Speaker__sink`；4 秒 1 kHz -20 dBFS 播放中 TFA9874 0x00=0x0018、0x10=0x0016，使用者確認喇叭有聲音。本機 seat session 下不加群組的播放仍未實測（見「未解決與待確認」）。 |
+| 狀態 | ✅ 已記錄（照上游，文件說明處理方式） |
+| 原始紀錄 | docs/32 第 9a 節（無頭桌面）；本條 |
+
 ## 試過但不採用的做法
 
 - **沿用主線 mt8192-mt6359 機器驅動**：寫死 RT1015／RT5682 的 DAI 名稱，`mediatek,dai-link` 篩選只在有 ADSP 時作用；改寫 `mt6785-mt6359.c`（AUD-01）。
@@ -331,13 +344,13 @@ PulseAudio 17.0（pmOS 預設後端 `postmarketos-base-ui-audio-backend-pulseaud
 - 內建麥克風用 DCC 是推定，原廠實際值未確認（AUD-08）。
 - 聽筒只驗證了 ALSA 直接播放；在 PulseAudio 下切換 port、通話情境未測（本專案不做通話）。
 - 音效驅動載入時關 LDO 為何會重置：未確認（AUD-02）。
-- `amixer` 需要 sudo（使用者不在 `audio` 群組，見接手提示），docs/17 沒有記載處理方式。
+- `amixer` 需要 sudo（使用者不在 `audio` 群組，見接手提示與 AUD-21）。
 - 可回饋上游（尚未送出，需使用者同意）：MT6785 AFE／機器驅動、TFA9874 驅動、mt6359-accdet 比對表與按鍵修正、PulseAudio UPower 修正。
 - 0221（dmic-mode）沒有加進 7.3 套件；7.3 已不再維護。
 
 ## 接手提示
 
-- **ssh 下看不到音效卡是正常的**：`/dev/snd/*` 是 `root:audio 0660`，權限靠 logind 的 uaccess，只給本機 seat session。測試時暫時 `chmod o+rw /dev/snd/*`（重開即恢復），或 `sudo amixer`。
+- **ssh 下看不到音效卡是正常的**：`/dev/snd/*` 是 `root:audio 0660`，權限靠 logind 的 uaccess，只給本機 seat session（無頭桌面也一樣，見 AUD-21；使用者文件在 INSTALL.md 第 8 節）。測試時暫時 `chmod o+rw /dev/snd/*`（重開即恢復），或 `sudo amixer`。
 - **ssh 測試時保持連線**：最後一個 ssh 斷線約 10 秒後 user manager 會停止，PulseAudio 與背景錄音一起結束；用 `nohup` 也會被 session 結束砍掉。長時間錄音用 `systemd-run`。測藍牙時 PulseAudio 加 `--exit-idle-time=-1`。
 - **amixer 讀 jack 狀態要加 `iface=CARD`**：`amixer cget iface=CARD,name="Headset Jack"`；少了 `iface=CARD` 會讀回空值（曾因此把 50 輪空值誤記為「每輪都是 on」）。jack 狀態也可用 EVIOCGSW 或 `evtest` 看 `mt6785-mt6359 Headset Jack`。
 - **耳機要插到底**：沒插到底會左右不分、只偵測到 HEADPHONE、麥克風無聲，很容易誤判成驅動問題。

@@ -52,6 +52,8 @@ fastboot reboot
 
 首次登入帳號 **`user`**，密碼 **`00000000`**。可以在手機上用螢幕鍵盤登入，也可以接 USB 後 `ssh user@172.16.42.1`。連 Wi-Fi：`nmcli device wifi connect "<SSID>" --ask`。
 
+聲音只開放給在手機上登入的使用者；只從 SSH 或遠端桌面播放沒有聲音時，見 [安裝指南的說明](docs/INSTALL.md#從-ssh-或遠端桌面播放沒有聲音)。
+
 完整步驟、備份清單與救援方法見 [安裝指南](docs/INSTALL.md)。
 
 ## 選裝套件
