@@ -23,6 +23,7 @@
 | 9 V PD 快充、SMB1351 並聯充電 | ❌ 不支援（只開 I2C8） | 0214（7.3） | docs/24 r19 |
 | 藍牙通話聲音（HFP／SCO） | 🚫 不做 | — | docs/19 |
 | 影片硬體解碼 | ✅ v0.1.2 起可用：kernel 解碼器（0225～0231）、`libva-v4l2_request`、`temp/mesa`；mpv 經 VA-API 零複製（`device-xiaomi-begonia-mpv`）。Firefox 被 RDD 沙箱擋（bug 2080696）；Parole／GStreamer 在 CPU 解 tile，1440p 掉幀 | 7.4_rc5-r5、device 7-r30／r31 | docs/21、docs/31 |
+| 影片硬體編碼 | 🧪 實驗版：kernel 編碼器 H.264／HEVC 720p／1080p 可用（FFmpeg `h264_v4l2m2m`）；4K 不可用、只有 CBR；沒有 VA-API 編碼，RustDesk 等走 VA-API 的程式用不到 | 7.4_rc5-r8（0233～0237，未發布） | docs/33 |
 | Waydroid | ✅ 7.4_rc5-r7 起可用（Rust binder mmap 修正）：LineageOS 20、Panfrost 繪圖、網路需啟用 `waydroid-nftrules`；測試機搭配 Plasma Mobile 驗證，不在發布映像 | 7.4_rc5-r7（補丁 0232，未發布） | docs/29、docs/32 |
 | deep（suspend-to-RAM）休眠 | 🚫 不做（只用 s2idle） | `mem_sleep_default=s2idle` | docs/14、docs/29 |
 | 光感絕對值校正 | 🚫 不做 | — | docs/24 |
@@ -40,7 +41,7 @@
 | APU | — | 無 | 閉源韌體 |
 | 第二充電晶片 | Qualcomm SMB1351，I2C8（Linux `i2c-5`）0x1d | 無驅動（上游沒有） | `drivers/power/supply/mediatek/charger_begonia/` |
 | BTCVSD | connsys 藍牙語音 | 上游有 `mtk-btcvsd.c`，但沒有 DT 使用、沒有 machine driver | 原廠 DT |
-| 影片編解碼 | VDEC／VENC | `CONFIG_VIDEO_MEDIATEK_VCODEC=m`，但 `mt6785.dtsi` 沒有節點 | VCU＋閉源 `/vendor/bin/vpud` |
+| 影片編解碼 | VDEC／VENC | 解碼器 v0.1.2 起可用（0225～0231）；編碼器實驗版 7.4_rc5-r8（0233～0237，未發布）；皆為 masterxq 無韌體驅動 | VCU＋閉源 `/vendor/bin/vpud` |
 
 ## 問題與解法
 
