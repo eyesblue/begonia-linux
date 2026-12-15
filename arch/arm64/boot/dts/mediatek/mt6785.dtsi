@@ -2090,6 +2090,29 @@
 			power-domains = <&spm MT6785_POWER_DOMAIN_VENC>;
 		};
 
+		vcodec_enc: video-codec@17020000 {
+			compatible = "mediatek,mt6785-vcodec-enc";
+			reg = <0 0x17020000 0 0x2000>;
+			interrupts = <GIC_SPI 270 IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&vencsys CLK_VENC_MAIN>;
+			clock-names = "venc";
+			power-domains = <&spm MT6785_POWER_DOMAIN_VENC>;
+			iommus = <&iommu M4U_PORT_VENC_RCPU>,
+				 <&iommu M4U_PORT_VENC_REC>,
+				 <&iommu M4U_PORT_VENC_BSDMA>,
+				 <&iommu M4U_PORT_VENC_SV_COMV>,
+				 <&iommu M4U_PORT_VENC_RD_COMV>,
+				 <&iommu M4U_PORT_VENC_NBM_RDMA>,
+				 <&iommu M4U_PORT_VENC_NBM_RDMA_LITE>,
+				 <&iommu M4U_PORT_VENC_NBM_WDMA>,
+				 <&iommu M4U_PORT_VENC_NBM_WDMA_LITE>,
+				 <&iommu M4U_PORT_VENC_CUR_LUMA>,
+				 <&iommu M4U_PORT_VENC_CUR_CHROMA>,
+				 <&iommu M4U_PORT_VENC_REF_LUMA>,
+				 <&iommu M4U_PORT_VENC_REF_CHROMA>;
+			status = "disabled";
+		};
+
 		wifi: wifi@18000000 {
 			compatible = "mediatek,wifi";
 			reg = <0 0x18000000 0 0x100000>;
