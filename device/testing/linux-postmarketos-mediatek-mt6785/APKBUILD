@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=7
+pkgrel=8
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -279,6 +279,11 @@ source="
 	0230-arm64-dts-mediatek-mt6785-add-the-video-decoder.patch
 	0231-arm64-dts-mediatek-begonia-enable-the-video-decoder.patch
 	0232-rust-bindgen-Preserve-sched_statistics-alignment.patch
+	0233-media-mediatek-vcodec-enc-add-the-firmware-free-MT67.patch
+	0234-media-mediatek-vcodec-enc-source-data-offset-crop-po.patch
+	0235-media-mediatek-vcodec-enc-bound-the-picture-size-in-.patch
+	0236-arm64-dts-mediatek-mt6785-add-the-video-encoder.patch
+	0237-arm64-dts-mediatek-begonia-enable-the-video-encoder.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -547,4 +552,9 @@ dced9bfc88132c07dc83285b86198b88ae9fd8fee86785ae034e2934015643b6832a1e8a5220d96d
 e100509afa45e9c4d59a2e605053eb527f6d42a509a40d865944b81b8b2b64e395b1f79a3d2eaf4122e6c3c51c653e019fda1ce272f2f7853dac9d9c1611f9ae  0230-arm64-dts-mediatek-mt6785-add-the-video-decoder.patch
 0d11b35285514f951f14fcecd59fc51e9544f0ec8eade7192c11c8ae96a1b4c79e409e877629a81d7856d33aec674152b0a33fd396a65dcabec69d81353f3011  0231-arm64-dts-mediatek-begonia-enable-the-video-decoder.patch
 fd5205e90c95c7051192757bc11d7d7c6217db47021e27ffa56ed65897147b9b83b3cc5b6fec0333b062b5f8c517fc9298593a424367fbe907f4cd823b4f3381  0232-rust-bindgen-Preserve-sched_statistics-alignment.patch
+df641f834ad4755146ecdd8764bdea6403ecce32e248943b6fb2a9a334cdc33e6e9826ff5374c1f03183a0afc2ea07754e206ea8a32040993767daf7496a670d  0233-media-mediatek-vcodec-enc-add-the-firmware-free-MT67.patch
+1f3bfd7af5fa972abddd55d2f2b099a24107eaa68aa1b6101e27094da91c39c62025f1968331e84b3e020548b2a364a68d03ee01469a02c18554542281f4a2d6  0234-media-mediatek-vcodec-enc-source-data-offset-crop-po.patch
+1f7994c029046d822162792fd45b3f1397c0be328de958d11266d83d22d6b391040de31fd65a4394d51a7baf0f45de327233b057d1a94b5f304927a792ad3d34  0235-media-mediatek-vcodec-enc-bound-the-picture-size-in-.patch
+8cbb95da43aadc798e4fd9700f88b3fa55e0ed061a655d67829ef5193f6de6c76f2402057e31d59e9ff3eba794f456b3aeb8b092e578f1f4ad8233e5b4c6a500  0236-arm64-dts-mediatek-mt6785-add-the-video-encoder.patch
+8f1e2bcdc983229d1a8d2a4070895a48f20496f2af1254ae21bacbbb3b7f5e39249a6569c56c2aec0ea51df1bc2cf74359af99128fcd3125e53d0c293062c9ee  0237-arm64-dts-mediatek-begonia-enable-the-video-encoder.patch
 "
