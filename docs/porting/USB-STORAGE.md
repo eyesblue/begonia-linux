@@ -329,7 +329,7 @@
 | 根因 | pmOS 預設的 `/usr/lib/usb-signaller/usb-signaller.toml` 有 `default_mode="developer_mode"`，usb-signaller 啟動時強制寫 device，蓋掉 tcpm 的選擇。 |
 | 解法 | `/etc/usb-signaller/usb-signaller.toml` 只留 `[main]`（不設 `default_mode`），角色就跟著 Type-C。 |
 | 補丁／套件 | 目前只改在手機上；發布時要寫進 device 套件。 |
-| 驗證 | 12-17 擴充座插著重開一次：角色維持 host、裝置都在、沒有 HC died。`unudhcpd` 照常啟動；接電腦的 USB 網路尚未重測。 |
+| 驗證 | 12-17 擴充座插著重開一次：角色維持 host、裝置都在、沒有 HC died。接 Mac 自動切成 device，`usb0` 取得 172.16.42.1、Mac 取得 172.16.42.2，可以 ping 與 SSH。 |
 | 上游查證 | usb-signaller [#43](https://codeberg.org/DylanVanAssche/usb-signaller/issues/43)：作者維持 `default_mode` 的行為並建議拿掉它，回報者在 OnePlus 6 驗證可行。 |
 
 ## 試過但不採用的做法
