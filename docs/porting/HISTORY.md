@@ -202,6 +202,7 @@
 | 12-16 | temp/libva-v4l2_request | 99991.2_git20261205-r3（未發布） | 取代 r2：多支影片同播時 r2 仍全綠。改為解碼器直接寫入已匯出的緩衝區（DMABUF 匯入）；同播、換片、中途換解析度以畫面內容驗證；pmaports 分支 `begonia-libva-export` ab45d90a76 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)「Chromium」 |
 | 12-16 | temp/mesa | 999926.3.2-r1（未發布） | Chromium 硬解時重複顯示最初不到一秒的畫面：重用的 MM21 緩衝區沒有重新轉換。綁定貼圖時更新；以幀編號影片驗證；pmaports 分支 `begonia-libva-export` 3861a8d289 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)「Chromium」 |
 | 12-16 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r9（未發布） | 電池溫度分段降流與停充、9 V 2 A PD、ICHG 2.5 A（補丁 0238～0242，含 r8 編碼器）；溫度分段與 9 V 協商已實測，低電量大電流未測；pmaports 分支 `begonia-charge` a18638bd9c | [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md) |
+| 12-16 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r10（未發布） | 編碼器輸出緩衝區溢位不再印 err、重編次數減半（補丁 0243、0244）；pmaports 分支 `begonia-charge` 28902d8498 | [docs/33](../33-影片硬體編碼上機-2026-12-15.md)「注意事項」 |
 
 ## 試過但不採用的做法
 

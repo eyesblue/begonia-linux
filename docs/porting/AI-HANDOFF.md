@@ -74,7 +74,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 
 完整清單在 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的「全專案未解決與待確認清單」。較重要的：
 
-- **充電 r9 部分實測**（2026-12-16）：手機已改裝 kernel 7.4_rc5-r9（溫度分段＋9 V 2 A，含 r8 編碼器），pmaports `begonia-charge` a18638bd9c、kernel 分支 `begonia-7.4-charge`（VM `~/nura/eval/wt-venc`）；9 V 協商與拔插已通過，剩低電量大電流、換回電腦 USB、一般 5 V 充電器、OTG，步驟見 [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md)。維護者已決定編碼器放進下次發布。第 8 節寫的手機版本以本條為準。
+- **充電 r9 部分實測**（2026-12-16）：手機已改裝 kernel 7.4_rc5-r10（r9 的溫度分段＋9 V 2 A、r8 編碼器，加上編碼器溢位修正），pmaports `begonia-charge` 28902d8498、kernel 分支 `begonia-7.4-charge`（VM `~/nura/eval/wt-venc`）；9 V 協商與拔插已通過，剩低電量大電流、換回電腦 USB、一般 5 V 充電器、OTG，步驟見 [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md)。維護者已決定編碼器放進下次發布。第 8 節寫的手機版本以本條為準。
 - **待決定是否發布**（2026-12-16，見第 8 節）：`temp/libva-v4l2_request` r3（Chromium 硬解，可單獨發布，等維護者驗收）；kernel 7.4_rc5-r8（影片編碼器，實驗）。下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
 - **`begonia-7.4` 分支缺 r3**（kconfig 9 項、`MODULE_SIG`），r4 起 config checksum 對不上，無法建置；改動請從 `begonia-release` 開分支。
 - **測試手機**：v0.1.3 刷機後，再裝回維護者自用的遠端桌面（noVNC `xfce-remote`、RustDesk `xfce-x11-remote`）與酷音；這些只在測試機，不進 pmaports、不在發布內容（docs/32 第 9、9a 節）。Waydroid 方案已放棄。
@@ -109,7 +109,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 **待決定**：
 1. 維護者已驗收 Chromium 播 YouTube（12-16），先積著，等維護者說發布。發布時 libva r3 和 `temp/mesa` r1 一起（不要發布 r2：多支影片同播會全綠；只動 libva；發布前要決定是否同時帶 Chromium 的使用說明：YouTube 要擋 AV1）。
 2. 影片編碼器 r8 是否併入發布（docs/33；限制：上限 1080p，超過會被驅動改成 1920×1088 而不報錯；只有 CBR）。
-3. dmesg 的 `mtk-vcodec-enc … irq status 0x8` 已查明：輸出緩衝區裝不下，驅動提高 QP 重編後成功，畫面不掉格（docs/33「注意事項」）。待維護者決定是否修正（訊息降為 debug、減少重編次數）。
+3. dmesg 的 `mtk-vcodec-enc … irq status 0x8`：已查明並在 r10 修正（docs/33「注意事項」）。
 
 **Chromium 硬解還沒測的部分**：維護者實際使用、YouTube 長時間播放與自動切換畫質（測試用的未登入設定檔約 45 秒就被 YouTube 中斷，關硬解也一樣）。本機影片的同播、換解析度、5 分鐘連續播放已通過（docs/31）。驗證時要看畫面內容，不能只看中斷數：r2 就是數字正常但全綠；r3 顏色正確但顯示舊幀，所以要用印有幀編號的影片核對（手機 `~/vdec/cnt.html`、`cnt-*`）。
 **修正先積著（維護者 12-16 決定）**：修正以測試版裝上手機給維護者測，正確就積著；維護者說要發布時才合併建一次正式套件。

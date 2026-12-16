@@ -1,0 +1,247 @@
+From 28902d8498236a7d33633a25553e93e100ee4a08 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Wed, 16 Dec 2026 21:13:37 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: fewer runs for a full
+ encoder buffer (7.4_rc5-r10)
+
+0243: a full bitstream buffer is handled by coding the picture again, do not
+print it as an error. 0244: raise the QP faster in that case.
+
+Own code on top of 0233-0235: the mainline mtk-vcodec encoder leaves this to
+the VPU/SCP firmware, which MT6785 does not use here.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...codec-enc-do-not-report-a-full-bitst.patch |  74 ++++++++++++
+ ...codec-enc-raise-the-QP-faster-for-a-.patch | 108 ++++++++++++++++++
+ .../APKBUILD                                  |   6 +-
+ 3 files changed, 187 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch
+new file mode 100644
+index 0000000000..86dc45f569
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch
+@@ -0,0 +1,74 @@
++From 2781a341a6f712ac5cda5d8395d1312cedc18411 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 16 Dec 2026 21:12:41 +0800
++Subject: [PATCH 243/244] media: mediatek: vcodec: enc: do not report a full
++ bitstream buffer as an error
++
++A picture that does not fit into the bitstream buffer is coded again with a
++higher QP, this is part of the normal operation when a quiet stream changes
++to detailed content. Print it as a debug message. A picture that does not
++fit in the end is still reported by the encode worker.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mediatek/vcodec/encoder/venc/venc_h264_reg_if.c    | 10 +++++++---
++ .../mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c    | 10 +++++++---
++ 2 files changed, 14 insertions(+), 6 deletions(-)
++
++diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
++index 91b593849c3..f8a8d2b1031 100644
++--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
+++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
++@@ -501,14 +501,18 @@ static int venc_h264_run(struct venc_h264_reg_inst *inst, u32 *bytes,
++ 
++ 	status = ctx->irq_status;
++ 	if (status != MTK_VENC_IRQ_STATUS_FRM) {
++-		mtk_venc_err(ctx, "irq status %#x", status);
+++		/* the caller codes a picture that did not fit again */
+++		if (status & MTK_VENC_IRQ_STATUS_DRAM)
+++			mtk_venc_debug(ctx, "bitstream buffer full");
+++		else
+++			mtk_venc_err(ctx, "irq status %#x", status);
++ 		goto err_stop;
++ 	}
++ 
++ 	*bytes = venc_read(inst, VENC_PIC_BITSTREAM_BYTE_CNT);
++ 	if (*bytes > bs_size) {
++-		mtk_venc_err(ctx, "%u bytes in a buffer of %zu", *bytes,
++-			     bs_size);
+++		mtk_venc_debug(ctx, "%u bytes in a buffer of %zu", *bytes,
+++			       bs_size);
++ 		return -ENOSPC;
++ 	}
++ 
++diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
++index d441d9226c8..560995c44de 100644
++--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
+++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
++@@ -676,7 +676,11 @@ static int venc_hevc_run(struct venc_hevc_reg_inst *inst, u32 *bytes,
++ 
++ 	status = ctx->irq_status;
++ 	if (status != MTK_VENC_IRQ_STATUS_FRM) {
++-		mtk_venc_err(ctx, "irq status %#x", status);
+++		/* the caller codes a picture that did not fit again */
+++		if (status & MTK_VENC_IRQ_STATUS_DRAM)
+++			mtk_venc_debug(ctx, "bitstream buffer full");
+++		else
+++			mtk_venc_err(ctx, "irq status %#x", status);
++ 		ret = status & MTK_VENC_IRQ_STATUS_DRAM ? -ENOSPC : -EIO;
++ 		goto err_stop;
++ 	}
++@@ -685,8 +689,8 @@ static int venc_hevc_run(struct venc_hevc_reg_inst *inst, u32 *bytes,
++ 	venc_write(inst, VENC_HEVC_TOOLS, 0);
++ 	venc_write(inst, VENC_CFG_0EC, 0);
++ 	if (*bytes > bs_size) {
++-		mtk_venc_err(ctx, "%u bytes in a buffer of %zu", *bytes,
++-			     bs_size);
+++		mtk_venc_debug(ctx, "%u bytes in a buffer of %zu", *bytes,
+++			       bs_size);
++ 		return -ENOSPC;
++ 	}
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
+new file mode 100644
+index 0000000000..d8a8229210
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
+@@ -0,0 +1,108 @@
++From 0b3e92d88071852bc83aa90e07aed2c230129b13 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 16 Dec 2026 21:12:42 +0800
++Subject: [PATCH 244/244] media: mediatek: vcodec: enc: raise the QP faster for
++ a picture that does not fit
++
++A change from quiet to detailed content starts at the minimum QP, and each
++run with six QP steps more takes as long as a picture. Start with twelve
++steps and raise the step with every run of the same picture: at the default
++minimum QP of 10 a noise picture takes one more run instead of two.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mediatek/vcodec/encoder/venc/venc_h264_reg_if.c |  5 +++--
++ .../mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c |  5 +++--
++ .../mediatek/vcodec/encoder/venc/venc_reg_common.c  | 13 ++++++++-----
++ .../mediatek/vcodec/encoder/venc/venc_reg_common.h  |  2 +-
++ 4 files changed, 15 insertions(+), 10 deletions(-)
++
++diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
++index f8a8d2b1031..a10457b165e 100644
++--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
+++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
++@@ -589,7 +589,7 @@ static int venc_h264_encode_frame(struct venc_h264_reg_inst *inst,
++ 		if (ret != -ENOSPC || !inst->rc.enabled ||
++ 		    qp >= inst->rc.max_qp || i + 1 >= VENC_H264_OVERFLOW_RUNS)
++ 			break;
++-		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
+++		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8, i);
++ 		mtk_venc_debug(ctx, "frame %u QP %d does not fit %zu bytes",
++ 			       inst->frame_idx, qp, bs_size);
++ 	}
++@@ -598,7 +598,8 @@ static int venc_h264_encode_frame(struct venc_h264_reg_inst *inst,
++ 		/* nothing coded: the next picture uses the same reference */
++ 		inst->idr_idx = idr_idx;
++ 		if (ret == -ENOSPC)
++-			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
+++			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8,
+++					     i);
++ 		return ret;
++ 	}
++ 
++diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
++index 560995c44de..10b10bf4d08 100644
++--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
+++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
++@@ -773,7 +773,7 @@ static int venc_hevc_encode_frame(struct venc_hevc_reg_inst *inst,
++ 		if (ret != -ENOSPC || !inst->rc.enabled ||
++ 		    qp >= inst->rc.max_qp || i + 1 >= VENC_HEVC_OVERFLOW_RUNS)
++ 			break;
++-		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
+++		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8, i);
++ 		mtk_venc_debug(ctx, "frame %u QP %d does not fit %zu bytes",
++ 			       inst->frame_idx, qp, bs_size);
++ 	}
++@@ -783,7 +783,8 @@ static int venc_hevc_encode_frame(struct venc_hevc_reg_inst *inst,
++ 		inst->idr_idx = idr_idx;
++ 		inst->idr_alt = idr_alt;
++ 		if (ret == -ENOSPC)
++-			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
+++			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8,
+++					     i);
++ 		return ret;
++ 	}
++ 
++diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.c
++index 3450e845d73..80abe52a848 100644
++--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.c
+++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.c
++@@ -261,15 +261,18 @@ void venc_reg_rc_update(struct venc_reg_rc *rc, bool intra, int qp, u32 bits)
++ 
++ /*
++  * The picture coded with @qp did not fit into @max_bits: its complexity is
++- * at least QP + 6 * log2(@max_bits). Taken as the complexity of its kind,
++- * the next QP for that kind is planned for half the buffer, six steps
++- * higher.
+++ * at least QP + 6 * log2(@max_bits). Planned for half the buffer this gives
+++ * a QP six steps higher. How far off the complexity is remains unknown, so
+++ * the first run of a picture, @run 0, adds six steps to that and every
+++ * further run six more.
+++ * A picture that fills the buffer is many times the share of a picture of
+++ * the bitrate, the bit target asks for a higher QP as well.
++  */
++ void venc_reg_rc_overflow(struct venc_reg_rc *rc, bool intra, int qp,
++-			  u32 max_bits)
+++			  u32 max_bits, unsigned int run)
++ {
++ 	enum venc_reg_kind kind = intra ? VENC_REG_KIND_I : VENC_REG_KIND_P;
++-	s32 cplx = qp * RC_QP_ONE + rc_log(max_bits);
+++	s32 cplx = (qp + 6 * (s32)(run + 1)) * RC_QP_ONE + rc_log(max_bits);
++ 
++ 	if (!rc->cplx_valid[kind] || rc->cplx[kind] < cplx)
++ 		rc->cplx[kind] = cplx;
++diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.h b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.h
++index 5f55368eef1..6c540eca98b 100644
++--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.h
+++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.h
++@@ -92,6 +92,6 @@ int venc_reg_rc_qp(struct venc_reg_rc *rc, bool intra, bool all_intra,
++ 		   u32 max_bits);
++ void venc_reg_rc_update(struct venc_reg_rc *rc, bool intra, int qp, u32 bits);
++ void venc_reg_rc_overflow(struct venc_reg_rc *rc, bool intra, int qp,
++-			  u32 max_bits);
+++			  u32 max_bits, unsigned int run);
++ 
++ #endif /* _VENC_REG_COMMON_H_ */
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 47e794d5b4..35841a802d 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4_rc5
+-pkgrel=9
++pkgrel=10
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -289,6 +289,8 @@ source="
+ 	0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
+ 	0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
+ 	0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
++	0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch
++	0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -567,4 +569,6 @@ acb3ea7d9aeaf7489c311be217165874f51b7214b1ac14a2a4626e5553d7bceb34d88b76e623f72f
+ 4a6ea64cce86862bfffd65c60ecf59ff55b2070c879f518051c056e5f85a86615a08e09d9f0313135ad793e5aacf3864e5275153f5b8b139fee3f0cb0575d5ec  0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
+ 74212dd4a79f3164f8070508a1ec10337ba1a3c95da9d92518ea5511f7d18fbec78e43b7d24c6a47421b47e33db6ccb46efb7c91ad141354c3652799d2c8f70f  0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
+ 5754b776baa0f56ceb3f4ec1555589af5fd9a9dc884d79fbe5e63528c480fe37c5e227073a257df28df94d062fe69ebbf578b317335c8dd691d47b612410ac6d  0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
++fb1369034e1322e0bed2521a290d8c282db5921d8f9f9029b89bd5b2357435274fecb0776f927371fdc0616ef34b075489aa4f5a82f567ded54a1e6d9d93f927  0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch
++86538751a6c9a7a0dd02e04ca532ab02a90407c9df96eb58d2e49cb92a23bfd159ef306c5f5947fb4c8aeeee6e8799e58765bd7557a2d43c39e6e7796b95fdb4  0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
+ "
+-- 
+2.43.0
+
