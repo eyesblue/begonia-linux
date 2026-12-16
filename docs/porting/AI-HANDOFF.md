@@ -74,7 +74,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 
 完整清單在 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的「全專案未解決與待確認清單」。較重要的：
 
-- **充電 r9 部分實測**（2026-12-16）：手機 12-17 已改裝 kernel 7.4_rc5-r11（r10＋0245 電量內阻、0246 OTG 喚醒，pmaports 4460353976）；r10 內容為（r9 的溫度分段＋9 V 2 A、r8 編碼器，加上編碼器溢位修正），pmaports `begonia-charge` 28902d8498、kernel 分支 `begonia-7.4-charge`（VM `~/nura/eval/wt-venc`）；9 V 協商、拔插、大電流與溫度已通過；電量百分比失準已在 r11 修正但未完整實測；OTG 兩個問題見 USB-13、USB-14（後者的 usb-signaller 設定只在手機上，發布時要進 device 套件）；OTG 休眠中插入已通過；換接電腦 USB 已通過；剩長時間電量觀察、一般 5 V 充電器，步驟見 [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md)。維護者已決定編碼器放進下次發布。第 8 節寫的手機版本以本條為準。
+- **充電 r9 部分實測**（2026-12-16）：手機 12-17 已改裝 kernel 7.4_rc5-r11（r10＋0245 電量內阻、0246 OTG 喚醒，pmaports 4460353976）；r10 內容為（r9 的溫度分段＋9 V 2 A、r8 編碼器，加上編碼器溢位修正），pmaports `begonia-charge` 28902d8498、kernel 分支 `begonia-7.4-charge`（VM `~/nura/eval/wt-venc`）；9 V 協商、拔插、大電流與溫度已通過；電量百分比失準已在 r11 修正但未完整實測；OTG 兩個問題見 USB-13、USB-14（後者的 usb-signaller 設定只在手機上，發布時要進 device 套件）；OTG 休眠中插入已通過；換接電腦 USB 已通過；剩長時間電量觀察、BC1.2 的 DCP 判定（接過一個充電器只判成非標準、500 mA）、一般 5 V 充電器，步驟見 [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md)。維護者已決定編碼器放進下次發布。第 8 節寫的手機版本以本條為準。
 - **待決定是否發布**（2026-12-16，見第 8 節）：`temp/libva-v4l2_request` r3（Chromium 硬解，可單獨發布，等維護者驗收）；kernel 7.4_rc5-r8（影片編碼器，實驗）。下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
 - **`begonia-7.4` 分支缺 r3**（kconfig 9 項、`MODULE_SIG`），r4 起 config checksum 對不上，無法建置；改動請從 `begonia-release` 開分支。
 - **測試手機**：v0.1.3 刷機後，再裝回維護者自用的遠端桌面（noVNC `xfce-remote`、RustDesk `xfce-x11-remote`）與酷音；這些只在測試機，不進 pmaports、不在發布內容（docs/32 第 9、9a 節）。Waydroid 方案已放棄。
