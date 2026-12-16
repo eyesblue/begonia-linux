@@ -613,6 +613,7 @@ static enum power_supply_property mt6360_charger_properties[] = {
 struct mt6360_tcpc_current {
 	struct device_node *np;
 	int current_max;
+	bool pd;
 };
 
 static int mt6360_chg_tcpc_current(struct power_supply *psy, void *data)
@@ -625,6 +626,8 @@ static int mt6360_chg_tcpc_current(struct power_supply *psy, void *data)
 
 	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_CURRENT_MAX, &val))
 		tc->current_max = val.intval;
+	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_USB_TYPE, &val))
+		tc->pd = val.intval != POWER_SUPPLY_USB_TYPE_C;
 
 	return 1;
 }
@@ -654,7 +657,8 @@ static void mt6360_chg_aicr_work(struct work_struct *work)
 
 	if (tc.np) {
 		power_supply_for_each_psy(&tc, mt6360_chg_tcpc_current);
-		aicr = max(aicr, tc.current_max);
+		/* A PD contract is binding, whatever BC1.2 found at 5 V */
+		aicr = tc.pd ? tc.current_max : max(aicr, tc.current_max);
 	}
 
 	val.intval = min(aicr, MT6360_AICR_MAX);
