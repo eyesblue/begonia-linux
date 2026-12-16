@@ -26,9 +26,10 @@ properties:
   io-channels:
     maxItems: 1
     description:
-      Battery temperature. Charging is stopped outside the alert-celsius
-      range of the monitored battery, for boards where the battery
-      thermistor is not on the charger TS pin.
+      Battery temperature, for boards where the battery thermistor is not on
+      the charger TS pin. Charging is reduced outside the alert-celsius range
+      of the monitored battery and stopped outside operating-range-celsius
+      (or outside alert-celsius if there is no operating range).
 
   io-channel-names:
     const: battery-temp
