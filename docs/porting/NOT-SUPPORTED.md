@@ -207,7 +207,7 @@
 | 驗證 | — |
 | 決定 | 2026-12-07 使用者決定不做（docs/21），docs/24 記為「獨立成一個專案處理」。 |
 | 若要做 | 另開 worktree（先確認空間，見 AGENTS.md），先帶 larb2（VDEC）、larb3（VENC）、larb6 節點與 VDEC 電源域時脈名稱的前置 commit（`M4U_PORT_VDEC_*` 已有），cherry-pick masterxq 的解碼器、只開解碼器，用 `v4l2-ctl`、GStreamer `v4l2slh264dec` 測 H.264，再評估 libva fork 打包。mmsys／mutex 修改與 kernel 7.3.7-r5 的顯示交接重疊，要重測開機閃爍；Firefox 只走 VA-API，RDD 沙箱能否開 `/dev/video*`、`/dev/media*` 未確認。不採用：反編譯原廠 vpud／`libvcodecdrv.so` 等約 3 MB 閉源函式庫（工程量大且有授權問題）。 |
-| 狀態 | 2026-12-11 使用者改為要做；v0.1.2（2026-12-12）發布：kernel 7.4_rc5-r5 解碼器、`temp/libva-v4l2_request`、`temp/mesa`（Panfrost MTK tiled 修正）、device 7-r30／r31（mpv 預設硬解、預設播放器）。未解：Firefox RDD 沙箱、GStreamer GL 解 tile shader 上游錯誤、Parole（Xv）CPU 解 tile、10-bit HEVC 未測。 |
+| 狀態 | 2026-12-11 使用者改為要做；v0.1.2（2026-12-12）發布：kernel 7.4_rc5-r5 解碼器、`temp/libva-v4l2_request`、`temp/mesa`（Panfrost MTK tiled 修正）、device 7-r30／r31（mpv 預設硬解、預設播放器）。2026-12-16 `temp/libva-v4l2_request` r2 修正 Chromium 綠畫面（Chromium 硬解可用，未發布）。未解：Firefox RDD 沙箱、GStreamer GL 解 tile shader 上游錯誤、Parole（Xv）CPU 解 tile、10-bit HEVC 未測。 |
 | 原始紀錄 | [docs/21](../21-影片硬體解碼評估-2026-12-04.md)、[docs/24](../24-周邊收尾-2026-12-05.md) 第十一節、[docs/31](../31-影片硬體解碼上機-2026-12-11.md)（kernel 解碼器、VA-API、Mesa 修正、mpv 預設、發布） |
 
 ### NS-12 Waydroid（Rust binder）
@@ -278,7 +278,7 @@
 | r5 開機交接空檔 | 顯示 | 現象已消失，機制未解釋 | [docs/20](../20-開機黑屏-2026-12-03.md) 第八、九節 |
 | `-x11` 子套件寫死 `card1` | 使用者空間（UI-12） | 前提是 simpledrm 先註冊；順序改變會 `no screens found` | [docs/20](../20-開機黑屏-2026-12-03.md) 第十節 |
 | late IOMMU probe at driver bind WARN | 顯示 | docs/17 記為未解決，後續文件未再提及（未確認現況） | [docs/17](../17-參考原廠補齊硬體-2026-12-02.md) |
-| 影片硬體解碼：Firefox、Parole／GStreamer | 影片（NS-11） | Firefox 被 RDD 沙箱擋（bug 2080696）；GStreamer GL 解 tile shader 上游錯誤、Mesa 未列 MTK modifier；Parole 走 Xv 只能 CPU 解 tile | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
+| 影片硬體解碼：Firefox、Parole／GStreamer | 影片（NS-11） | Firefox 被 RDD 沙箱擋（bug 2080696）；GStreamer GL 解 tile shader 上游錯誤（Mesa 有列 MTK modifier 但為 external-only，GStreamer 協商影響未確認）；Parole 走 Xv 只能 CPU 解 tile | [docs/31](../31-影片硬體解碼上機-2026-12-11.md) |
 | GPU `js fault DATA_INVALID_FAULT` | 顯示／GPU | 只出現一次，glmark2 全套無法重現 | [docs/24](../24-周邊收尾-2026-12-05.md) 第八節 |
 | 9 V 快充、SMB1351 驅動 | 充電；本頁 NS-09 | 上游無驅動，最後手段 | [docs/09](../09-充電電流-2026-12-01.md)、[docs/24](../24-周邊收尾-2026-12-05.md) |
 | 充電待測：低電量大電流、SDP 回 500 mA、充滿顯示 100%／Full | 充電 | 待使用者在場；文件只見 93%、77% 量測 | [docs/09](../09-充電電流-2026-12-01.md)、[docs/14](../14-已知問題第二輪-2026-12-01.md) |

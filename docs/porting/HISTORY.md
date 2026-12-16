@@ -198,6 +198,7 @@
 | 12-13 | device-xiaomi-begonia | 7-r36（v0.1.3） | 系統日誌預設只存記憶體（`Storage=volatile`、`RuntimeMaxUse=32M`），新增 `begonia-persistent-log on|off|status`；寫 1 行日誌由 10～21 MB 降到與待機相同；比照 Z01R 14-r53；pmaports `93b7b3ac4f` | [USERSPACE](USERSPACE.md) UI-22 |
 | 12-13 | （發布） | v0.1.3 | 預製映像（kernel 7.4_rc5-r7、device 7-r36）。CSOT 刷測：rootfs 擴展到 50.2G、無失敗服務、日誌存記憶體、Wi-Fi、`apk update` 讀到套件庫、`apk upgrade -s` 無變動；`begonia/kernel` 加上 0232 的 commit | [RELEASE](../RELEASE.md) |
 | 12-15 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r8（實驗，未發布） | 無韌體影片編碼器（masterxq 移植，補丁 0233～0237）：H.264／HEVC 720p／1080p 實機驗證，1080p 20/20；4K 不可用；pmaports 分支 `begonia-venc` 461d59c7f1 | [docs/33](../33-影片硬體編碼上機-2026-12-15.md) |
+| 12-16 | temp/libva-v4l2_request | 99991.2_git20261205-r2（未發布） | 解碼前匯出的畫面直接綁定真正的解碼緩衝區：Chromium 159 硬解畫面由全綠變正確（H.264／HEVC／VP9、YouTube VP9 720p60）；ffmpeg MD5 不變；pmaports 分支 `begonia-libva-export` 658527f899 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)「Chromium」 |
 
 ## 試過但不採用的做法
 
