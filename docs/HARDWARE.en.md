@@ -30,7 +30,7 @@ Status symbols: ✅ works and tested · ⚠️ partly works or has known issues 
 | microSD | — | MSDC1 (mmc0) | mtk-msdc | ✅ | UHS-I SDR104 |
 | Internal storage | UFS | — | ufshcd-mtk | ✅ | |
 | Charger / Type-C | MT6360 | i2c-4 0x34 | mt6360_charger, tcpci_mt6360 | ✅ | 5 V only; charging stops outside 0 to 50 °C |
-| Second charger chip | SMB1351 | i2c-8 0x1d | none | ❌ | No upstream driver; 9 V fast charging not supported |
+| Second charger chip | SMB1351 | i2c-8 0x1d | none | ❌ | No upstream driver |
 | Battery level | MT6359 AUXADC | — | generic-adc-battery, adc-battery-helper | ✅ | Estimated from voltage and current |
 | Temperature | LVTS, battery/charger NTC | — | lvts_thermal, generic-adc-thermal | ✅ | 19 thermal zones; throttling at battery 45 °C |
 | Notification LED | MT6360 | — | leds-mt6360 | ✅ | |

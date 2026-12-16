@@ -74,6 +74,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 
 完整清單在 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的「全專案未解決與待確認清單」。較重要的：
 
+- **充電 r9 待實測**（2026-12-16）：手機已改裝 kernel 7.4_rc5-r9（溫度分段＋9 V 2 A，含 r8 編碼器），pmaports `begonia-charge` a18638bd9c、kernel 分支 `begonia-7.4-charge`（VM `~/nura/eval/wt-venc`）；剩插 PD 充電頭測試，步驟見 [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md)。維護者已決定編碼器放進下次發布。第 8 節寫的手機版本以本條為準。
 - **待決定是否發布**（2026-12-16，見第 8 節）：`temp/libva-v4l2_request` r3（Chromium 硬解，可單獨發布，等維護者驗收）；kernel 7.4_rc5-r8（影片編碼器，實驗）。下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
 - **`begonia-7.4` 分支缺 r3**（kconfig 9 項、`MODULE_SIG`），r4 起 config checksum 對不上，無法建置；改動請從 `begonia-release` 開分支。
 - **測試手機**：v0.1.3 刷機後，再裝回維護者自用的遠端桌面（noVNC `xfce-remote`、RustDesk `xfce-x11-remote`）與酷音；這些只在測試機，不進 pmaports、不在發布內容（docs/32 第 9、9a 節）。Waydroid 方案已放棄。

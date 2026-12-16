@@ -30,7 +30,7 @@
 | microSD | — | MSDC1（mmc0） | mtk-msdc | ✅ | UHS-I SDR104 |
 | 內部儲存 | UFS | — | ufshcd-mtk | ✅ | |
 | 充電器／Type-C | MT6360 | i2c-4 0x34 | mt6360_charger、tcpci_mt6360 | ✅ | 僅 5 V；0～50 °C 以外停充 |
-| 第二充電晶片 | SMB1351 | i2c-8 0x1d | 無 | ❌ | 上游無驅動，9 V 快充不支援 |
+| 第二充電晶片 | SMB1351 | i2c-8 0x1d | 無 | ❌ | 上游無驅動 |
 | 電池電量 | MT6359 AUXADC | — | generic-adc-battery、adc-battery-helper | ✅ | 由電壓電流推估 |
 | 溫度 | LVTS、電池／充電 NTC | — | lvts_thermal、generic-adc-thermal | ✅ | 19 個溫度區；電池 45 °C 降頻 |
 | 通知燈 | MT6360 | — | leds-mt6360 | ✅ | |

@@ -1,0 +1,693 @@
+From a18638bd9cb82f9f8e7f8cc3c16e96dd6699feba Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Wed, 16 Dec 2026 17:57:22 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: 9 V USB PD, temperature
+ dependent charging (7.4_rc5-r9)
+
+Includes the r8 video encoder. 0238 is the upstream MIVR fix (0f281bc667fd).
+0239-0241: charge limits by battery temperature, 9 V 2 A PD sink, 2.5 A.
+0242: with a PD contract never draw more than the negotiated current.
+
+Upstream searched: power_supply core (has the alert limit fields, no DT
+properties), ab8500, bq256xx, smb347 (JEITA in the charger); no generic
+software JEITA, no SMB1351 driver. Limits from the vendor begonia kernel.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...360_charger-Set-the-input-voltage-li.patch |  48 +++
+ ...e-read-the-alert-temperature-charge-.patch |  62 +++
+ ...360_charger-reduce-charging-of-a-coo.patch | 364 ++++++++++++++++++
+ ...ek-begonia-9-V-USB-PD-and-charge-lim.patch |  73 ++++
+ ...360_charger-do-not-exceed-the-USB-PD.patch |  49 +++
+ .../APKBUILD                                  |  12 +-
+ 6 files changed, 607 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0238-power-supply-mt6360_charger-Set-the-input-voltage-li.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0239-power-supply-core-read-the-alert-temperature-charge-.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0238-power-supply-mt6360_charger-Set-the-input-voltage-li.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0238-power-supply-mt6360_charger-Set-the-input-voltage-li.patch
+new file mode 100644
+index 0000000000..af2b499b62
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0238-power-supply-mt6360_charger-Set-the-input-voltage-li.patch
+@@ -0,0 +1,48 @@
++From 4b37e12f1f34ab8b02d567f988303ed3e2563493 Mon Sep 17 00:00:00 2001
++From: Rui Cao <i@udp0.com>
++Date: Sat, 7 Nov 2026 19:09:36 +0800
++Subject: [PATCH 238/242] power: supply: mt6360_charger: Set the input voltage
++ limit in CHG_CTRL6
++
++mt6360_charger_set_mivr() updates the MIVR field (bits 7:1) of
++CHG_CTRL3, but MIVR lives in CHG_CTRL6, where mt6360_charger_get_mivr()
++reads it and MediaTek's own MT6360 charger driver writes it. CHG_CTRL3
++holds the input current limit (AICR, bits 7:2) instead.
++
++Writing input_voltage_limit therefore never changed the voltage limit
++and replaced the input current limit with the MIVR selector: 4.5 V, for
++example, set AICR to 250 mA.
++
++Write the MIVR field of CHG_CTRL6.
++
++Tested on a Redmi Note 13 5G (MT6833 with an MT6360): with this change,
++writing 4.6 V to input_voltage_limit only moves CHG_CTRL6 from 0x0d to
++0x0f and reads back as 4.6 V, while CHG_CTRL3 stays at 0x72 and
++input_current_limit at 1.5 A.
++
++Fixes: 0402e8ebb8b8 ("power: supply: mt6360_charger: add MT6360 charger support")
++Cc: stable@vger.kernel.org
++Signed-off-by: Rui Cao <i@udp0.com>
++Reviewed-by: AngeloGioacchino Del Regno <angelogioacchino.delregno@collabora.com>
++Link: https://patch.msgid.link/20261107-mt6360-charger-mivr-v1-1-ae6fcfb21bb9@udp0.com
++Signed-off-by: Sebastian Reichel <sebastian.reichel@collabora.com>
++---
++ drivers/power/supply/mt6360_charger.c | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
++index 744cf67fafd..175634b9597 100644
++--- a/drivers/power/supply/mt6360_charger.c
+++++ b/drivers/power/supply/mt6360_charger.c
++@@ -433,7 +433,7 @@ static int mt6360_charger_set_mivr(struct mt6360_chg_info *mci,
++ 
++ 	linear_range_get_selector_within(&mt6360_chg_range[MT6360_RANGE_VMIVR], val->intval, &sel);
++ 	return regmap_update_bits(mci->regmap,
++-				  MT6360_PMU_CHG_CTRL3,
+++				  MT6360_PMU_CHG_CTRL6,
++ 				  MT6360_VMIVR_MASK,
++ 				  sel << MT6360_VMIVR_SHFT);
++ }
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0239-power-supply-core-read-the-alert-temperature-charge-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0239-power-supply-core-read-the-alert-temperature-charge-.patch
+new file mode 100644
+index 0000000000..32b39fd006
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0239-power-supply-core-read-the-alert-temperature-charge-.patch
+@@ -0,0 +1,62 @@
++From 6b8dab8da3d6dab65c9433ee52a1b5652a3a7f8c Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 16 Dec 2026 17:56:22 +0800
++Subject: [PATCH 239/242] power: supply: core: read the alert temperature
++ charge limits
++
++struct power_supply_battery_info already has the charge current and
++voltage to use outside the alert-celsius range (ab8500 fills them from
++built-in data), but there is no way to describe them in a simple-battery
++node. Add the properties.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../devicetree/bindings/power/supply/battery.yaml    | 12 ++++++++++++
++ drivers/power/supply/power_supply_core.c             |  8 ++++++++
++ 2 files changed, 20 insertions(+)
++
++diff --git a/Documentation/devicetree/bindings/power/supply/battery.yaml b/Documentation/devicetree/bindings/power/supply/battery.yaml
++index 9575ee1491b..4c9c7c8a107 100644
++--- a/Documentation/devicetree/bindings/power/supply/battery.yaml
+++++ b/Documentation/devicetree/bindings/power/supply/battery.yaml
++@@ -128,6 +128,18 @@ properties:
++       - description: alert when battery temperature is lower than this value
++       - description: alert when battery temperature is higher than this value
++ 
+++  alert-low-temp-charge-current-microamp:
+++    description: maximum charge current below the alert-celsius range
+++
+++  alert-low-temp-charge-voltage-microvolt:
+++    description: maximum charge voltage below the alert-celsius range
+++
+++  alert-high-temp-charge-current-microamp:
+++    description: maximum charge current above the alert-celsius range
+++
+++  alert-high-temp-charge-voltage-microvolt:
+++    description: maximum charge voltage above the alert-celsius range
+++
++   # The volt-drop* -properties describe voltage-drop for a battery, described
++   # as VDROP in:
++   # https://patentimages.storage.googleapis.com/6c/f5/17/c1d901c220f6a9/US20150032394A1.pdf
++diff --git a/drivers/power/supply/power_supply_core.c b/drivers/power/supply/power_supply_core.c
++index 1cc203f2780..8d7be2d7f9c 100644
++--- a/drivers/power/supply/power_supply_core.c
+++++ b/drivers/power/supply/power_supply_core.c
++@@ -869,6 +869,14 @@ int power_supply_get_battery_info(struct power_supply *psy,
++ 		info->temp_min = min_max[0];
++ 		info->temp_max = min_max[1];
++ 	}
+++	fwnode_property_read_u32(fwnode, "alert-low-temp-charge-current-microamp",
+++				 &info->alert_low_temp_charge_current_ua);
+++	fwnode_property_read_u32(fwnode, "alert-low-temp-charge-voltage-microvolt",
+++				 &info->alert_low_temp_charge_voltage_uv);
+++	fwnode_property_read_u32(fwnode, "alert-high-temp-charge-current-microamp",
+++				 &info->alert_high_temp_charge_current_ua);
+++	fwnode_property_read_u32(fwnode, "alert-high-temp-charge-voltage-microvolt",
+++				 &info->alert_high_temp_charge_voltage_uv);
++ 
++ 	len = fwnode_property_count_u32(fwnode, "ocv-capacity-celsius");
++ 	if (len < 0 && len != -EINVAL) {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
+new file mode 100644
+index 0000000000..da2e3c316c
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
+@@ -0,0 +1,364 @@
++From fbe9a67e4c2869a4760b0dedddc9275b5e424c65 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 16 Dec 2026 17:56:24 +0800
++Subject: [PATCH 240/242] power: supply: mt6360_charger: reduce charging of a
++ cool or warm battery
++
++So far charging was only stopped outside the alert-celsius range. Reduce
++the charge current and voltage outside that range instead and stop outside
++operating-range-celsius (without one the alert range stays the limit).
++
++Also stop charging when the thermistor can no longer be read, do not report
++a battery as full when charging ended at a reduced voltage, and use the
++reduced current while suspended, when the temperature is not polled.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../bindings/power/supply/mt6360_charger.yaml |   7 +-
++ drivers/power/supply/mt6360_charger.c         | 217 +++++++++++++++---
++ 2 files changed, 188 insertions(+), 36 deletions(-)
++
++diff --git a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
++index 15405a2a4bf..90e0af3ca56 100644
++--- a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
+++++ b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
++@@ -26,9 +26,10 @@ properties:
++   io-channels:
++     maxItems: 1
++     description:
++-      Battery temperature. Charging is stopped outside the alert-celsius
++-      range of the monitored battery, for boards where the battery
++-      thermistor is not on the charger TS pin.
+++      Battery temperature, for boards where the battery thermistor is not on
+++      the charger TS pin. Charging is reduced outside the alert-celsius range
+++      of the monitored battery and stopped outside operating-range-celsius
+++      (or outside alert-celsius if there is no operating range).
++ 
++   io-channel-names:
++     const: battery-temp
++diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
++index 175634b9597..2267630c831 100644
++--- a/drivers/power/supply/mt6360_charger.c
+++++ b/drivers/power/supply/mt6360_charger.c
++@@ -125,6 +125,20 @@ static const struct linear_range mt6360_chg_range[MT6360_RANGE_MAX] = {
++ 	LINEAR_RANGE_IDX(MT6360_RANGE_IEOC, 100000, 0, 0x0F, 50000),
++ };
++ 
+++/* Temperatures in millidegree Celsius, currents in uA, voltages in uV */
+++struct mt6360_chg_temp_limits {
+++	int temp_min;
+++	int temp_alert_min;
+++	int temp_alert_max;
+++	int temp_max;
+++	int ichg;
+++	int cv;
+++	int ichg_cool;
+++	int cv_cool;
+++	int ichg_warm;
+++	int cv_warm;
+++};
+++
++ struct mt6360_chg_info {
++ 	struct device *dev;
++ 	struct regmap *regmap;
++@@ -140,16 +154,17 @@ struct mt6360_chg_info {
++ 	struct delayed_work aicr_work;
++ 	struct device_node *tcpc_np;
++ 	struct notifier_block psy_nb;
++-	/* Battery temperature window for charging (degC), from alert-celsius */
+++	/* Charging limits by battery temperature, from the monitored-battery */
++ 	struct iio_channel *bat_temp;
++ 	struct delayed_work temp_work;
++-	int temp_min;
++-	int temp_max;
+++	struct mt6360_chg_temp_limits lim;
+++	int temp_errors;
++ 	int health;
++ };
++ 
++ #define MT6360_TEMP_POLL_MS	10000
++-#define MT6360_TEMP_HYST	3
+++#define MT6360_TEMP_HYST_MC	3000
+++#define MT6360_TEMP_MAX_ERRORS	3
++ 
++ enum mt6360_iinlmtsel {
++ 	MT6360_IINLMTSEL_AICR_3250 = 0,
++@@ -169,6 +184,14 @@ enum mt6360_pmu_chg_type {
++ 	MT6360_CHG_TYPE_MAX,
++ };
++ 
+++/* Charging is reduced, not stopped, while the battery is cool or warm */
+++static bool mt6360_chg_health_allows_charging(int health)
+++{
+++	return health == POWER_SUPPLY_HEALTH_GOOD ||
+++	       health == POWER_SUPPLY_HEALTH_COOL ||
+++	       health == POWER_SUPPLY_HEALTH_WARM;
+++}
+++
++ static int mt6360_get_chrdet_ext_stat(struct mt6360_chg_info *mci,
++ 					     bool *pwr_rdy)
++ {
++@@ -209,7 +232,7 @@ static int mt6360_charger_get_status(struct mt6360_chg_info *mci,
++ 		status = POWER_SUPPLY_STATUS_DISCHARGING;
++ 		goto out;
++ 	}
++-	if (mci->health != POWER_SUPPLY_HEALTH_GOOD) {
+++	if (!mt6360_chg_health_allows_charging(mci->health)) {
++ 		status = POWER_SUPPLY_STATUS_NOT_CHARGING;
++ 		goto out;
++ 	}
++@@ -227,7 +250,11 @@ static int mt6360_charger_get_status(struct mt6360_chg_info *mci,
++ 		status = POWER_SUPPLY_STATUS_CHARGING;
++ 		break;
++ 	case 0x2:
++-		status = POWER_SUPPLY_STATUS_FULL;
+++		/* Terminated at a reduced voltage: the battery is not full */
+++		if (mci->health == POWER_SUPPLY_HEALTH_GOOD)
+++			status = POWER_SUPPLY_STATUS_FULL;
+++		else
+++			status = POWER_SUPPLY_STATUS_NOT_CHARGING;
++ 		break;
++ 	default:
++ 		ret = -EIO;
++@@ -638,47 +665,100 @@ static void mt6360_chg_aicr_work(struct work_struct *work)
++ 	power_supply_changed(mci->psy);
++ }
++ 
+++static int mt6360_chg_temp_to_health(const struct mt6360_chg_temp_limits *lim,
+++				     int health, int temp)
+++{
+++	const int hyst = MT6360_TEMP_HYST_MC;
+++	bool hot = health == POWER_SUPPLY_HEALTH_OVERHEAT;
+++	bool cold = health == POWER_SUPPLY_HEALTH_COLD;
+++	bool warm = hot || health == POWER_SUPPLY_HEALTH_WARM;
+++	bool cool = cold || health == POWER_SUPPLY_HEALTH_COOL;
+++
+++	if (temp >= lim->temp_max || (hot && temp > lim->temp_max - hyst))
+++		return POWER_SUPPLY_HEALTH_OVERHEAT;
+++	if (temp < lim->temp_min || (cold && temp < lim->temp_min + hyst))
+++		return POWER_SUPPLY_HEALTH_COLD;
+++	if (temp >= lim->temp_alert_max ||
+++	    (warm && temp > lim->temp_alert_max - hyst))
+++		return POWER_SUPPLY_HEALTH_WARM;
+++	if (temp < lim->temp_alert_min ||
+++	    (cool && temp < lim->temp_alert_min + hyst))
+++		return POWER_SUPPLY_HEALTH_COOL;
+++
+++	return POWER_SUPPLY_HEALTH_GOOD;
+++}
+++
+++/* Program the charge current, voltage and enable bit for a health state */
+++static int mt6360_chg_apply_health(struct mt6360_chg_info *mci, int health)
+++{
+++	union power_supply_propval ichg = { .intval = mci->lim.ichg };
+++	union power_supply_propval cv = { .intval = mci->lim.cv };
+++	bool enable = mt6360_chg_health_allows_charging(health);
+++	int ret;
+++
+++	if (health == POWER_SUPPLY_HEALTH_COOL) {
+++		ichg.intval = mci->lim.ichg_cool;
+++		cv.intval = mci->lim.cv_cool;
+++	} else if (health == POWER_SUPPLY_HEALTH_WARM) {
+++		ichg.intval = mci->lim.ichg_warm;
+++		cv.intval = mci->lim.cv_warm;
+++	}
+++
+++	if (enable && ichg.intval > 0) {
+++		ret = mt6360_charger_set_ichg(mci, &ichg);
+++		if (ret)
+++			return ret;
+++	}
+++	if (enable && cv.intval > 0) {
+++		ret = mt6360_charger_set_cv(mci, &cv);
+++		if (ret)
+++			return ret;
+++	}
+++
+++	return regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL2,
+++				  MT6360_CHG_EN_MASK,
+++				  enable ? MT6360_CHG_EN_MASK : 0);
+++}
+++
++ /*
++  * The battery thermistor is not on the MT6360 TS pin (it sits on the PMIC),
++- * so the charger's own JEITA cannot see it. Poll the battery temperature
++- * and stop charging outside the monitored-battery alert-celsius window,
++- * resuming MT6360_TEMP_HYST degrees inside it.
+++ * so the charger's own JEITA cannot see it. Poll the battery temperature,
+++ * reduce the charge current and voltage outside the alert-celsius range of
+++ * the monitored-battery and stop charging outside operating-range-celsius,
+++ * or when the temperature can no longer be read.
++  */
++ static void mt6360_chg_temp_work(struct work_struct *work)
++ {
++ 	struct mt6360_chg_info *mci = container_of(work, struct mt6360_chg_info,
++ 						   temp_work.work);
++-	int health = mci->health;
++-	int ret, temp;
+++	int health, ret, temp;
++ 
++ 	ret = iio_read_channel_processed(mci->bat_temp, &temp);
++ 	if (ret < 0) {
++ 		dev_err_ratelimited(mci->dev, "battery temperature read failed: %d\n", ret);
++-		goto out;
+++		if (++mci->temp_errors < MT6360_TEMP_MAX_ERRORS)
+++			goto out;
+++		mci->temp_errors = MT6360_TEMP_MAX_ERRORS;
+++		health = POWER_SUPPLY_HEALTH_UNSPEC_FAILURE;
+++	} else {
+++		mci->temp_errors = 0;
+++		health = mt6360_chg_temp_to_health(&mci->lim, mci->health, temp);
++ 	}
++-	temp /= 1000;
++-
++-	if (temp >= mci->temp_max)
++-		health = POWER_SUPPLY_HEALTH_OVERHEAT;
++-	else if (temp < mci->temp_min)
++-		health = POWER_SUPPLY_HEALTH_COLD;
++-	else if (temp <= mci->temp_max - MT6360_TEMP_HYST &&
++-		 temp >= mci->temp_min + MT6360_TEMP_HYST)
++-		health = POWER_SUPPLY_HEALTH_GOOD;
++ 
++ 	if (health != mci->health) {
++-		ret = regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL2,
++-					 MT6360_CHG_EN_MASK,
++-					 health == POWER_SUPPLY_HEALTH_GOOD ?
++-					 MT6360_CHG_EN_MASK : 0);
+++		ret = mt6360_chg_apply_health(mci, health);
++ 		if (ret) {
++-			dev_err(mci->dev, "failed to switch charging: %d\n", ret);
+++			dev_err(mci->dev, "failed to update charging limits: %d\n", ret);
++ 			goto out;
++ 		}
++-		if (health == POWER_SUPPLY_HEALTH_GOOD)
++-			dev_info(mci->dev, "battery at %d degC, charging resumed\n", temp);
+++		if (health == POWER_SUPPLY_HEALTH_UNSPEC_FAILURE)
+++			dev_warn(mci->dev, "battery temperature unknown, charging stopped\n");
+++		else if (!mt6360_chg_health_allows_charging(health))
+++			dev_warn(mci->dev, "battery at %d mdegC, charging stopped\n", temp);
+++		else if (health != POWER_SUPPLY_HEALTH_GOOD)
+++			dev_info(mci->dev, "battery at %d mdegC, charging reduced\n", temp);
++ 		else
++-			dev_warn(mci->dev, "battery at %d degC, charging stopped\n", temp);
+++			dev_info(mci->dev, "battery at %d mdegC, normal charging\n", temp);
++ 		mci->health = health;
++ 		power_supply_changed(mci->psy);
++ 	}
++@@ -687,9 +767,18 @@ static void mt6360_chg_temp_work(struct work_struct *work)
++ 			 msecs_to_jiffies(MT6360_TEMP_POLL_MS));
++ }
++ 
+++static int mt6360_chg_limit(int reduced, int normal)
+++{
+++	if (reduced <= 0)
+++		return normal;
+++	return normal > 0 ? min(reduced, normal) : reduced;
+++}
+++
++ static int mt6360_chg_init_temp(struct mt6360_chg_info *mci)
++ {
+++	struct mt6360_chg_temp_limits *lim = &mci->lim;
++ 	struct power_supply_battery_info *info;
+++	int alert_min, alert_max, min, max;
++ 	int ret;
++ 
++ 	ret = power_supply_get_battery_info(mci->psy, &info);
++@@ -709,15 +798,31 @@ static int mt6360_chg_init_temp(struct mt6360_chg_info *mci)
++ 				     "failed to get battery temperature channel\n");
++ 	}
++ 
++-	mci->temp_min = info->temp_alert_min;
++-	mci->temp_max = info->temp_alert_max;
+++	alert_min = info->temp_alert_min;
+++	alert_max = info->temp_alert_max;
+++	/* Without an operating range, stop charging at the alert limits */
+++	min = info->temp_min == INT_MIN ? alert_min : info->temp_min;
+++	max = info->temp_max == INT_MAX ? alert_max : info->temp_max;
+++
+++	lim->temp_min = min * 1000;
+++	lim->temp_alert_min = alert_min * 1000;
+++	lim->temp_alert_max = alert_max * 1000;
+++	lim->temp_max = max * 1000;
+++
+++	lim->ichg = info->constant_charge_current_max_ua;
+++	lim->cv = info->constant_charge_voltage_max_uv;
+++	lim->ichg_cool = mt6360_chg_limit(info->alert_low_temp_charge_current_ua, lim->ichg);
+++	lim->cv_cool = mt6360_chg_limit(info->alert_low_temp_charge_voltage_uv, lim->cv);
+++	lim->ichg_warm = mt6360_chg_limit(info->alert_high_temp_charge_current_ua, lim->ichg);
+++	lim->cv_warm = mt6360_chg_limit(info->alert_high_temp_charge_voltage_uv, lim->cv);
+++
++ 	ret = devm_delayed_work_autocancel(mci->dev, &mci->temp_work,
++ 					   mt6360_chg_temp_work);
++ 	if (ret)
++ 		return ret;
++ 
++-	dev_info(mci->dev, "charging allowed between %d and %d degC\n",
++-		 mci->temp_min, mci->temp_max);
+++	dev_info(mci->dev, "charging between %d and %d degC, reduced outside %d to %d degC\n",
+++		 min, max, alert_min, alert_max);
++ 	return 0;
++ }
++ 
++@@ -1101,6 +1206,51 @@ static int mt6360_charger_probe(struct platform_device *pdev)
++ 	return 0;
++ }
++ 
+++/*
+++ * The battery temperature is not polled while suspended, so charge with the
+++ * lower of the cool and warm limits until it is checked again on resume.
+++ */
+++static int mt6360_charger_suspend(struct device *dev)
+++{
+++	struct mt6360_chg_info *mci = dev_get_drvdata(dev);
+++	union power_supply_propval val;
+++	int ret;
+++
+++	if (!mci->bat_temp)
+++		return 0;
+++
+++	cancel_delayed_work_sync(&mci->temp_work);
+++
+++	val.intval = min(mci->lim.ichg_cool, mci->lim.ichg_warm);
+++	if (val.intval <= 0 || !mt6360_chg_health_allows_charging(mci->health))
+++		return 0;
+++
+++	ret = mt6360_charger_set_ichg(mci, &val);
+++	if (ret)
+++		mod_delayed_work(system_percpu_wq, &mci->temp_work, 0);
+++
+++	return ret;
+++}
+++
+++static int mt6360_charger_resume(struct device *dev)
+++{
+++	struct mt6360_chg_info *mci = dev_get_drvdata(dev);
+++	int ret;
+++
+++	if (!mci->bat_temp)
+++		return 0;
+++
+++	ret = mt6360_chg_apply_health(mci, mci->health);
+++	if (ret)
+++		dev_err(dev, "failed to restore charging limits: %d\n", ret);
+++
+++	mod_delayed_work(system_percpu_wq, &mci->temp_work, 0);
+++	return 0;
+++}
+++
+++static DEFINE_SIMPLE_DEV_PM_OPS(mt6360_charger_pm_ops, mt6360_charger_suspend,
+++				mt6360_charger_resume);
+++
++ static const struct of_device_id __maybe_unused mt6360_charger_of_id[] = {
++ 	{ .compatible = "mediatek,mt6360-chg", },
++ 	{},
++@@ -1117,6 +1267,7 @@ static struct platform_driver mt6360_charger_driver = {
++ 	.driver = {
++ 		.name = "mt6360-chg",
++ 		.of_match_table = mt6360_charger_of_id,
+++		.pm = pm_sleep_ptr(&mt6360_charger_pm_ops),
++ 	},
++ 	.probe = mt6360_charger_probe,
++ 	.id_table = mt6360_charger_id,
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
+new file mode 100644
+index 0000000000..41848e895f
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
+@@ -0,0 +1,73 @@
++From 4caa2df7a33db0081b0bb650a3c4d45f30606225 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 16 Dec 2026 17:56:25 +0800
++Subject: [PATCH 241/242] arm64: dts: mediatek: begonia: 9 V USB PD and charge
++ limits by temperature
++
++Request up to 9 V 2 A and raise the charge current to 2.5 A, which 5 V 2 A
++cannot supply. The vendor kernel uses that current when the MT6360 charges
++alone; the second charger (SMB1351) stays suspended by its SUSP pin, which
++the bootloader drives low. The warm limits are the vendor ones.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mt6785-xiaomi-begonia-common.dtsi         | 25 +++++++++++++------
++ 1 file changed, 18 insertions(+), 7 deletions(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index ae2da668fd1..60b26987c8d 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -67,9 +67,9 @@ irled {
++ 	 * 4500 mAh Li-ion battery (BM4J). The OCV table is the 25 degC
++ 	 * profile of the vendor fuel gauge data (battery id 0; the other two
++ 	 * cell vendors differ by less than 10 mV), with 0% at 3.40 V, the
++-	 * vendor shutdown voltage. The charge current is the vendor setting
++-	 * for 5 V chargers; the charge voltage is the MediaTek default (the
++-	 * vendor kernel uses 4.39 V). The internal resistance is the one seen by the
+++	 * vendor shutdown voltage. The charge current is what the vendor kernel
+++	 * uses when the MT6360 charges alone from a fast charger; the charge
+++	 * voltage is the MediaTek default (the vendor kernel uses 4.39 V). The internal resistance is the one seen by the
++ 	 * PMIC (cell, PCB and connector), measured as 218 mOhm from a
++ 	 * 1.4 A load step at 25 degC.
++ 	 */
++@@ -78,11 +78,20 @@ battery: battery {
++ 		device-chemistry = "lithium-ion-polymer";
++ 		charge-full-design-microamp-hours = <4500000>;
++ 		voltage-min-design-microvolt = <3400000>;
++-		constant-charge-current-max-microamp = <1800000>;
+++		constant-charge-current-max-microamp = <2500000>;
++ 		constant-charge-voltage-max-microvolt = <4350000>;
++ 		charge-term-current-microamp = <200000>;
++-		/* Charging window, the MediaTek charger defaults (0 to 50 degC) */
++-		alert-celsius = <0 50>;
+++		/*
+++		 * Reduced charging from 45 degC with the vendor limits, and
+++		 * below 15 degC, where the vendor kernel stops using the second
+++		 * charger. Charging stops at 50 degC rather than the vendor's
+++		 * 60 degC, which is also the critical trip point.
+++		 */
+++		alert-celsius = <15 45>;
+++		alert-low-temp-charge-current-microamp = <1000000>;
+++		alert-high-temp-charge-current-microamp = <1700000>;
+++		alert-high-temp-charge-voltage-microvolt = <4090000>;
+++		operating-range-celsius = <0 50>;
++ 		factory-internal-resistance-micro-ohms = <220000>;
++ 		ocv-capacity-celsius = <25>;
++ 		ocv-capacity-table-0 = <4372000 100 4312570 95 4254948 90 4198303 85
++@@ -691,9 +700,11 @@ connector {
++ 				source-pdos = <PDO_FIXED(5000, 1500,
++ 							 PDO_FIXED_DUAL_ROLE |
++ 							 PDO_FIXED_DATA_SWAP)>;
+++				/* The vendor kernel also limits PD to 9 V */
++ 				sink-pdos = <PDO_FIXED(5000, 2000,
++ 						       PDO_FIXED_DUAL_ROLE |
++-						       PDO_FIXED_DATA_SWAP)>;
+++						       PDO_FIXED_DATA_SWAP)
+++					     PDO_FIXED(9000, 2000, 0)>;
++ 
++ 				port {
++ 					typec_con_hs: endpoint {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
+new file mode 100644
+index 0000000000..7ceefb6b33
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
+@@ -0,0 +1,49 @@
++From 13aeb0a4e9f77293b80365c864a403f92346ec74 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 16 Dec 2026 18:00:19 +0800
++Subject: [PATCH 242/242] power: supply: mt6360_charger: do not exceed the USB
++ PD contract current
++
++The input current limit was the higher of the BC1.2 and the Type-C port
++manager limit. With a PD contract only the negotiated current is allowed,
++which matters for chargers offering less than 1.5 A at 9 V.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/power/supply/mt6360_charger.c | 6 +++++-
++ 1 file changed, 5 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
++index 2267630c831..34ef49160e7 100644
++--- a/drivers/power/supply/mt6360_charger.c
+++++ b/drivers/power/supply/mt6360_charger.c
++@@ -613,6 +613,7 @@ static enum power_supply_property mt6360_charger_properties[] = {
++ struct mt6360_tcpc_current {
++ 	struct device_node *np;
++ 	int current_max;
+++	bool pd;
++ };
++ 
++ static int mt6360_chg_tcpc_current(struct power_supply *psy, void *data)
++@@ -625,6 +626,8 @@ static int mt6360_chg_tcpc_current(struct power_supply *psy, void *data)
++ 
++ 	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_CURRENT_MAX, &val))
++ 		tc->current_max = val.intval;
+++	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_USB_TYPE, &val))
+++		tc->pd = val.intval != POWER_SUPPLY_USB_TYPE_C;
++ 
++ 	return 1;
++ }
++@@ -654,7 +657,8 @@ static void mt6360_chg_aicr_work(struct work_struct *work)
++ 
++ 	if (tc.np) {
++ 		power_supply_for_each_psy(&tc, mt6360_chg_tcpc_current);
++-		aicr = max(aicr, tc.current_max);
+++		/* A PD contract is binding, whatever BC1.2 found at 5 V */
+++		aicr = tc.pd ? tc.current_max : max(aicr, tc.current_max);
++ 	}
++ 
++ 	val.intval = min(aicr, MT6360_AICR_MAX);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index d461765fff..47e794d5b4 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4_rc5
+-pkgrel=8
++pkgrel=9
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -284,6 +284,11 @@ source="
+ 	0235-media-mediatek-vcodec-enc-bound-the-picture-size-in-.patch
+ 	0236-arm64-dts-mediatek-mt6785-add-the-video-encoder.patch
+ 	0237-arm64-dts-mediatek-begonia-enable-the-video-encoder.patch
++	0238-power-supply-mt6360_charger-Set-the-input-voltage-li.patch
++	0239-power-supply-core-read-the-alert-temperature-charge-.patch
++	0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
++	0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
++	0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -557,4 +562,9 @@ df641f834ad4755146ecdd8764bdea6403ecce32e248943b6fb2a9a334cdc33e6e9826ff5374c1f0
+ 1f7994c029046d822162792fd45b3f1397c0be328de958d11266d83d22d6b391040de31fd65a4394d51a7baf0f45de327233b057d1a94b5f304927a792ad3d34  0235-media-mediatek-vcodec-enc-bound-the-picture-size-in-.patch
+ 8cbb95da43aadc798e4fd9700f88b3fa55e0ed061a655d67829ef5193f6de6c76f2402057e31d59e9ff3eba794f456b3aeb8b092e578f1f4ad8233e5b4c6a500  0236-arm64-dts-mediatek-mt6785-add-the-video-encoder.patch
+ 8f1e2bcdc983229d1a8d2a4070895a48f20496f2af1254ae21bacbbb3b7f5e39249a6569c56c2aec0ea51df1bc2cf74359af99128fcd3125e53d0c293062c9ee  0237-arm64-dts-mediatek-begonia-enable-the-video-encoder.patch
++0b32b4fbcc0ae02cd76d83e8d26f64449704bc91170154f2518464fe35b7ee77174eb628908713385c151b36cf79df829d0431bdbb13d49ebe2382037b072eb4  0238-power-supply-mt6360_charger-Set-the-input-voltage-li.patch
++acb3ea7d9aeaf7489c311be217165874f51b7214b1ac14a2a4626e5553d7bceb34d88b76e623f72fb75d84ca06d29380064fb8f84261fe6732b3b0012b72fc9e  0239-power-supply-core-read-the-alert-temperature-charge-.patch
++4a6ea64cce86862bfffd65c60ecf59ff55b2070c879f518051c056e5f85a86615a08e09d9f0313135ad793e5aacf3864e5275153f5b8b139fee3f0cb0575d5ec  0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
++74212dd4a79f3164f8070508a1ec10337ba1a3c95da9d92518ea5511f7d18fbec78e43b7d24c6a47421b47e33db6ccb46efb7c91ad141354c3652799d2c8f70f  0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
++5754b776baa0f56ceb3f4ec1555589af5fd9a9dc884d79fbe5e63528c480fe37c5e227073a257df28df94d062fe69ebbf578b317335c8dd691d47b612410ac6d  0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
+ "
+-- 
+2.43.0
+

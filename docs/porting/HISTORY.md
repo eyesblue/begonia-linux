@@ -201,6 +201,7 @@
 | 12-16 | temp/libva-v4l2_request | 99991.2_git20261205-r2（未發布） | 解碼前匯出的畫面直接綁定真正的解碼緩衝區：Chromium 159 硬解畫面由全綠變正確（H.264／HEVC／VP9、YouTube VP9 720p60）；ffmpeg MD5 不變；pmaports 分支 `begonia-libva-export` 658527f899 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)「Chromium」 |
 | 12-16 | temp/libva-v4l2_request | 99991.2_git20261205-r3（未發布） | 取代 r2：多支影片同播時 r2 仍全綠。改為解碼器直接寫入已匯出的緩衝區（DMABUF 匯入）；同播、換片、中途換解析度以畫面內容驗證；pmaports 分支 `begonia-libva-export` ab45d90a76 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)「Chromium」 |
 | 12-16 | temp/mesa | 999926.3.2-r1（未發布） | Chromium 硬解時重複顯示最初不到一秒的畫面：重用的 MM21 緩衝區沒有重新轉換。綁定貼圖時更新；以幀編號影片驗證；pmaports 分支 `begonia-libva-export` 3861a8d289 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)「Chromium」 |
+| 12-16 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r9（未發布） | 電池溫度分段降流與停充、9 V 2 A PD、ICHG 2.5 A（補丁 0238～0242，含 r8 編碼器）；溫度分段已實測，9 V 待插充電頭；pmaports 分支 `begonia-charge` a18638bd9c | [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md) |
 
 ## 試過但不採用的做法
 
