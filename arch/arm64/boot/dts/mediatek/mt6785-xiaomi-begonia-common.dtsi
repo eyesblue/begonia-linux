@@ -1258,6 +1258,7 @@
 };
 
 &ssusb {
+	mediatek,charger = <&mt6360_charger>;
 	maximum-speed = "high-speed";
 	usb-role-switch;
 	vusb33-supply = <&mt6359_vusb_ldo_reg>;
