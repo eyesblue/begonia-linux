@@ -1,0 +1,74 @@
+From 2781a341a6f712ac5cda5d8395d1312cedc18411 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 16 Dec 2026 21:12:41 +0800
+Subject: [PATCH 243/244] media: mediatek: vcodec: enc: do not report a full
+ bitstream buffer as an error
+
+A picture that does not fit into the bitstream buffer is coded again with a
+higher QP, this is part of the normal operation when a quiet stream changes
+to detailed content. Print it as a debug message. A picture that does not
+fit in the end is still reported by the encode worker.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../mediatek/vcodec/encoder/venc/venc_h264_reg_if.c    | 10 +++++++---
+ .../mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c    | 10 +++++++---
+ 2 files changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
+index 91b593849c3..f8a8d2b1031 100644
+--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
+@@ -501,14 +501,18 @@ static int venc_h264_run(struct venc_h264_reg_inst *inst, u32 *bytes,
+ 
+ 	status = ctx->irq_status;
+ 	if (status != MTK_VENC_IRQ_STATUS_FRM) {
+-		mtk_venc_err(ctx, "irq status %#x", status);
++		/* the caller codes a picture that did not fit again */
++		if (status & MTK_VENC_IRQ_STATUS_DRAM)
++			mtk_venc_debug(ctx, "bitstream buffer full");
++		else
++			mtk_venc_err(ctx, "irq status %#x", status);
+ 		goto err_stop;
+ 	}
+ 
+ 	*bytes = venc_read(inst, VENC_PIC_BITSTREAM_BYTE_CNT);
+ 	if (*bytes > bs_size) {
+-		mtk_venc_err(ctx, "%u bytes in a buffer of %zu", *bytes,
+-			     bs_size);
++		mtk_venc_debug(ctx, "%u bytes in a buffer of %zu", *bytes,
++			       bs_size);
+ 		return -ENOSPC;
+ 	}
+ 
+diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
+index d441d9226c8..560995c44de 100644
+--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
+@@ -676,7 +676,11 @@ static int venc_hevc_run(struct venc_hevc_reg_inst *inst, u32 *bytes,
+ 
+ 	status = ctx->irq_status;
+ 	if (status != MTK_VENC_IRQ_STATUS_FRM) {
+-		mtk_venc_err(ctx, "irq status %#x", status);
++		/* the caller codes a picture that did not fit again */
++		if (status & MTK_VENC_IRQ_STATUS_DRAM)
++			mtk_venc_debug(ctx, "bitstream buffer full");
++		else
++			mtk_venc_err(ctx, "irq status %#x", status);
+ 		ret = status & MTK_VENC_IRQ_STATUS_DRAM ? -ENOSPC : -EIO;
+ 		goto err_stop;
+ 	}
+@@ -685,8 +689,8 @@ static int venc_hevc_run(struct venc_hevc_reg_inst *inst, u32 *bytes,
+ 	venc_write(inst, VENC_HEVC_TOOLS, 0);
+ 	venc_write(inst, VENC_CFG_0EC, 0);
+ 	if (*bytes > bs_size) {
+-		mtk_venc_err(ctx, "%u bytes in a buffer of %zu", *bytes,
+-			     bs_size);
++		mtk_venc_debug(ctx, "%u bytes in a buffer of %zu", *bytes,
++			       bs_size);
+ 		return -ENOSPC;
+ 	}
+ 
+-- 
+2.43.0
+

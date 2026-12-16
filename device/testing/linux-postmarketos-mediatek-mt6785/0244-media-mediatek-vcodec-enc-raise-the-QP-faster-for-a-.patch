@@ -1,0 +1,108 @@
+From 0b3e92d88071852bc83aa90e07aed2c230129b13 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 16 Dec 2026 21:12:42 +0800
+Subject: [PATCH 244/244] media: mediatek: vcodec: enc: raise the QP faster for
+ a picture that does not fit
+
+A change from quiet to detailed content starts at the minimum QP, and each
+run with six QP steps more takes as long as a picture. Start with twelve
+steps and raise the step with every run of the same picture: at the default
+minimum QP of 10 a noise picture takes one more run instead of two.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../mediatek/vcodec/encoder/venc/venc_h264_reg_if.c |  5 +++--
+ .../mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c |  5 +++--
+ .../mediatek/vcodec/encoder/venc/venc_reg_common.c  | 13 ++++++++-----
+ .../mediatek/vcodec/encoder/venc/venc_reg_common.h  |  2 +-
+ 4 files changed, 15 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
+index f8a8d2b1031..a10457b165e 100644
+--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
+@@ -589,7 +589,7 @@ static int venc_h264_encode_frame(struct venc_h264_reg_inst *inst,
+ 		if (ret != -ENOSPC || !inst->rc.enabled ||
+ 		    qp >= inst->rc.max_qp || i + 1 >= VENC_H264_OVERFLOW_RUNS)
+ 			break;
+-		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
++		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8, i);
+ 		mtk_venc_debug(ctx, "frame %u QP %d does not fit %zu bytes",
+ 			       inst->frame_idx, qp, bs_size);
+ 	}
+@@ -598,7 +598,8 @@ static int venc_h264_encode_frame(struct venc_h264_reg_inst *inst,
+ 		/* nothing coded: the next picture uses the same reference */
+ 		inst->idr_idx = idr_idx;
+ 		if (ret == -ENOSPC)
+-			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
++			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8,
++					     i);
+ 		return ret;
+ 	}
+ 
+diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
+index 560995c44de..10b10bf4d08 100644
+--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
+@@ -773,7 +773,7 @@ static int venc_hevc_encode_frame(struct venc_hevc_reg_inst *inst,
+ 		if (ret != -ENOSPC || !inst->rc.enabled ||
+ 		    qp >= inst->rc.max_qp || i + 1 >= VENC_HEVC_OVERFLOW_RUNS)
+ 			break;
+-		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
++		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8, i);
+ 		mtk_venc_debug(ctx, "frame %u QP %d does not fit %zu bytes",
+ 			       inst->frame_idx, qp, bs_size);
+ 	}
+@@ -783,7 +783,8 @@ static int venc_hevc_encode_frame(struct venc_hevc_reg_inst *inst,
+ 		inst->idr_idx = idr_idx;
+ 		inst->idr_alt = idr_alt;
+ 		if (ret == -ENOSPC)
+-			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
++			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8,
++					     i);
+ 		return ret;
+ 	}
+ 
+diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.c
+index 3450e845d73..80abe52a848 100644
+--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.c
++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.c
+@@ -261,15 +261,18 @@ void venc_reg_rc_update(struct venc_reg_rc *rc, bool intra, int qp, u32 bits)
+ 
+ /*
+  * The picture coded with @qp did not fit into @max_bits: its complexity is
+- * at least QP + 6 * log2(@max_bits). Taken as the complexity of its kind,
+- * the next QP for that kind is planned for half the buffer, six steps
+- * higher.
++ * at least QP + 6 * log2(@max_bits). Planned for half the buffer this gives
++ * a QP six steps higher. How far off the complexity is remains unknown, so
++ * the first run of a picture, @run 0, adds six steps to that and every
++ * further run six more.
++ * A picture that fills the buffer is many times the share of a picture of
++ * the bitrate, the bit target asks for a higher QP as well.
+  */
+ void venc_reg_rc_overflow(struct venc_reg_rc *rc, bool intra, int qp,
+-			  u32 max_bits)
++			  u32 max_bits, unsigned int run)
+ {
+ 	enum venc_reg_kind kind = intra ? VENC_REG_KIND_I : VENC_REG_KIND_P;
+-	s32 cplx = qp * RC_QP_ONE + rc_log(max_bits);
++	s32 cplx = (qp + 6 * (s32)(run + 1)) * RC_QP_ONE + rc_log(max_bits);
+ 
+ 	if (!rc->cplx_valid[kind] || rc->cplx[kind] < cplx)
+ 		rc->cplx[kind] = cplx;
+diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.h b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.h
+index 5f55368eef1..6c540eca98b 100644
+--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.h
++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_reg_common.h
+@@ -92,6 +92,6 @@ int venc_reg_rc_qp(struct venc_reg_rc *rc, bool intra, bool all_intra,
+ 		   u32 max_bits);
+ void venc_reg_rc_update(struct venc_reg_rc *rc, bool intra, int qp, u32 bits);
+ void venc_reg_rc_overflow(struct venc_reg_rc *rc, bool intra, int qp,
+-			  u32 max_bits);
++			  u32 max_bits, unsigned int run);
+ 
+ #endif /* _VENC_REG_COMMON_H_ */
+-- 
+2.43.0
+

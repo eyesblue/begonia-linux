@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=9
+pkgrel=10
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -289,6 +289,8 @@ source="
 	0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
 	0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
 	0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
+	0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch
+	0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -567,4 +569,6 @@ acb3ea7d9aeaf7489c311be217165874f51b7214b1ac14a2a4626e5553d7bceb34d88b76e623f72f
 4a6ea64cce86862bfffd65c60ecf59ff55b2070c879f518051c056e5f85a86615a08e09d9f0313135ad793e5aacf3864e5275153f5b8b139fee3f0cb0575d5ec  0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
 74212dd4a79f3164f8070508a1ec10337ba1a3c95da9d92518ea5511f7d18fbec78e43b7d24c6a47421b47e33db6ccb46efb7c91ad141354c3652799d2c8f70f  0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
 5754b776baa0f56ceb3f4ec1555589af5fd9a9dc884d79fbe5e63528c480fe37c5e227073a257df28df94d062fe69ebbf578b317335c8dd691d47b612410ac6d  0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
+fb1369034e1322e0bed2521a290d8c282db5921d8f9f9029b89bd5b2357435274fecb0776f927371fdc0616ef34b075489aa4f5a82f567ded54a1e6d9d93f927  0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch
+86538751a6c9a7a0dd02e04ca532ab02a90407c9df96eb58d2e49cb92a23bfd159ef306c5f5947fb4c8aeeee6e8799e58765bd7557a2d43c39e6e7796b95fdb4  0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
 "
