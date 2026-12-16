@@ -33,9 +33,9 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 | --- | --- |
 | 主機 | macOS，本 repo 在 `~/Documents/Coding/RedMiNote8Pro_Nura` |
 | 開發 VM | UTM 上的 Ubuntu（aarch64），`ssh dev@192.168.64.4`。**不要結束 UTM**。詳見 [BUILD-ENV.md](BUILD-ENV.md) |
-| pmbootstrap | VM 上 `~/nura/venv/bin/pmbootstrap`（3.12.1），設定 `~/.config/pmbootstrap_v3.cfg` |
-| pmaports | VM `~/nura/pmaports`：發布分支 `begonia-release`（乾淨歷史），開發分支 `begonia-7.4` |
-| kernel 原始碼 | VM `~/nura/eval/wt-74`，分支 `begonia/kernel-7.4-rc5`（patch 系列即從這裡匯出） |
+| pmbootstrap | VM 上 `~/nura/venv/bin/pmbootstrap`（3.12.1，`~/.local/bin/pmbootstrap` 是連結；非互動 SSH 的 PATH 沒有它，先 `export PATH=$HOME/.local/bin:$PATH`，否則 `pmbootstrap checksum` 會靜默失敗），設定 `~/.config/pmbootstrap_v3.cfg` |
+| pmaports | VM `~/nura/pmaports`：發布分支 `begonia-release`（乾淨歷史）；實驗分支都從它分出：`begonia-venc`（影片編碼）、`begonia-libva-export`（Chromium 修正）。`begonia-7.4` 已過時（見第 7 節） |
+| kernel 原始碼 | VM bare repo `~/nura/eval/k.git`。發布 kernel 分支 `begonia/kernel-7.4-rc5`（99fcca8efa6，patch 系列從這裡匯出；`wt-74` 已在 2026-12-15 移除，目前沒有檢出）。現有兩個 worktree（AGENTS.md 上限）：`wt-vdec`（`begonia-7.4-vdec`）、`wt-venc`（`begonia-7.4-venc`）；要開新的先 `git worktree remove` 一個 |
 | 手機 | `ssh user@192.168.20.217`（固定 IP），發布版帳密 `user` / `00000000` |
 | 進 fastboot | 手機上 `sudo reboot-bootloader`，或關機後按住音量下 + 電源 |
 | 備份 | 本 repo `local/backups/`（不進 git）：原廠分割區、各版 boot 映像 |
@@ -74,7 +74,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 
 完整清單在 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的「全專案未解決與待確認清單」。較重要的：
 
-- **待發布**：device 7-r32（網路芳鄰一律用 kernel CIFS，見 [CONNECTIVITY NET-07](CONNECTIVITY.md)）；kernel 7.4_rc5-r7（Rust binder 修正，Waydroid 可用，pmaports 實驗分支 `begonia-binderfix` 2fbdb4cc3a，見 [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md)）；device 7-r33（Wayland 桌面的電源鍵，同一分支 b3e34eac07）；下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
+- **待決定是否發布**（2026-12-16，見第 8 節）：`temp/libva-v4l2_request` r2（Chromium 硬解，可單獨發布）；kernel 7.4_rc5-r8（影片編碼器，實驗）。下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
 - **`begonia-7.4` 分支缺 r3**（kconfig 9 項、`MODULE_SIG`），r4 起 config checksum 對不上，無法建置；改動請從 `begonia-release` 開分支。
 - **測試手機**：v0.1.3 刷機後，再裝回維護者自用的遠端桌面（noVNC `xfce-remote`、RustDesk `xfce-x11-remote`）與酷音；這些只在測試機，不進 pmaports、不在發布內容（docs/32 第 9、9a 節）。Waydroid 方案已放棄。
 - **v0.1.3 的 CSOT 映像已實機刷測**（2026-12-13）。
@@ -86,3 +86,30 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 - **影片硬體解碼**（v0.1.2 起）：kernel 解碼器＋`temp/libva-v4l2_request`＋`temp/mesa`（Panfrost MTK tiled 修正）＋`device-xiaomi-begonia-mpv`；完整紀錄 [docs/31](../31-影片硬體解碼上機-2026-12-11.md)。兩個 fork 要隨 Alpine 更新重編（見 [RELEASE.md](../RELEASE.md)）；Firefox、GStreamer 的限制見 NS-11。Chromium 的綠畫面由 libva r2 修正（pmaports 分支 `begonia-libva-export`，未發布；YouTube 要擋 AV1）。
 - **影片硬體編碼**（實驗，未發布）：kernel 7.4_rc5-r8，補丁 0233～0237，pmaports 分支 `begonia-venc`、kernel 分支 `begonia-7.4-venc`（VM `~/nura/eval/wt-venc`）；FFmpeg `h264_v4l2m2m` 可用（輸出裸碼流，MKV 會卡死），上限 1080p、只有 CBR；完整紀錄 [docs/33](../33-影片硬體編碼上機-2026-12-15.md)。
 - **授權**：本 repo 的文件與腳本尚未選定授權條款（kernel 補丁依 GPL-2.0，pmaports 配方依其原授權）。
+
+## 8. 2026-12-16 交接現況
+
+**未推送**：repo main 的 a6eef4aa5、8e89a307a、992b22f77（docs/33、補丁 0046、0047、docs/31 Chromium 一節等）。推送前要問維護者。
+
+**VM**：
+
+| 項目 | 內容 |
+| --- | --- |
+| pmaports `begonia-venc` 461d59c7f1 | kernel 7.4_rc5-r8，影片編碼器（補丁 0233～0237），apk 已建好 |
+| pmaports `begonia-libva-export` 658527f899 | `temp/libva-v4l2_request` r2，apk 已建好 |
+| 兩個分支的關係 | 都從 `begonia-release` 93b7b3ac4f 分出，彼此獨立，發布時可只合其中一個 |
+
+**測試手機（192.168.20.217）目前裝的版本**：kernel 7.4_rc5-r8（實驗）、`libva-v4l2_request` r2、`temp/mesa` 999926.3.2-r0、device 7-r36、`chromium` 159（為了測試安裝，不是發布內容）。
+回到發布版 kernel：`local/backups/boot-7.4rc5-r7-d36-pre-venc-20261215.img`，或手機 `~/vdec/` 的 r7 apk；回到 libva r1：手機 `~/vdec/libva-v4l2_request-99991.2_git20261205-r1.apk`。
+
+**測試痕跡（手機，可清）**：`~/vdec/`（約 1.3 GB：測試影片、`crtest.sh` 等 Chromium 測試腳本、`mtkimport.c` EGL 匯入測試、`noav1/` 擋 AV1 測試擴充功能、`lvbuild/` libva 本機建置）、`~/venc/`。清之前先確認不再需要；測試影片在 docs/31、docs/33 的 MD5 比對用得到。
+
+**待決定**：
+1. 是否發布 libva r2（只動 libva；發布前要決定是否同時帶 Chromium 的使用說明：YouTube 要擋 AV1）。
+2. 影片編碼器 r8 是否併入發布（docs/33；限制：上限 1080p，超過會被驅動改成 1920×1088 而不報錯；只有 CBR）。
+3. dmesg 有 `mtk-vcodec-enc … irq status 0x8`（12-15～16 開機約 10 小時共 74 次），原因未查；可能與維護者自用的遠端桌面持續使用編碼器有關，未確認。
+
+**Chromium 硬解還沒測的部分**：長時間播放、YouTube 自動切換畫質（解析度變化）、多分頁同時播放。
+
+**維護者自用、不在本 repo 的設定**：遠端桌面等個人設定記在 `local/`（不進 git），交接說明在 `local/HANDOFF-personal-2026-12-16.md`。這些不進 pmaports、不寫進發布文件。
+
