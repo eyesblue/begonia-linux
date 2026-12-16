@@ -1,0 +1,64 @@
+From 01163f7fff1d41b321c3f2dadb8d799bc3aa48de Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 17 Dec 2026 05:16:28 +0800
+Subject: [PATCH 245/246] power: supply: adc-battery-helper: keep the internal
+ resistance near the design value
+
+The internal resistance is measured from the voltage and current change
+between two polls. A change that just happened shows only the fast part of
+the resistance, and readings are accepted within a third of the average of
+the previous ones, so the average can walk away. On the Xiaomi Redmi Note 8
+Pro it went from 220 to 65 mOhm within hours. The capacity then rose from
+59 % to 88 % within 12 minutes of fast charging, with 8 % charged.
+
+Compare the readings with the design resistance and do not go below it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/power/supply/adc-battery-helper.c | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/power/supply/adc-battery-helper.c b/drivers/power/supply/adc-battery-helper.c
+index 9a0941dba09..959695cd87b 100644
+--- a/drivers/power/supply/adc-battery-helper.c
++++ b/drivers/power/supply/adc-battery-helper.c
+@@ -110,6 +110,8 @@ static void adc_battery_helper_work(struct work_struct *work)
+ 						       work.work);
+ 	int i, curr_diff_ua, volt_diff_uv, res_mohm, ret, win_size;
+ 	struct device *dev = help->psy->dev.parent;
++	int design_mohm =
++		help->psy->battery_info->factory_internal_resistance_uohm / 1000;
+ 	int volt_uv, prev_volt_uv = help->volt_uv;
+ 	int curr_ua, prev_curr_ua = help->curr_ua;
+ 	bool prev_supplied = help->supplied;
+@@ -168,8 +170,11 @@ static void adc_battery_helper_work(struct work_struct *work)
+ 	volt_diff_uv = abs(help->volt_uv - prev_volt_uv);
+ 	res_mohm = volt_diff_uv * 1000 / curr_diff_ua;
+ 
+-	if ((res_mohm < (help->intern_res_avg_mohm * 2 / 3)) ||
+-	    (res_mohm > (help->intern_res_avg_mohm * 4 / 3))) {
++	/*
++	 * Compare with the design resistance: compared with the average, a
++	 * series of readings off in the same direction moves the window along.
++	 */
++	if (res_mohm < design_mohm * 2 / 3 || res_mohm > design_mohm * 4 / 3) {
+ 		dev_dbg(dev, "Ignoring outlier internal resistance %d mOhm\n", res_mohm);
+ 		goto out;
+ 	}
+@@ -186,6 +191,13 @@ static void adc_battery_helper_work(struct work_struct *work)
+ 		help->intern_res_avg_mohm += help->intern_res_mohm[i];
+ 	help->intern_res_avg_mohm /= win_size;
+ 
++	/*
++	 * A short current change only shows a part of the resistance, while the
++	 * resistance for a steady current does not drop below that of a new
++	 * battery. Only take over an increase, as from aging.
++	 */
++	help->intern_res_avg_mohm = max(help->intern_res_avg_mohm, design_mohm);
++
+ out:
+ 	queue_delayed_work(system_percpu_wq, &help->work,
+ 			   (help->poll_count <= INIT_POLL_COUNT) ?
+-- 
+2.43.0
+

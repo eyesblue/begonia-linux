@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=10
+pkgrel=11
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -291,6 +291,8 @@ source="
 	0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
 	0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch
 	0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
+	0245-power-supply-adc-battery-helper-keep-the-internal-re.patch
+	0246-usb-mtu3-keep-the-host-active-while-the-host-role-is.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -571,4 +573,6 @@ acb3ea7d9aeaf7489c311be217165874f51b7214b1ac14a2a4626e5553d7bceb34d88b76e623f72f
 5754b776baa0f56ceb3f4ec1555589af5fd9a9dc884d79fbe5e63528c480fe37c5e227073a257df28df94d062fe69ebbf578b317335c8dd691d47b612410ac6d  0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
 fb1369034e1322e0bed2521a290d8c282db5921d8f9f9029b89bd5b2357435274fecb0776f927371fdc0616ef34b075489aa4f5a82f567ded54a1e6d9d93f927  0243-media-mediatek-vcodec-enc-do-not-report-a-full-bitst.patch
 86538751a6c9a7a0dd02e04ca532ab02a90407c9df96eb58d2e49cb92a23bfd159ef306c5f5947fb4c8aeeee6e8799e58765bd7557a2d43c39e6e7796b95fdb4  0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
+9af7058e8546ac23386ea5cedadad8ae17dbc174d744cc1151e588442c674d65c1fe75c3daf1e85572e31aaf68f658d34d267f2c60bd4ffbbcbfb7f480ab931f  0245-power-supply-adc-battery-helper-keep-the-internal-re.patch
+0033714d3d75608a4a7a133d1e278908fdda31eb2372534e8b79c16bc23f21160f68f026aa30a41a842622563ce667989f9a1fd39cfbf4023ba32a605f189b55  0246-usb-mtu3-keep-the-host-active-while-the-host-role-is.patch
 "
