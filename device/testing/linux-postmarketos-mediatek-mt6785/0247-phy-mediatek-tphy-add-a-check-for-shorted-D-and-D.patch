@@ -1,0 +1,181 @@
+From 61527ef8ae582e82933c91f9d3b18f7a8608fc8d Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 17 Dec 2026 07:45:07 +0800
+Subject: [PATCH 247/250] phy: mediatek: tphy: add a check for shorted D+ and
+ D-
+
+A dedicated charging port shorts D+ and D-. Let the USB controller check for
+it with the line state and the pull-up and pull-down resistors of the PHY,
+for boards where the lines are not connected to the battery charger.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/phy/mediatek/phy-mtk-tphy.c | 88 ++++++++++++++++++++++++++---
+ include/linux/phy/phy-mtk-tphy.h    | 28 +++++++++
+ 2 files changed, 107 insertions(+), 9 deletions(-)
+ create mode 100644 include/linux/phy/phy-mtk-tphy.h
+
+diff --git a/drivers/phy/mediatek/phy-mtk-tphy.c b/drivers/phy/mediatek/phy-mtk-tphy.c
+index 0b742a93c58..e6b1e84e426 100644
+--- a/drivers/phy/mediatek/phy-mtk-tphy.c
++++ b/drivers/phy/mediatek/phy-mtk-tphy.c
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include <dt-bindings/phy/phy.h>
++#include <linux/bitfield.h>
+ #include <linux/clk.h>
+ #include <linux/debugfs.h>
+ #include <linux/delay.h>
+@@ -16,6 +17,7 @@
+ #include <linux/of.h>
+ #include <linux/of_address.h>
+ #include <linux/phy/phy.h>
++#include <linux/phy/phy-mtk-tphy.h>
+ #include <linux/platform_device.h>
+ #include <linux/regmap.h>
+ 
+@@ -122,6 +124,11 @@
+ #define P2C_RG_AVALID			BIT(2)
+ #define P2C_RG_IDDIG			BIT(1)
+ 
++#define U3P_U2PHYDMON1		0x074
++#define P2C_RO_LINE_STATE		GENMASK(23, 22)
++#define P2C_LINE_STATE_SE0		0
++#define P2C_LINE_STATE_SE1		3
++
+ #define U3P_U2PHYBC12C		0x080
+ #define P2C_RG_CHGDT_EN		BIT(0)
+ 
+@@ -1461,6 +1468,78 @@ static int mtk_phy_set_mode(struct phy *phy, enum phy_mode mode, int submode)
+ 	return 0;
+ }
+ 
++static const struct phy_ops mtk_tphy_ops = {
++	.init		= mtk_phy_init,
++	.exit		= mtk_phy_exit,
++	.power_on	= mtk_phy_power_on,
++	.power_off	= mtk_phy_power_off,
++	.set_mode	= mtk_phy_set_mode,
++	.owner		= THIS_MODULE,
++};
++
++/* Check that the lines stay in one state */
++static bool u2_phy_line_state_is(void __iomem *com, u32 state, int samples)
++{
++	while (samples--) {
++		if (FIELD_GET(P2C_RO_LINE_STATE, readl(com + U3P_U2PHYDMON1)) != state)
++			return false;
++		usleep_range(5000, 6000);
++	}
++
++	return true;
++}
++
++int mtk_tphy_dp_dm_shorted(struct phy *phy)
++{
++	struct mtk_phy_instance *instance;
++	void __iomem *com;
++	u32 dtm0, manual;
++	int ret = 0;
++
++	if (!phy || phy->ops != &mtk_tphy_ops)
++		return -EOPNOTSUPP;
++
++	instance = phy_get_drvdata(phy);
++	if (instance->type != PHY_TYPE_USB2)
++		return -EOPNOTSUPP;
++
++	com = instance->u2_banks.com;
++
++	mutex_lock(&phy->mutex);
++
++	/*
++	 * A host pulls D- down, so that both lines are never high for long.
++	 * Do not touch them unless there is certainly no host.
++	 */
++	if (!u2_phy_line_state_is(com, P2C_LINE_STATE_SE1, 20))
++		goto out;
++
++	dtm0 = readl(com + U3P_U2PHYDTM0);
++	manual = dtm0 & ~(P2C_DTM0_PART_MASK | P2C_RG_XCVRSEL);
++	manual |= P2C_FORCE_SUSPENDM | P2C_RG_SUSPENDM | P2C_FORCE_XCVRSEL |
++		  FIELD_PREP(P2C_RG_XCVRSEL, 1) | P2C_FORCE_TERMSEL |
++		  P2C_FORCE_DP_PULLDOWN | P2C_FORCE_DM_PULLDOWN;
++
++	/* Some chargers drive the lines instead, they have their own limits */
++	writel(manual, com + U3P_U2PHYDTM0);
++	usleep_range(20000, 21000);
++	if (!u2_phy_line_state_is(com, P2C_LINE_STATE_SE0, 5))
++		goto restore;
++
++	/* D- follows D+ against its pull-down only when they are shorted */
++	writel(manual | P2C_RG_TERMSEL | P2C_RG_DMPULLDOWN, com + U3P_U2PHYDTM0);
++	usleep_range(20000, 21000);
++	ret = u2_phy_line_state_is(com, P2C_LINE_STATE_SE1, 5);
++
++restore:
++	writel(dtm0, com + U3P_U2PHYDTM0);
++out:
++	mutex_unlock(&phy->mutex);
++
++	return ret;
++}
++EXPORT_SYMBOL_GPL(mtk_tphy_dp_dm_shorted);
++
+ static struct phy *mtk_phy_xlate(struct device *dev,
+ 					const struct of_phandle_args *args)
+ {
+@@ -1520,15 +1599,6 @@ static struct phy *mtk_phy_xlate(struct device *dev,
+ 	return instance->phy;
+ }
+ 
+-static const struct phy_ops mtk_tphy_ops = {
+-	.init		= mtk_phy_init,
+-	.exit		= mtk_phy_exit,
+-	.power_on	= mtk_phy_power_on,
+-	.power_off	= mtk_phy_power_off,
+-	.set_mode	= mtk_phy_set_mode,
+-	.owner		= THIS_MODULE,
+-};
+-
+ static const struct mtk_phy_pdata tphy_v1_pdata = {
+ 	.avoid_rx_sen_degradation = false,
+ 	.slew_ref_clock_mhz = 26,
+diff --git a/include/linux/phy/phy-mtk-tphy.h b/include/linux/phy/phy-mtk-tphy.h
+new file mode 100644
+index 00000000000..6c470e41e6f
+--- /dev/null
++++ b/include/linux/phy/phy-mtk-tphy.h
+@@ -0,0 +1,28 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef __PHY_MTK_TPHY_H
++#define __PHY_MTK_TPHY_H
++
++#include <linux/errno.h>
++#include <linux/kconfig.h>
++
++struct phy;
++
++#if IS_REACHABLE(CONFIG_PHY_MTK_TPHY)
++/**
++ * mtk_tphy_dp_dm_shorted() - Check for a USB charger that shorts D+ and D-
++ * @phy: reference to a USB2 phy of the T-PHY, initialized and clocked
++ *
++ * To be used in device mode with the D+ pull-up enabled. The lines are only
++ * driven when they can not belong to a USB host. Sleeps for up to 200 ms.
++ *
++ * Return: 1 if the lines are shorted, 0 if not, or a negative error code.
++ */
++int mtk_tphy_dp_dm_shorted(struct phy *phy);
++#else
++static inline int mtk_tphy_dp_dm_shorted(struct phy *phy)
++{
++	return -EOPNOTSUPP;
++}
++#endif
++
++#endif
+-- 
+2.43.0
+

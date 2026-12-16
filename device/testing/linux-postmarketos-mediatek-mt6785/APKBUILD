@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=11
+pkgrel=12
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -293,6 +293,10 @@ source="
 	0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
 	0245-power-supply-adc-battery-helper-keep-the-internal-re.patch
 	0246-usb-mtu3-keep-the-host-active-while-the-host-role-is.patch
+	0247-phy-mediatek-tphy-add-a-check-for-shorted-D-and-D.patch
+	0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
+	0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
+	0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -575,4 +579,8 @@ fb1369034e1322e0bed2521a290d8c282db5921d8f9f9029b89bd5b2357435274fecb0776f927371
 86538751a6c9a7a0dd02e04ca532ab02a90407c9df96eb58d2e49cb92a23bfd159ef306c5f5947fb4c8aeeee6e8799e58765bd7557a2d43c39e6e7796b95fdb4  0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
 9af7058e8546ac23386ea5cedadad8ae17dbc174d744cc1151e588442c674d65c1fe75c3daf1e85572e31aaf68f658d34d267f2c60bd4ffbbcbfb7f480ab931f  0245-power-supply-adc-battery-helper-keep-the-internal-re.patch
 0033714d3d75608a4a7a133d1e278908fdda31eb2372534e8b79c16bc23f21160f68f026aa30a41a842622563ce667989f9a1fd39cfbf4023ba32a605f189b55  0246-usb-mtu3-keep-the-host-active-while-the-host-role-is.patch
+54ec368e6f2a2a2c54817fb4b0f41676cf9b1363b46993aa1dcbde25e8734164a91058485acb3c5c1f40b9d7c70b173d7e3779d5292fa53227b46e143a52b671  0247-phy-mediatek-tphy-add-a-check-for-shorted-D-and-D.patch
+1f213622dcba8c05b628ae764d6995d8bf42e95798f8606dad892b06d4d7773abb13083704ab098ac681ac9b2b435b95d01e51c3338b6a7282b18887b786a8c8  0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
+48857da1e844e3651adb56d011e9dd0b4bb4f1d63d299b84abf7fbb75d64808bf9e9af50d33cac413d88bff269ac16a65700150cfc9b03ef19ed91dc91971659  0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
+c139e9e75beffe8a81ab2e4c7d0faa1b025e3c0e9ad43923487ca735a8aabfa87a4a90f32780227f17dc9acc6b53d3e9ef77721cde6429743d2d473009ad9d84  0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
 "
