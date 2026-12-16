@@ -589,7 +589,7 @@ static int venc_h264_encode_frame(struct venc_h264_reg_inst *inst,
 		if (ret != -ENOSPC || !inst->rc.enabled ||
 		    qp >= inst->rc.max_qp || i + 1 >= VENC_H264_OVERFLOW_RUNS)
 			break;
-		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
+		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8, i);
 		mtk_venc_debug(ctx, "frame %u QP %d does not fit %zu bytes",
 			       inst->frame_idx, qp, bs_size);
 	}
@@ -598,7 +598,8 @@ static int venc_h264_encode_frame(struct venc_h264_reg_inst *inst,
 		/* nothing coded: the next picture uses the same reference */
 		inst->idr_idx = idr_idx;
 		if (ret == -ENOSPC)
-			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
+			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8,
+					     i);
 		return ret;
 	}
 

@@ -261,15 +261,18 @@ void venc_reg_rc_update(struct venc_reg_rc *rc, bool intra, int qp, u32 bits)
 
 /*
  * The picture coded with @qp did not fit into @max_bits: its complexity is
- * at least QP + 6 * log2(@max_bits). Taken as the complexity of its kind,
- * the next QP for that kind is planned for half the buffer, six steps
- * higher.
+ * at least QP + 6 * log2(@max_bits). Planned for half the buffer this gives
+ * a QP six steps higher. How far off the complexity is remains unknown, so
+ * the first run of a picture, @run 0, adds six steps to that and every
+ * further run six more.
+ * A picture that fills the buffer is many times the share of a picture of
+ * the bitrate, the bit target asks for a higher QP as well.
  */
 void venc_reg_rc_overflow(struct venc_reg_rc *rc, bool intra, int qp,
-			  u32 max_bits)
+			  u32 max_bits, unsigned int run)
 {
 	enum venc_reg_kind kind = intra ? VENC_REG_KIND_I : VENC_REG_KIND_P;
-	s32 cplx = qp * RC_QP_ONE + rc_log(max_bits);
+	s32 cplx = (qp + 6 * (s32)(run + 1)) * RC_QP_ONE + rc_log(max_bits);
 
 	if (!rc->cplx_valid[kind] || rc->cplx[kind] < cplx)
 		rc->cplx[kind] = cplx;

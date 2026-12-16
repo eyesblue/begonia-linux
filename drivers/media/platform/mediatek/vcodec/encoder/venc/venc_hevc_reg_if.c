@@ -773,7 +773,7 @@ static int venc_hevc_encode_frame(struct venc_hevc_reg_inst *inst,
 		if (ret != -ENOSPC || !inst->rc.enabled ||
 		    qp >= inst->rc.max_qp || i + 1 >= VENC_HEVC_OVERFLOW_RUNS)
 			break;
-		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
+		venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8, i);
 		mtk_venc_debug(ctx, "frame %u QP %d does not fit %zu bytes",
 			       inst->frame_idx, qp, bs_size);
 	}
@@ -783,7 +783,8 @@ static int venc_hevc_encode_frame(struct venc_hevc_reg_inst *inst,
 		inst->idr_idx = idr_idx;
 		inst->idr_alt = idr_alt;
 		if (ret == -ENOSPC)
-			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8);
+			venc_reg_rc_overflow(&inst->rc, idr, qp, bs_size * 8,
+					     i);
 		return ret;
 	}
 
