@@ -110,6 +110,8 @@ static void adc_battery_helper_work(struct work_struct *work)
 						       work.work);
 	int i, curr_diff_ua, volt_diff_uv, res_mohm, ret, win_size;
 	struct device *dev = help->psy->dev.parent;
+	int design_mohm =
+		help->psy->battery_info->factory_internal_resistance_uohm / 1000;
 	int volt_uv, prev_volt_uv = help->volt_uv;
 	int curr_ua, prev_curr_ua = help->curr_ua;
 	bool prev_supplied = help->supplied;
@@ -168,8 +170,11 @@ static void adc_battery_helper_work(struct work_struct *work)
 	volt_diff_uv = abs(help->volt_uv - prev_volt_uv);
 	res_mohm = volt_diff_uv * 1000 / curr_diff_ua;
 
-	if ((res_mohm < (help->intern_res_avg_mohm * 2 / 3)) ||
-	    (res_mohm > (help->intern_res_avg_mohm * 4 / 3))) {
+	/*
+	 * Compare with the design resistance: compared with the average, a
+	 * series of readings off in the same direction moves the window along.
+	 */
+	if (res_mohm < design_mohm * 2 / 3 || res_mohm > design_mohm * 4 / 3) {
 		dev_dbg(dev, "Ignoring outlier internal resistance %d mOhm\n", res_mohm);
 		goto out;
 	}
@@ -185,6 +190,13 @@ static void adc_battery_helper_work(struct work_struct *work)
 	for (i = 0; i < win_size; i++)
 		help->intern_res_avg_mohm += help->intern_res_mohm[i];
 	help->intern_res_avg_mohm /= win_size;
+
+	/*
+	 * A short current change only shows a part of the resistance, while the
+	 * resistance for a steady current does not drop below that of a new
+	 * battery. Only take over an increase, as from aging.
+	 */
+	help->intern_res_avg_mohm = max(help->intern_res_avg_mohm, design_mohm);
 
 out:
 	queue_delayed_work(system_percpu_wq, &help->work,
