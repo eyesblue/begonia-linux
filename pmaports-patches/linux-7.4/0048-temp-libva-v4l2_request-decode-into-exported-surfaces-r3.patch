@@ -1,0 +1,776 @@
+ab45d90a76 temp/libva-v4l2_request: decode into exported surfaces (r3)
+658527f899 temp/libva-v4l2_request: export the decode buffer before the first decode (r2)
+From ab45d90a761320a2c47462a64b0db4a9e3a36552 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Wed, 16 Dec 2026 10:14:24 +0800
+Subject: [PATCH] temp/libva-v4l2_request: decode into exported surfaces (r3)
+
+Replaces the r2 patch. r2 guessed at export time which decoder context would
+use a surface and gave up when more than one context fitted, so two videos
+playing at once in Chromium were solid green again. Now the CAPTURE queue
+imports the exported buffers (V4L2_MEMORY_DMABUF) instead, which needs no
+guess; if the exported layout does not suit the decoder, hardware decoding is
+refused and the client uses software.
+
+Checked upstream: masterxq lisbon is still at 6ae582d4, our base, without a
+fix; other forks were not examined. Not submitted upstream.
+Tested on begonia by picture content: Chromium 159 with five videos at once,
+720p-2160p source switches, MSE resolution changes for H.264 and VP9; ffmpeg
+-hwaccel vaapi MD5 equal to software for H.264, HEVC and VP9; mpv vaapi.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../0001-decode-into-exported-surfaces.patch  | 432 ++++++++++++++++++
+ ...rt-decode-buffer-before-first-decode.patch | 262 -----------
+ temp/libva-v4l2_request/APKBUILD              |   8 +-
+ 3 files changed, 436 insertions(+), 266 deletions(-)
+ create mode 100644 temp/libva-v4l2_request/0001-decode-into-exported-surfaces.patch
+ delete mode 100644 temp/libva-v4l2_request/0001-export-decode-buffer-before-first-decode.patch
+
+diff --git a/temp/libva-v4l2_request/0001-decode-into-exported-surfaces.patch b/temp/libva-v4l2_request/0001-decode-into-exported-surfaces.patch
+new file mode 100644
+index 0000000000..dc35fce471
+--- /dev/null
++++ b/temp/libva-v4l2_request/0001-decode-into-exported-surfaces.patch
+@@ -0,0 +1,432 @@
++Subject: decode into surfaces that were exported before their first decode
++
++Chromium (VaapiVideoDecoder, no ImageProcessor) creates each surface and
++calls vaExportSurfaceHandle() on it right away, before any decode, and keeps
++that dma-buf for the surface's whole lifetime. This fork hands such a
++"probing" export a standalone backing and replaces it with a buffer of the
++decode CAPTURE queue on the first decode, so Chromium only ever showed the
++never-written backing: an all-zero MM21/NV12 picture (solid green) while the
++hardware decoded normally. mpv and ffmpeg export after decoding and are
++unaffected.
++
++When the first surface a context decodes into was already exported, run the
++CAPTURE queue with V4L2_MEMORY_DMABUF and import the surfaces' own backings,
++so the decoder writes the very memory the client holds. This does not need to
++know at export time which context will use the surface (r2 guessed it from the
++size and failed whenever two contexts of the same size, or a larger one,
++existed: two videos at once were green again). Contexts whose surfaces were
++not exported early keep the MMAP queue as before.
++
++The backing is laid out for the codecs of the contexts that may use it, since
++the alignment depends on the codec, and its size is read back with G_FMT,
++because mtk-vcodec-dec answers S_FMT with the generic alignment only. If the
++decoder cannot write the exported layout, hardware decoding is refused and
++the client falls back to software, instead of showing green.
++
++Tested on begonia (MT6785, mtk-vcodec-dec MM21, Mesa Panfrost 26.3.2 with the
++begonia detile patch), checking picture content: Chromium 159 with five
++videos at once, source switches 720p-2160p, mid-stream resolution changes
++(MSE, H.264 and VP9); ffmpeg -hwaccel vaapi output is bit-identical to the
++previous driver and to software decoding.
++Not submitted upstream.
++
++diff --git a/src/context.c b/src/context.c
++index 984359e..2d45d1f 100644
++--- a/src/context.c
+++++ b/src/context.c
++@@ -380,7 +380,8 @@ static int capture_buffer_new(struct v4l2r_context *ctx)
++ {
++ 	struct v4l2_create_buffers buffers = {
++ 		.count = 1,
++-		.memory = V4L2_MEMORY_MMAP,
+++		.memory = ctx->capture_import ? V4L2_MEMORY_DMABUF :
+++						V4L2_MEMORY_MMAP,
++ 		.format = ctx->capture_format,
++ 	};
++ 	struct v4l2_plane planes[VIDEO_MAX_PLANES] = {0};
++@@ -479,6 +480,38 @@ static void capture_wait_readers(struct v4l2r_capture_buffer *capture)
++ 	}
++ }
++ 
+++/*
+++ * Point a CAPTURE buffer at a surface's backing. The kernel picks the new
+++ * DMA-BUF up at the next QBUF of this index; until then it keeps the previous
+++ * one mapped for frames that still reference it.
+++ */
+++static int capture_buffer_import(struct v4l2r_capture_buffer *capture,
+++				 const struct v4l2r_surface_backing *backing)
+++{
+++	int fds[VIDEO_MAX_PLANES];
+++
+++	for (unsigned int i = 0; i < backing->nb_planes; i++) {
+++		fds[i] = fcntl(backing->dmabuf_fd[i], F_DUPFD_CLOEXEC, 0);
+++		if (fds[i] < 0) {
+++			int ret = -errno;
+++
+++			while (i--)
+++				close(fds[i]);
+++			return ret;
+++		}
+++	}
+++
+++	for (unsigned int i = 0; i < backing->nb_planes; i++) {
+++		if (capture->dmabuf_fd[i] >= 0)
+++			close(capture->dmabuf_fd[i]);
+++		capture->dmabuf_fd[i] = fds[i];
+++		capture->plane_size[i] = backing->plane_size[i];
+++	}
+++	capture->nb_planes = backing->nb_planes;
+++
+++	return 0;
+++}
+++
++ /*
++  * Ensure the surface has a CAPTURE buffer and that the buffer is safe to
++  * decode into now. A surface keeps the same buffer for its whole lifetime -
++@@ -502,6 +535,11 @@ static int capture_buffer_bind(struct v4l2r_context *ctx,
++ 	v4l2r_reap_capture(ctx);
++ 
++ 	if (index < 0) {
+++		if (ctx->capture_import &&
+++		    v4l2r_surface_import_backing(ctx, surface) !=
+++		    VA_STATUS_SUCCESS)
+++			return -ENOMEM;
+++
++ 		/* First decode into this surface: recycle a buffer orphaned by
++ 		 * a destroyed surface, or grow the pool. */
++ 		bool recycled = true;
++@@ -514,6 +552,16 @@ static int capture_buffer_bind(struct v4l2r_context *ctx,
++ 				return index;
++ 		}
++ 
+++		if (ctx->capture_import) {
+++			int ret = capture_buffer_import(&ctx->captures[index],
+++							surface->backing);
+++
+++			if (ret < 0) {
+++				free_list_push(ctx, index);
+++				return ret;
+++			}
+++		}
+++
++ 		ctx->captures[index].surface = surface;
++ 		surface->ctx = ctx;
++ 		surface->capture_index = index;
++@@ -631,6 +679,29 @@ VAStatus v4l2r_context_bind_surface(struct v4l2r_context *ctx,
++ 			}
++ 		}
++ 
+++		/*
+++		 * Clients such as Chromium export every surface once, before
+++		 * its first decode, and keep that DMA-BUF. Decode straight
+++		 * into it; a buffer of the CAPTURE queue's own would never be
+++		 * seen by them (they would show an all-zero, green picture).
+++		 */
+++		if (!ctx->conv && !ctx->nb_captures && surface->backing &&
+++		    surface->backing->exported) {
+++			if (!(ctx->capture_capabilities &
+++			      V4L2_BUF_CAP_SUPPORTS_DMABUF) ||
+++			    !v4l2r_surface_backing_matches(surface,
+++							   &ctx->capture_format)) {
+++				v4l2r_log("cannot decode into the exported %ux%u surface "
+++					  "(CAPTURE %ux%u), refusing hardware decoding\n",
+++					  surface->backing->width,
+++					  surface->backing->height,
+++					  v4l2r_format_width(&ctx->capture_format),
+++					  v4l2r_format_height(&ctx->capture_format));
+++				return VA_STATUS_ERROR_OPERATION_FAILED;
+++			}
+++			ctx->capture_import = true;
+++		}
+++
++ 		type = ctx->output_format.type;
++ 		if (ioctl(ctx->video_fd, VIDIOC_STREAMON, &type) < 0) {
++ 			v4l2r_log("failed to start OUTPUT streaming: %s\n",
++@@ -648,8 +719,9 @@ VAStatus v4l2r_context_bind_surface(struct v4l2r_context *ctx,
++ 	/* The decode context provides the real storage now; drop any
++ 	 * standalone backing from pre-decode export probing. With a
++ 	 * conversion chain the backing IS the presented storage - keep it
++-	 * (v4l2r_surface_convert_backing replaces a mismatched one). */
++-	if (!ctx->conv)
+++	 * (v4l2r_surface_convert_backing replaces a mismatched one), and with
+++	 * imported CAPTURE buffers it is what the decoder writes. */
+++	if (!ctx->conv && !ctx->capture_import)
++ 		v4l2r_surface_free_backing(surface);
++ 
++ 	if (starting) {
++diff --git a/src/decode.c b/src/decode.c
++index 1fe57e9..d2356fe 100644
++--- a/src/decode.c
+++++ b/src/decode.c
++@@ -121,6 +121,18 @@ static int queue_buffer(struct v4l2r_context *ctx, struct v4l2_buffer *buffer)
++ 		buffer->bytesused = 0;
++ 		buffer->length = buffer_num_planes(ctx, buffer->type);
++ 		buffer->m.planes = planes;
+++		if (buffer->memory == V4L2_MEMORY_DMABUF) {
+++			const struct v4l2r_capture_buffer *capture =
+++				&ctx->captures[buffer->index];
+++
+++			for (unsigned int i = 0; i < buffer->length; i++) {
+++				planes[i].m.fd = capture->dmabuf_fd[i];
+++				planes[i].length = capture->plane_size[i];
+++			}
+++		}
+++	} else if (buffer->memory == V4L2_MEMORY_DMABUF) {
+++		buffer->m.fd = ctx->captures[buffer->index].dmabuf_fd[0];
+++		buffer->length = ctx->captures[buffer->index].plane_size[0];
++ 	}
++ 
++ 	if (ioctl(ctx->video_fd, VIDIOC_QBUF, buffer) < 0)
++@@ -153,7 +165,8 @@ static int queue_capture_buffer(struct v4l2r_context *ctx, uint32_t index)
++ 	struct v4l2_buffer buffer = {
++ 		.index = index,
++ 		.type = ctx->capture_format.type,
++-		.memory = V4L2_MEMORY_MMAP,
+++		.memory = ctx->capture_import ? V4L2_MEMORY_DMABUF :
+++						V4L2_MEMORY_MMAP,
++ 	};
++ 
++ 	return queue_buffer(ctx, &buffer);
++@@ -181,7 +194,8 @@ static int dequeue_buffer(struct v4l2r_context *ctx, enum v4l2_buf_type type)
++ 	struct v4l2_plane planes[VIDEO_MAX_PLANES] = {0};
++ 	struct v4l2_buffer buffer = {
++ 		.type = type,
++-		.memory = V4L2_MEMORY_MMAP,
+++		.memory = !V4L2_TYPE_IS_OUTPUT(type) && ctx->capture_import ?
+++			  V4L2_MEMORY_DMABUF : V4L2_MEMORY_MMAP,
++ 	};
++ 
++ 	if (V4L2_TYPE_IS_MULTIPLANAR(type)) {
++diff --git a/src/surface.c b/src/surface.c
++index b9cd4c6..591aebd 100644
++--- a/src/surface.c
+++++ b/src/surface.c
++@@ -314,6 +314,69 @@ void v4l2r_surface_free_backing(struct v4l2r_surface *surface)
++ 	surface->backing = NULL;
++ }
++ 
+++/*
+++ * Coded formats of the decoder contexts whose picture fits the surface, i.e.
+++ * those that may decode into it. The alignment of the CAPTURE format depends
+++ * on the codec (mtk-vcodec-dec: 1280x720 is 1280x736 for H.264, 1280x768 for
+++ * VP9), so a backing exported before the first decode must be laid out for
+++ * them.
+++ */
+++static unsigned int surface_coded_formats(struct v4l2r_driver *drv,
+++					  const struct v4l2r_surface *surface,
+++					  uint32_t *formats, unsigned int max)
+++{
+++	struct v4l2r_context *ctx;
+++	unsigned int iter = 0, count = 0;
+++
+++	pthread_mutex_lock(&drv->mutex);
+++	while ((ctx = v4l2r_handles_next(&drv->contexts, &iter, NULL))) {
+++		unsigned int i;
+++
+++		if (!ctx->codec || ctx->picture_width > surface->width ||
+++		    ctx->picture_height > surface->height)
+++			continue;
+++
+++		for (i = 0; i < count; i++)
+++			if (formats[i] == ctx->codec->pixelformat)
+++				break;
+++		if (i == count && count < max)
+++			formats[count++] = ctx->codec->pixelformat;
+++	}
+++	pthread_mutex_unlock(&drv->mutex);
+++
+++	return count;
+++}
+++
+++/* Of the given coded formats, the one with the tallest CAPTURE format. */
+++static uint32_t tallest_coded_format(int fd, struct v4l2_format out,
+++				     enum v4l2_buf_type capture_type,
+++				     const uint32_t *formats, unsigned int count)
+++{
+++	uint32_t best = 0, best_height = 0;
+++
+++	for (unsigned int i = 0; i < count; i++) {
+++		struct v4l2_format try = out;
+++		struct v4l2_format capture = { .type = capture_type };
+++
+++		if (V4L2_TYPE_IS_MULTIPLANAR(try.type))
+++			try.fmt.pix_mp.pixelformat = formats[i];
+++		else
+++			try.fmt.pix.pixelformat = formats[i];
+++
+++		if (ioctl(fd, VIDIOC_S_FMT, &try) < 0 ||
+++		    v4l2r_format_pixelformat(&try) != formats[i] ||
+++		    ioctl(fd, VIDIOC_G_FMT, &capture) < 0)
+++			continue;
+++
+++		if (v4l2r_format_height(&capture) > best_height) {
+++			best_height = v4l2r_format_height(&capture);
+++			best = formats[i];
+++		}
+++	}
+++
+++	return best;
+++}
+++
++ /*
++  * Allocate dma-buf backing for a surface that is not bound to a decode
++  * context, using the CAPTURE queue of one of the enumerated decoders on
++@@ -386,6 +449,21 @@ static VAStatus backing_alloc(struct v4l2r_driver *drv,
++ 			out.fmt.pix.pixelformat = coded;
++ 		}
++ 
+++		if (coded) {
+++			uint32_t formats[8];
+++			unsigned int count =
+++				surface_coded_formats(drv, surface, formats, 8);
+++			uint32_t best = tallest_coded_format(fd, out,
+++				mplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE :
+++					 V4L2_BUF_TYPE_VIDEO_CAPTURE,
+++				formats, count);
+++
+++			if (best && mplane)
+++				out.fmt.pix_mp.pixelformat = best;
+++			else if (best)
+++				out.fmt.pix.pixelformat = best;
+++		}
+++
++ 		if (coded && ioctl(fd, VIDIOC_S_FMT, &out) < 0)
++ 			goto next;
++ 
++@@ -405,6 +483,11 @@ static VAStatus backing_alloc(struct v4l2r_driver *drv,
++ 		if (ioctl(fd, VIDIOC_S_FMT, &format) < 0)
++ 			goto next;
++ 
+++		/* mtk-vcodec-dec answers S_FMT with the generic alignment;
+++		 * only G_FMT reports what the codec really needs. */
+++		if (ioctl(fd, VIDIOC_G_FMT, &format) < 0)
+++			goto next;
+++
++ 		/* The device must produce exactly the requested layout. */
++ 		if (mplane) {
++ 			if (format.fmt.pix_mp.pixelformat != pixelformat ||
++@@ -585,6 +668,67 @@ VAStatus v4l2r_surface_convert_backing(struct v4l2r_driver *drv,
++ 	return VA_STATUS_SUCCESS;
++ }
++ 
+++/*
+++ * Whether the decoder can write its CAPTURE format into the backing. With
+++ * luma and chroma in separate memory planes extra rows at the bottom do not
+++ * move anything; in a single plane the height places the chroma.
+++ */
+++bool v4l2r_surface_backing_matches(const struct v4l2r_surface *surface,
+++				   const struct v4l2_format *format)
+++{
+++	const struct v4l2r_surface_backing *backing = surface->backing;
+++	bool mplane = V4L2_TYPE_IS_MULTIPLANAR(format->type);
+++	unsigned int nb_planes = mplane ? format->fmt.pix_mp.num_planes : 1;
+++
+++	if (!backing ||
+++	    backing->pixelformat != v4l2r_format_pixelformat(format) ||
+++	    backing->width != v4l2r_format_width(format) ||
+++	    backing->height < v4l2r_format_height(format) ||
+++	    (nb_planes == 1 &&
+++	     backing->height != v4l2r_format_height(format)) ||
+++	    backing->pitch != v4l2r_format_bytesperline(format) ||
+++	    backing->nb_planes != nb_planes)
+++		return false;
+++
+++	for (unsigned int i = 0; i < nb_planes; i++)
+++		if (backing->plane_size[i] <
+++		    (mplane ? format->fmt.pix_mp.plane_fmt[i].sizeimage :
+++			      format->fmt.pix.sizeimage))
+++			return false;
+++
+++	return true;
+++}
+++
+++/* Make sure the surface has a backing the decoder can write into directly. */
+++VAStatus v4l2r_surface_import_backing(struct v4l2r_context *ctx,
+++				      struct v4l2r_surface *surface)
+++{
+++	const struct v4l2_format *format = &ctx->capture_format;
+++	VAStatus status;
+++
+++	if (v4l2r_surface_backing_matches(surface, format))
+++		return VA_STATUS_SUCCESS;
+++
+++	/* A client holding this DMA-BUF would never see the decoded picture. */
+++	if (surface->backing && surface->backing->exported) {
+++		v4l2r_log("surface 0x%08x was exported as %ux%u, decoder needs %ux%u\n",
+++			  surface->id, surface->backing->width,
+++			  surface->backing->height, v4l2r_format_width(format),
+++			  v4l2r_format_height(format));
+++		return VA_STATUS_ERROR_OPERATION_FAILED;
+++	}
+++
+++	v4l2r_surface_free_backing(surface);
+++	status = backing_alloc(ctx->drv, surface, v4l2r_format_width(format),
+++			       v4l2r_format_height(format),
+++			       v4l2r_format_pixelformat(format));
+++	if (status != VA_STATUS_SUCCESS)
+++		return status;
+++
+++	return v4l2r_surface_backing_matches(surface, format) ?
+++	       VA_STATUS_SUCCESS : VA_STATUS_ERROR_OPERATION_FAILED;
+++}
+++
++ /* --- unified surface memory view --- */
++ 
++ int v4l2r_export_capture_dmabufs(struct v4l2r_context *ctx,
++@@ -686,7 +830,8 @@ VAStatus v4l2r_surface_view(struct v4l2r_driver *drv,
++ 		    v4l2r_surface_convert_backing(drv, surface) !=
++ 		    VA_STATUS_SUCCESS)
++ 			return VA_STATUS_ERROR_OPERATION_FAILED;
++-	} else if (surface->ctx && surface->capture_index >= 0) {
+++	} else if (surface->ctx && surface->capture_index >= 0 &&
+++		   !surface->ctx->capture_import) {
++ 		return v4l2r_surface_capture_view(surface, need_maps, view);
++ 	}
++ 
++@@ -869,7 +1014,11 @@ static VAStatus export_surface_handle(VADriverContextP va_ctx, VASurfaceID surfa
++ 	if (status != VA_STATUS_SUCCESS)
++ 		return status;
++ 
++-	return fill_prime_descriptor(&view, flags, descriptor);
+++	status = fill_prime_descriptor(&view, flags, descriptor);
+++	if (status == VA_STATUS_SUCCESS && surface->backing)
+++		surface->backing->exported = true;
+++
+++	return status;
++ }
++ 
++ VAStatus v4l2r_ExportSurfaceHandle(VADriverContextP va_ctx, VASurfaceID surface,
++diff --git a/src/v4l2_request.h b/src/v4l2_request.h
++index baafa00..ebe9bbf 100644
++--- a/src/v4l2_request.h
+++++ b/src/v4l2_request.h
++@@ -162,6 +162,7 @@ struct v4l2r_config {
++  * surfaces while probing formats.
++  */
++ struct v4l2r_surface_backing {
+++	bool exported;		/* a client may hold this DMA-BUF */
++ 	struct v4l2r_driver *owner;
++ 	size_t accounted;
++ 	uint32_t pixelformat;
++@@ -215,6 +216,10 @@ VAStatus v4l2r_surface_view(struct v4l2r_driver *drv,
++ 			    struct v4l2r_surface *surface, bool need_maps,
++ 			    struct v4l2r_frame_view *view);
++ void v4l2r_surface_free_backing(struct v4l2r_surface *surface);
+++bool v4l2r_surface_backing_matches(const struct v4l2r_surface *surface,
+++				   const struct v4l2_format *format);
+++VAStatus v4l2r_surface_import_backing(struct v4l2r_context *ctx,
+++				      struct v4l2r_surface *surface);
++ 
++ /* Per CAPTURE buffer state, lives in the context that allocated it. The
++  * buffer holds the current decoded content of ->surface, or is free when
++@@ -294,6 +299,10 @@ struct v4l2r_context {
++ 	uint32_t output_capabilities;
++ 	uint32_t capture_capabilities;
++ 	bool streaming;			/* CAPTURE side fully configured */
+++	/* CAPTURE buffers are the surfaces' own backings, imported as
+++	 * DMA-BUFs, instead of memory allocated by the CAPTURE queue. Chosen
+++	 * at the first decode when its surface was already exported. */
+++	bool capture_import;
++ 
++ 	struct v4l2r_output_buffer output[V4L2R_OUTPUT_BUFFERS];
++ 	uint8_t next_output;
+diff --git a/temp/libva-v4l2_request/0001-export-decode-buffer-before-first-decode.patch b/temp/libva-v4l2_request/0001-export-decode-buffer-before-first-decode.patch
+deleted file mode 100644
+index 4553feb3d8..0000000000
+--- a/temp/libva-v4l2_request/0001-export-decode-buffer-before-first-decode.patch
++++ /dev/null
+@@ -1,262 +0,0 @@
+-Subject: export the decode buffer of a surface exported before its first decode
+-
+-Chromium (VaapiVideoDecoder, no ImageProcessor) creates each surface and
+-calls vaExportSurfaceHandle() on it right away, before any decode, and keeps
+-that dma-buf for the surface's whole lifetime. This fork hands such a
+-"probing" export a standalone backing and replaces it with a decode CAPTURE
+-buffer on the first decode, so Chromium only ever showed the never-written
+-backing: an all-zero MM21/NV12 picture (solid green) while the hardware
+-decoded normally. mpv and ffmpeg export after decoding and are unaffected.
+-
+-On an export of a never-decoded surface, when exactly one decoder context
+-fits the surface and its CAPTURE format needs no converter, choose the
+-CAPTURE format now and bind the surface's CAPTURE buffer, so the exported
+-dma-buf is the one the decoder writes. The first decode then checks that the
+-driver still wants the same format and size, and refuses hardware decoding
+-(the client falls back to software) if it does not.
+-
+-Tested on begonia (MT6785, mtk-vcodec-dec MM21, Mesa Panfrost 26.3.2 with the
+-begonia detile patch): Chromium 159 shows H.264 1080p, HEVC 1080p and VP9
+-720p correctly, and YouTube VP9 720p60; ffmpeg -hwaccel vaapi output is
+-bit-identical to the unpatched driver and to software decoding for all three.
+-Not submitted upstream.
+-
+-diff --git a/src/context.c b/src/context.c
+-index 984359e..0b7e4eb 100644
+---- a/src/context.c
+-+++ b/src/context.c
+-@@ -579,11 +579,123 @@ void v4l2r_flush_surface(struct v4l2r_surface *surface)
+- 		surface->ctx->codec->flush(surface->ctx, surface);
+- }
+- 
+-+/* Choose the CAPTURE format and read back its layout. */
+-+static VAStatus capture_configure(struct v4l2r_context *ctx)
+-+{
+-+	int ret = select_capture_format(ctx);
+-+
+-+	if (ret < 0) {
+-+		v4l2r_log("failed to select a CAPTURE format: %s\n",
+-+			  strerror(-ret));
+-+		return VA_STATUS_ERROR_OPERATION_FAILED;
+-+	}
+-+
+-+	if (ioctl(ctx->video_fd, VIDIOC_G_FMT, &ctx->capture_format) < 0)
+-+		return VA_STATUS_ERROR_OPERATION_FAILED;
+-+
+-+	ret = query_buffer_capabilities(ctx, ctx->capture_format.type,
+-+					&ctx->capture_capabilities);
+-+	if (ret < 0)
+-+		return VA_STATUS_ERROR_OPERATION_FAILED;
+-+
+-+	ctx->capture_configured = true;
+-+	return VA_STATUS_SUCCESS;
+-+}
+-+
+-+/*
+-+ * The decode context a surface exported before its first decode will be
+-+ * decoded by: the only decoder context whose picture fits the surface.
+-+ * NULL when there is none or more than one (keep the standalone backing).
+-+ */
+-+struct v4l2r_context *v4l2r_context_for_export(struct v4l2r_driver *drv,
+-+						struct v4l2r_surface *surface)
+-+{
+-+	struct v4l2r_context *ctx, *found = NULL;
+-+	unsigned int iter = 0, count = 0;
+-+
+-+	pthread_mutex_lock(&drv->mutex);
+-+	while ((ctx = v4l2r_handles_next(&drv->contexts, &iter, NULL))) {
+-+		if (!ctx->codec || ctx->video_fd < 0 || ctx->conv)
+-+			continue;
+-+		if (ctx->picture_width > surface->width ||
+-+		    ctx->picture_height > surface->height)
+-+			continue;
+-+		found = ctx;
+-+		count++;
+-+	}
+-+	pthread_mutex_unlock(&drv->mutex);
+-+
+-+	return count == 1 ? found : NULL;
+-+}
+-+
+-+/*
+-+ * Give a surface its decode CAPTURE buffer before its first decode, so a
+-+ * dma-buf exported now is the storage the decoder will write. Clients such
+-+ * as Chromium export each surface once, right after vaCreateSurfaces, and
+-+ * keep using that dma-buf; with the standalone backing they would only ever
+-+ * show the never-written probe buffer (a green picture for NV12/MM21).
+-+ *
+-+ * Only done when the decoder's own format is presentable (no converter):
+-+ * with a converter the presented storage is the converter's backing anyway.
+-+ */
+-+VAStatus v4l2r_context_prebind_surface(struct v4l2r_context *ctx,
+-+				       struct v4l2r_surface *surface)
+-+{
+-+	const struct v4l2r_format_info *info;
+-+	VAStatus status = VA_STATUS_ERROR_OPERATION_FAILED;
+-+	int index;
+-+
+-+	pthread_mutex_lock(&ctx->mutex);
+-+
+-+	if (surface->ctx || surface->capture_index >= 0) {
+-+		status = surface->ctx == ctx ? VA_STATUS_SUCCESS :
+-+					       VA_STATUS_ERROR_SURFACE_BUSY;
+-+		goto out;
+-+	}
+-+
+-+	if (!ctx->capture_configured) {
+-+		if (capture_configure(ctx) != VA_STATUS_SUCCESS)
+-+			goto out;
+-+
+-+		info = v4l2r_format_by_pixelformat(
+-+			v4l2r_format_pixelformat(&ctx->capture_format));
+-+		if (!info || !info->va_fourcc ||
+-+		    (!info->linear &&
+-+		     v4l2r_converter_supports(ctx->drv, info->pixelformat))) {
+-+			/* Needs the converter: leave the setup to the first
+-+			 * decode, which can still change the format. */
+-+			ctx->capture_configured = false;
+-+			goto out;
+-+		}
+-+		ctx->capture_early = true;
+-+	}
+-+
+-+	index = free_list_pop(ctx);
+-+	if (index < 0) {
+-+		index = capture_buffer_new(ctx);
+-+		if (index < 0)
+-+			goto out;
+-+	}
+-+
+-+	ctx->captures[index].surface = surface;
+-+	surface->ctx = ctx;
+-+	surface->capture_index = index;
+-+	v4l2r_surface_free_backing(surface);
+-+
+-+	v4l2r_trace("pre-decode export: bind surface 0x%08x -> CAPTURE buffer #%d\n",
+-+		    surface->id, index);
+-+	status = VA_STATUS_SUCCESS;
+-+out:
+-+	pthread_mutex_unlock(&ctx->mutex);
+-+	return status;
+-+}
+-+
+- VAStatus v4l2r_context_bind_surface(struct v4l2r_context *ctx,
+- 				    struct v4l2r_surface *surface)
+- {
+- 	enum v4l2_buf_type type;
+- 	bool starting = !ctx->streaming;
+-+	VAStatus status;
+- 	int ret;
+- 
+- 	if (surface->ctx && surface->ctx != ctx)
+-@@ -591,21 +703,34 @@ VAStatus v4l2r_context_bind_surface(struct v4l2r_context *ctx,
+- 	surface->failed = false;
+- 
+- 	if (starting) {
+--		ret = select_capture_format(ctx);
+--		if (ret < 0) {
+--			v4l2r_log("failed to select a CAPTURE format: %s\n",
+--				  strerror(-ret));
+--			return VA_STATUS_ERROR_OPERATION_FAILED;
+-+		if (!ctx->capture_configured) {
+-+			status = capture_configure(ctx);
+-+			if (status != VA_STATUS_SUCCESS)
+-+				return status;
+-+		} else if (ctx->capture_early) {
+-+			/* The format was fixed before the stream's controls
+-+			 * were known; the buffers already handed out must still
+-+			 * match what the decoder wants now. */
+-+			struct v4l2_format now = { .type = ctx->capture_format.type };
+-+
+-+			if (ioctl(ctx->video_fd, VIDIOC_G_FMT, &now) < 0 ||
+-+			    v4l2r_format_pixelformat(&now) !=
+-+			    v4l2r_format_pixelformat(&ctx->capture_format) ||
+-+			    v4l2r_format_width(&now) !=
+-+			    v4l2r_format_width(&ctx->capture_format) ||
+-+			    v4l2r_format_height(&now) !=
+-+			    v4l2r_format_height(&ctx->capture_format)) {
+-+				v4l2r_log("CAPTURE format changed after pre-decode export "
+-+					  "(%.4s %ux%u -> %.4s %ux%u), refusing hardware decoding\n",
+-+					  (const char *)&(uint32_t){v4l2r_format_pixelformat(&ctx->capture_format)},
+-+					  v4l2r_format_width(&ctx->capture_format),
+-+					  v4l2r_format_height(&ctx->capture_format),
+-+					  (const char *)&(uint32_t){v4l2r_format_pixelformat(&now)},
+-+					  v4l2r_format_width(&now), v4l2r_format_height(&now));
+-+				return VA_STATUS_ERROR_OPERATION_FAILED;
+-+			}
+- 		}
+- 
+--		if (ioctl(ctx->video_fd, VIDIOC_G_FMT, &ctx->capture_format) < 0)
+--			return VA_STATUS_ERROR_OPERATION_FAILED;
+--
+--		ret = query_buffer_capabilities(ctx, ctx->capture_format.type,
+--						&ctx->capture_capabilities);
+--		if (ret < 0)
+--			return VA_STATUS_ERROR_OPERATION_FAILED;
+--
+- 		/*
+- 		 * When the decoder can only produce a format nothing can
+- 		 * consume directly (packed 10-bit NV15), chain the hardware
+-diff --git a/src/driver.c b/src/driver.c
+-index 5e373ad..cd9ebc0 100644
+---- a/src/driver.c
+-+++ b/src/driver.c
+-@@ -209,7 +209,9 @@ const struct v4l2r_format_info *v4l2r_format_by_pixelformat(uint32_t pixelformat
+- 
+- const struct v4l2r_format_info *v4l2r_capture_format_info(struct v4l2r_context *ctx)
+- {
+--	if (!ctx->streaming)
+-+	/* Also before the first decode once a pre-decode export fixed the
+-+	 * CAPTURE format (see v4l2r_context_prebind_surface). */
+-+	if (!ctx->streaming && !ctx->capture_early)
+- 		return NULL;
+- 
+- 	return v4l2r_format_by_pixelformat(
+-diff --git a/src/surface.c b/src/surface.c
+-index b9cd4c6..a7416cc 100644
+---- a/src/surface.c
+-+++ b/src/surface.c
+-@@ -865,6 +865,16 @@ static VAStatus export_surface_handle(VADriverContextP va_ctx, VASurfaceID surfa
+- 	if (ready != VA_STATUS_SUCCESS)
+- 		return ready;
+- 
+-+	/* Exported before its first decode: hand out the decode buffer itself
+-+	 * rather than a standalone probe buffer the decoder never writes,
+-+	 * since the client may keep this dma-buf for the surface's lifetime. */
+-+	if (!surface->ctx && surface->capture_index < 0) {
+-+		struct v4l2r_context *ctx = v4l2r_context_for_export(drv, surface);
+-+
+-+		if (ctx)
+-+			v4l2r_context_prebind_surface(ctx, surface);
+-+	}
+-+
+- 	status = v4l2r_surface_view(drv, surface, false, &view);
+- 	if (status != VA_STATUS_SUCCESS)
+- 		return status;
+-diff --git a/src/v4l2_request.h b/src/v4l2_request.h
+-index baafa00..4eb7dfa 100644
+---- a/src/v4l2_request.h
+-+++ b/src/v4l2_request.h
+-@@ -294,6 +294,11 @@ struct v4l2r_context {
+- 	uint32_t output_capabilities;
+- 	uint32_t capture_capabilities;
+- 	bool streaming;			/* CAPTURE side fully configured */
+-+	/* CAPTURE format chosen and fixed before the first decode, because a
+-+	 * surface was exported before it was ever decoded into (Chromium
+-+	 * exports every surface once, right after creating it). */
+-+	bool capture_configured;
+-+	bool capture_early;
+- 
+- 	struct v4l2r_output_buffer output[V4L2R_OUTPUT_BUFFERS];
+- 	uint8_t next_output;
+-@@ -571,6 +576,10 @@ void v4l2r_reap_capture(struct v4l2r_context *ctx);
+-  * (allocating it on the surface's first decode), performing the one-time
+-  * CAPTURE queue setup on the first call, and waiting until the buffer is no
+-  * longer needed as a reference before it is reused. */
+-+struct v4l2r_context *v4l2r_context_for_export(struct v4l2r_driver *drv,
+-+						struct v4l2r_surface *surface);
+-+VAStatus v4l2r_context_prebind_surface(struct v4l2r_context *ctx,
+-+				       struct v4l2r_surface *surface);
+- VAStatus v4l2r_context_bind_surface(struct v4l2r_context *ctx,
+- 				    struct v4l2r_surface *surface);
+- 
+diff --git a/temp/libva-v4l2_request/APKBUILD b/temp/libva-v4l2_request/APKBUILD
+index 5f0d7502f7..867d78626e 100644
+--- a/temp/libva-v4l2_request/APKBUILD
++++ b/temp/libva-v4l2_request/APKBUILD
+@@ -3,7 +3,7 @@
+ # firmware-free MT6785 decoder (mtk-vcodec-dec) needs: the decoder writes only
+ # the MM21 block-tiled layout, which Alpine's 1.3 cannot handle. Drop when an
+ # Alpine release supports MM21.
+-# 0001 (begonia): export the real decode buffer when a surface is exported
++# 0001 (begonia): decode into the exported buffer when a surface is exported
+ # before its first decode, as Chromium does; without it Chromium shows green.
+ # Maintainer: Milan P. Stanić <mps@arvanta.net>
+ pkgname=libva-v4l2_request
+@@ -12,7 +12,7 @@ _commit=6ae582d44e67ad383f126b2977a1d0ef8243222f
+ # begonia: the 9999 prefix keeps this fork above the Alpine package, as in
+ # the pmaports forks (extra-repos/systemd).
+ pkgver=9999${_pkgver}_git20261205
+-pkgrel=2
++pkgrel=3
+ pkgdesc="VA-API (libva) backend driver for V4L2 stateless video decoders (MediaTek MM21 fork)"
+ url="https://github.com/masterxq/libva-v4l2_request"
+ arch="aarch64"
+@@ -20,7 +20,7 @@ license="GPL-3.0-or-later"
+ makedepends="meson libva-dev libdrm-dev linux-headers"
+ options="!check" # no tests
+ source="$pkgname-$_commit.tar.gz::https://github.com/masterxq/libva-v4l2_request/archive/$_commit.tar.gz
+-	0001-export-decode-buffer-before-first-decode.patch
++	0001-decode-into-exported-surfaces.patch
+ 	"
+ builddir="$srcdir/$pkgname-$_commit"
+ 
+@@ -46,5 +46,5 @@ package() {
+ 
+ sha512sums="
+ 385bd57c7fd7832e3e77244197af52b57f7efec06f501e81ac5158918f33aa48b85ceb950e10c0f8b9f61ed69faf3e196eee96dfd6137378bc0f74f5d8e72bbb  libva-v4l2_request-6ae582d44e67ad383f126b2977a1d0ef8243222f.tar.gz
+-81e4897ed403abfd10b452f70aaf84b00a3d243f8b3562e72675b9a9a372c156e76553f063032f4139f2ebf905f18376ed02b3cd3c557da40fa7cd5f9aff0d70  0001-export-decode-buffer-before-first-decode.patch
++a8b06e3064307be9201d37329eb7afc2aa2d3fe95a81b5e847e40fdc1dedc7629301cd09fc5f6128767239e94e63213dfa40bbde7e7a3423863151435fb9b4f7  0001-decode-into-exported-surfaces.patch
+ "
+-- 
+2.43.0
+

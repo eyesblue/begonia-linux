@@ -74,7 +74,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 
 完整清單在 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的「全專案未解決與待確認清單」。較重要的：
 
-- **待決定是否發布**（2026-12-16，見第 8 節）：`temp/libva-v4l2_request` r2（Chromium 硬解，可單獨發布）；kernel 7.4_rc5-r8（影片編碼器，實驗）。下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
+- **待決定是否發布**（2026-12-16，見第 8 節）：`temp/libva-v4l2_request` r3（Chromium 硬解，可單獨發布，等維護者驗收）；kernel 7.4_rc5-r8（影片編碼器，實驗）。下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
 - **`begonia-7.4` 分支缺 r3**（kconfig 9 項、`MODULE_SIG`），r4 起 config checksum 對不上，無法建置；改動請從 `begonia-release` 開分支。
 - **測試手機**：v0.1.3 刷機後，再裝回維護者自用的遠端桌面（noVNC `xfce-remote`、RustDesk `xfce-x11-remote`）與酷音；這些只在測試機，不進 pmaports、不在發布內容（docs/32 第 9、9a 節）。Waydroid 方案已放棄。
 - **v0.1.3 的 CSOT 映像已實機刷測**（2026-12-13）。
@@ -83,33 +83,35 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 - **kernel 跟上 7.4 正式版**：目前是 7.4-rc5；正式版出來後 rebase，流程見 [KERNEL-MIGRATION.md](KERNEL-MIGRATION.md)。
 - **上游化**：自寫補丁中可送上游的（dts、面板驅動、充電相關）尚未送出。
 - **關機充電、相機、指紋、數據機**等：見 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的原因與評估。
-- **影片硬體解碼**（v0.1.2 起）：kernel 解碼器＋`temp/libva-v4l2_request`＋`temp/mesa`（Panfrost MTK tiled 修正）＋`device-xiaomi-begonia-mpv`；完整紀錄 [docs/31](../31-影片硬體解碼上機-2026-12-11.md)。兩個 fork 要隨 Alpine 更新重編（見 [RELEASE.md](../RELEASE.md)）；Firefox、GStreamer 的限制見 NS-11。Chromium 的綠畫面由 libva r2 修正（pmaports 分支 `begonia-libva-export`，未發布；YouTube 要擋 AV1）。
+- **影片硬體解碼**（v0.1.2 起）：kernel 解碼器＋`temp/libva-v4l2_request`＋`temp/mesa`（Panfrost MTK tiled 修正）＋`device-xiaomi-begonia-mpv`；完整紀錄 [docs/31](../31-影片硬體解碼上機-2026-12-11.md)。兩個 fork 要隨 Alpine 更新重編（見 [RELEASE.md](../RELEASE.md)）；Firefox、GStreamer 的限制見 NS-11。Chromium 的綠畫面由 libva r3 修正（pmaports 分支 `begonia-libva-export`，未發布；YouTube 要擋 AV1）。
 - **影片硬體編碼**（實驗，未發布）：kernel 7.4_rc5-r8，補丁 0233～0237，pmaports 分支 `begonia-venc`、kernel 分支 `begonia-7.4-venc`（VM `~/nura/eval/wt-venc`）；FFmpeg `h264_v4l2m2m` 可用（輸出裸碼流，MKV 會卡死），上限 1080p、只有 CBR；完整紀錄 [docs/33](../33-影片硬體編碼上機-2026-12-15.md)。
 - **授權**：本 repo 的文件與腳本尚未選定授權條款（kernel 補丁依 GPL-2.0，pmaports 配方依其原授權）。
 
 ## 8. 2026-12-16 交接現況
 
-**未推送**：repo main 的 a6eef4aa5、8e89a307a、992b22f77（docs/33、補丁 0046、0047、docs/31 Chromium 一節等）。推送前要問維護者。
+**未推送**：repo main 自 a6eef4aa5 起的全部 commit（docs/33、補丁 0046～0049、docs/31 Chromium 一節、本檔等；用 `git log origin/main..` 看）。推送前要問維護者。
 
 **VM**：
 
 | 項目 | 內容 |
 | --- | --- |
 | pmaports `begonia-venc` 461d59c7f1 | kernel 7.4_rc5-r8，影片編碼器（補丁 0233～0237），apk 已建好 |
-| pmaports `begonia-libva-export` 658527f899 | `temp/libva-v4l2_request` r2，apk 已建好 |
+| pmaports `begonia-libva-export` ab45d90a76 | `temp/libva-v4l2_request` r3（取代 r2），apk 已建好 |
+| pmaports `begonia-libva-export` 3861a8d289 | `temp/mesa` r1（Chromium 重複畫面）；要和 libva r3 一起發布。手機上是手動換的測試版 |
 | 兩個分支的關係 | 都從 `begonia-release` 93b7b3ac4f 分出，彼此獨立，發布時可只合其中一個 |
 
-**測試手機（192.168.20.217）目前裝的版本**：kernel 7.4_rc5-r8（實驗）、`libva-v4l2_request` r2、`temp/mesa` 999926.3.2-r0、device 7-r36、`chromium` 159（為了測試安裝，不是發布內容）。
+**測試手機（192.168.20.217）目前裝的版本**：kernel 7.4_rc5-r8（實驗）、`libva-v4l2_request` r3、`temp/mesa` 999926.3.2-r0、device 7-r36、`chromium` 159（為了測試安裝，不是發布內容）。
 回到發布版 kernel：`local/backups/boot-7.4rc5-r7-d36-pre-venc-20261215.img`，或手機 `~/vdec/` 的 r7 apk；回到 libva r1：手機 `~/vdec/libva-v4l2_request-99991.2_git20261205-r1.apk`。
 
-**測試痕跡（手機，可清）**：`~/vdec/`（約 1.3 GB：測試影片、`crtest.sh` 等 Chromium 測試腳本、`mtkimport.c` EGL 匯入測試、`noav1/` 擋 AV1 測試擴充功能、`lvbuild/` libva 本機建置）、`~/venc/`。清之前先確認不再需要；測試影片在 docs/31、docs/33 的 MD5 比對用得到。
+**測試痕跡（手機，可清）**：`~/vdec/`（約 1.3 GB：測試影片、`crtest.sh` 等 Chromium 測試腳本、`mtkimport.c` EGL 匯入測試、`noav1/` 擋 AV1 測試擴充功能、`lvbuild/`、`lvbuild3/` libva 本機建置，`grid.html`／`sw.html`／`mse.html`＋`ckrun.sh` 檢查畫面內容的 Chromium 測試）、`~/venc/`。清之前先確認不再需要；測試影片在 docs/31、docs/33 的 MD5 比對用得到。
 
 **待決定**：
-1. 是否發布 libva r2（只動 libva；發布前要決定是否同時帶 Chromium 的使用說明：YouTube 要擋 AV1）。
+1. 維護者驗收 Chromium 後，是否發布 libva r3（不要發布 r2：多支影片同播會全綠；只動 libva；發布前要決定是否同時帶 Chromium 的使用說明：YouTube 要擋 AV1）。
 2. 影片編碼器 r8 是否併入發布（docs/33；限制：上限 1080p，超過會被驅動改成 1920×1088 而不報錯；只有 CBR）。
 3. dmesg 有 `mtk-vcodec-enc … irq status 0x8`（12-15～16 開機約 10 小時共 74 次），原因未查；可能與維護者自用的遠端桌面持續使用編碼器有關，未確認。
 
-**Chromium 硬解還沒測的部分**：長時間播放、YouTube 自動切換畫質（解析度變化）、多分頁同時播放。
+**Chromium 硬解還沒測的部分**：維護者實際使用、YouTube 長時間播放與自動切換畫質（測試用的未登入設定檔約 45 秒就被 YouTube 中斷，關硬解也一樣）。本機影片的同播、換解析度、5 分鐘連續播放已通過（docs/31）。驗證時要看畫面內容，不能只看中斷數：r2 就是數字正常但全綠；r3 顏色正確但顯示舊幀，所以要用印有幀編號的影片核對（手機 `~/vdec/cnt.html`、`cnt-*`）。
+**修正先積著（維護者 12-16 決定）**：修正以測試版裝上手機給維護者測，正確就積著；維護者說要發布時才合併建一次正式套件。
 
 **維護者自用、不在本 repo 的設定**：遠端桌面等個人設定記在 `local/`（不進 git），交接說明在 `local/HANDOFF-personal-2026-12-16.md`。這些不進 pmaports、不寫進發布文件。
 
