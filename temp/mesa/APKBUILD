@@ -4,12 +4,13 @@ pkgname=mesa
 _pkgver=26.3.2
 # begonia: forked from Alpine main/mesa 26.3.2-r0 to fix panfrost detiling of
 # MediaTek MM21 video frames (DRM_FORMAT_MOD_MTK_16L_32S_TILE) on Bifrost,
-# needed for zero-copy hardware video decode on MT6785 (Mali-G76). The 9999
+# needed for zero-copy hardware video decode on MT6785 (Mali-G76), and to
+# refresh the detiled copy when a buffer is reused (Chromium). The 9999
 # prefix keeps this fork above the Alpine package, as in the pmaports forks
 # (extra-repos/systemd). Rebuild it on top of every Alpine mesa update; drop
 # it when Mesa panfrost handles MTK tiled images on Bifrost.
 pkgver=9999$_pkgver
-pkgrel=0
+pkgrel=1
 pkgdesc="Mesa DRI OpenGL library"
 url="https://www.mesa3d.org"
 arch="all"
@@ -94,6 +95,7 @@ source="https://mesa.freedesktop.org/archive/mesa-${_pkgver/_/-}.tar.xz
 	23575.patch
 	riscv64-tls.patch
 	begonia-panfrost-mtk-detile-bifrost.patch
+	begonia-panfrost-mtk-refresh-shadow.patch
 	"
 builddir="$srcdir/mesa-${_pkgver/_/-}"
 options="!check" # TODO
@@ -447,4 +449,5 @@ bc1824e1e4452a40732fc69874d7e1a66f7803717a314790dcf48867eba34bc9441331ef031e3869
 91bdda3a4b5906963c8c0053ebb924b952dac3d50e66afee87a7abebf82141426b34dce7e1947fe18c54dedd33537792ec13a94504ff7ad890243507d57fdc88  23575.patch
 ce1887fb7d425b94c375a0547bee40c308809c01f5ce1bcddabcc69a7fcb445efb9d5f5c7bac49b2778ab40687c7bce204d278b0bf028d124c75e59083107fba  riscv64-tls.patch
 1ecdef81ce949b6b94c207fadcfe0983a53d8a820bd2f242ce326b3bfe37504497f8b57d3a17c2ee56bff92a1cec923fd1106fba0f8788e6d7c78ec8b3a06812  begonia-panfrost-mtk-detile-bifrost.patch
+fefe390e0bc2456d9ad6a4c1688bc2805ed8addd5943e21cda19bee38e4124f4c54bb9f5c59f4b32ee0dbad47abef8b6b7c6716932a42c3f941bd437e5bceaa6  begonia-panfrost-mtk-refresh-shadow.patch
 "
