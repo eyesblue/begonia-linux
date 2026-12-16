@@ -207,7 +207,7 @@
 | 驗證 | — |
 | 決定 | 2026-12-07 使用者決定不做（docs/21），docs/24 記為「獨立成一個專案處理」。 |
 | 若要做 | 另開 worktree（先確認空間，見 AGENTS.md），先帶 larb2（VDEC）、larb3（VENC）、larb6 節點與 VDEC 電源域時脈名稱的前置 commit（`M4U_PORT_VDEC_*` 已有），cherry-pick masterxq 的解碼器、只開解碼器，用 `v4l2-ctl`、GStreamer `v4l2slh264dec` 測 H.264，再評估 libva fork 打包。mmsys／mutex 修改與 kernel 7.3.7-r5 的顯示交接重疊，要重測開機閃爍；Firefox 只走 VA-API，RDD 沙箱能否開 `/dev/video*`、`/dev/media*` 未確認。不採用：反編譯原廠 vpud／`libvcodecdrv.so` 等約 3 MB 閉源函式庫（工程量大且有授權問題）。 |
-| 狀態 | 2026-12-11 使用者改為要做；v0.1.2（2026-12-12）發布：kernel 7.4_rc5-r5 解碼器、`temp/libva-v4l2_request`、`temp/mesa`（Panfrost MTK tiled 修正）、device 7-r30／r31（mpv 預設硬解、預設播放器）。2026-12-16 `temp/libva-v4l2_request` r3 修正 Chromium 綠畫面（r2 在多支影片同播時仍全綠，已被取代）；`temp/mesa` r1 修正 Chromium 重複顯示舊畫面。兩者要一起發布，未發布，待維護者驗收。未解：Firefox RDD 沙箱、GStreamer GL 解 tile shader 上游錯誤、Parole（Xv）CPU 解 tile、10-bit HEVC 未測。 |
+| 狀態 | 2026-12-11 使用者改為要做；v0.1.2（2026-12-12）發布：kernel 7.4_rc5-r5 解碼器、`temp/libva-v4l2_request`、`temp/mesa`（Panfrost MTK tiled 修正）、device 7-r30／r31（mpv 預設硬解、預設播放器）。2026-12-16 `temp/libva-v4l2_request` r3 修正 Chromium 綠畫面（r2 在多支影片同播時仍全綠，已被取代）；`temp/mesa` r1 修正 Chromium 重複顯示舊畫面。兩者要一起發布；維護者 12-16 驗收 YouTube 正常，先積著、未發布。未解：Firefox RDD 沙箱、GStreamer GL 解 tile shader 上游錯誤、Parole（Xv）CPU 解 tile、10-bit HEVC 未測。 |
 | 原始紀錄 | [docs/21](../21-影片硬體解碼評估-2026-12-04.md)、[docs/24](../24-周邊收尾-2026-12-05.md) 第十一節、[docs/31](../31-影片硬體解碼上機-2026-12-11.md)（kernel 解碼器、VA-API、Mesa 修正、mpv 預設、發布） |
 
 ### NS-12 Waydroid（Rust binder）

@@ -106,7 +106,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 **測試痕跡（手機，可清）**：`~/vdec/`（約 1.3 GB：測試影片、`crtest.sh` 等 Chromium 測試腳本、`mtkimport.c` EGL 匯入測試、`noav1/` 擋 AV1 測試擴充功能、`lvbuild/`、`lvbuild3/` libva 本機建置，`grid.html`／`sw.html`／`mse.html`＋`ckrun.sh` 檢查畫面內容的 Chromium 測試）、`~/venc/`。清之前先確認不再需要；測試影片在 docs/31、docs/33 的 MD5 比對用得到。
 
 **待決定**：
-1. 維護者驗收 Chromium 後，是否發布 libva r3（不要發布 r2：多支影片同播會全綠；只動 libva；發布前要決定是否同時帶 Chromium 的使用說明：YouTube 要擋 AV1）。
+1. 維護者已驗收 Chromium 播 YouTube（12-16），先積著，等維護者說發布。發布時 libva r3 和 `temp/mesa` r1 一起（不要發布 r2：多支影片同播會全綠；只動 libva；發布前要決定是否同時帶 Chromium 的使用說明：YouTube 要擋 AV1）。
 2. 影片編碼器 r8 是否併入發布（docs/33；限制：上限 1080p，超過會被驅動改成 1920×1088 而不報錯；只有 CBR）。
 3. dmesg 有 `mtk-vcodec-enc … irq status 0x8`（12-15～16 開機約 10 小時共 74 次），原因未查；可能與維護者自用的遠端桌面持續使用編碼器有關，未確認。
 
