@@ -542,6 +542,28 @@ static int mt6360_charger_get_property(struct power_supply *psy,
 	return ret;
 }
 
+/*
+ * On some boards D+ and D- are not connected to the MT6360, which then takes
+ * every charger for an SDP. Accept the result of the USB controller.
+ */
+static int mt6360_charger_set_usb_type(struct mt6360_chg_info *mci,
+				       const union power_supply_propval *val)
+{
+	if (val->intval != POWER_SUPPLY_USB_TYPE_DCP)
+		return -EINVAL;
+
+	guard(mutex)(&mci->chgdet_lock);
+
+	if (!mci->pwr_rdy || mci->psy_usb_type != POWER_SUPPLY_USB_TYPE_SDP)
+		return -EBUSY;
+
+	mci->psy_usb_type = val->intval;
+	power_supply_changed(mci->psy);
+	mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
+
+	return 0;
+}
+
 static int mt6360_charger_set_property(struct power_supply *psy,
 				       enum power_supply_property psp,
 				       const union power_supply_propval *val)
@@ -570,6 +592,9 @@ static int mt6360_charger_set_property(struct power_supply *psy,
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_TERM_CURRENT:
 		ret = mt6360_charger_set_ieoc(mci, val);
+		break;
+	case POWER_SUPPLY_PROP_USB_TYPE:
+		ret = mt6360_charger_set_usb_type(mci, val);
 		break;
 	default:
 		ret = -EINVAL;
