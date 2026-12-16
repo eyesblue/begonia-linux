@@ -203,6 +203,7 @@
 | 12-16 | temp/mesa | 999926.3.2-r1（未發布） | Chromium 硬解時重複顯示最初不到一秒的畫面：重用的 MM21 緩衝區沒有重新轉換。綁定貼圖時更新；以幀編號影片驗證；pmaports 分支 `begonia-libva-export` 3861a8d289 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)「Chromium」 |
 | 12-16 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r9（未發布） | 電池溫度分段降流與停充、9 V 2 A PD、ICHG 2.5 A（補丁 0238～0242，含 r8 編碼器）；溫度分段與 9 V（最高 2.35 A）已實測；pmaports 分支 `begonia-charge` a18638bd9c | [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md) |
 | 12-16 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r10（未發布） | 編碼器輸出緩衝區溢位不再印 err、重編次數減半（補丁 0243、0244）；pmaports 分支 `begonia-charge` 28902d8498 | [docs/33](../33-影片硬體編碼上機-2026-12-15.md)「注意事項」 |
+| 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r11（未發布） | 電量計內阻不低於設計值（0245）、OTG 要求 host 時保持控制器運作（0246）；pmaports 分支 `begonia-charge` 4460353976 | [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md) |
 
 ## 試過但不採用的做法
 

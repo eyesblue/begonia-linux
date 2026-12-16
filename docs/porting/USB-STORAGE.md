@@ -310,6 +310,28 @@
 | 狀態 | 已解決 |
 | 原始紀錄 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 
+### USB-13 控制器休眠時插入 OTG 裝置認不到
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | 沒插任何裝置一陣子後插入 OTG：手機有供電（SRC_READY、data_role host），但一直沒有 USB 裝置。v0.1.3 也有同樣設定，應該也會發生（未在 v0.1.3 上重測）。 |
+| 根因 | USB-08 的 udev 規則讓 mtu3、xhci-mtk 進入 runtime suspend。MT6785 的 host 沒有喚醒中斷，休眠時的連線事件叫不醒它（PORTSC 讀到 0）。12-17 只把 `usb1` 的 `power/control` 寫 `on`，2 秒內全部列舉，確認根因。 |
+| 解法 | 0246：角色開關要求 host 時喚醒 xHCI 並保持運作，要求取消或改為 device 才放開；沒插東西時照樣休眠。 |
+| 補丁／套件 | kernel 7.4_rc5-r11 的 0246（未發布） |
+| 驗證 | r11 開機正常；**「休眠中插入」尚未實測**。 |
+| 上游查證 | usb-next（2026-12-15）的 mtu3、xhci-mtk 沒有相關處理，自寫最小修改。 |
+
+### USB-14 擴充座插著開機，USB 控制器當掉（HC died）
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | 開機約 8 秒角色被切成 device，約 18 秒 `xHCI host controller not responding, assume dead`，擴充座裝置全部消失；Type-C 仍顯示 host。 |
+| 根因 | pmOS 預設的 `/usr/lib/usb-signaller/usb-signaller.toml` 有 `default_mode="developer_mode"`，usb-signaller 啟動時強制寫 device，蓋掉 tcpm 的選擇。 |
+| 解法 | `/etc/usb-signaller/usb-signaller.toml` 只留 `[main]`（不設 `default_mode`），角色就跟著 Type-C。 |
+| 補丁／套件 | 目前只改在手機上；發布時要寫進 device 套件。 |
+| 驗證 | 12-17 擴充座插著重開一次：角色維持 host、裝置都在、沒有 HC died。`unudhcpd` 照常啟動；接電腦的 USB 網路尚未重測。 |
+| 上游查證 | usb-signaller [#43](https://codeberg.org/DylanVanAssche/usb-signaller/issues/43)：作者維持 `default_mode` 的行為並建議拿掉它，回報者在 OnePlus 6 驗證可行。 |
+
 ## 試過但不採用的做法
 
 - **DT `role-switch-default-mode = "peripheral"`**（USB-10）：可消除開機接擴充座時的 xhci 錯誤，但上游 MediaTek DT 沒有這種用例，且要重新驗證 runtime PM、接電腦、OTG；使用者決定維持上游。
