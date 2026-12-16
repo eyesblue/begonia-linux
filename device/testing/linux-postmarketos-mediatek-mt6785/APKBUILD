@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=8
+pkgrel=9
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -284,6 +284,11 @@ source="
 	0235-media-mediatek-vcodec-enc-bound-the-picture-size-in-.patch
 	0236-arm64-dts-mediatek-mt6785-add-the-video-encoder.patch
 	0237-arm64-dts-mediatek-begonia-enable-the-video-encoder.patch
+	0238-power-supply-mt6360_charger-Set-the-input-voltage-li.patch
+	0239-power-supply-core-read-the-alert-temperature-charge-.patch
+	0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
+	0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
+	0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -557,4 +562,9 @@ df641f834ad4755146ecdd8764bdea6403ecce32e248943b6fb2a9a334cdc33e6e9826ff5374c1f0
 1f7994c029046d822162792fd45b3f1397c0be328de958d11266d83d22d6b391040de31fd65a4394d51a7baf0f45de327233b057d1a94b5f304927a792ad3d34  0235-media-mediatek-vcodec-enc-bound-the-picture-size-in-.patch
 8cbb95da43aadc798e4fd9700f88b3fa55e0ed061a655d67829ef5193f6de6c76f2402057e31d59e9ff3eba794f456b3aeb8b092e578f1f4ad8233e5b4c6a500  0236-arm64-dts-mediatek-mt6785-add-the-video-encoder.patch
 8f1e2bcdc983229d1a8d2a4070895a48f20496f2af1254ae21bacbbb3b7f5e39249a6569c56c2aec0ea51df1bc2cf74359af99128fcd3125e53d0c293062c9ee  0237-arm64-dts-mediatek-begonia-enable-the-video-encoder.patch
+0b32b4fbcc0ae02cd76d83e8d26f64449704bc91170154f2518464fe35b7ee77174eb628908713385c151b36cf79df829d0431bdbb13d49ebe2382037b072eb4  0238-power-supply-mt6360_charger-Set-the-input-voltage-li.patch
+acb3ea7d9aeaf7489c311be217165874f51b7214b1ac14a2a4626e5553d7bceb34d88b76e623f72fb75d84ca06d29380064fb8f84261fe6732b3b0012b72fc9e  0239-power-supply-core-read-the-alert-temperature-charge-.patch
+4a6ea64cce86862bfffd65c60ecf59ff55b2070c879f518051c056e5f85a86615a08e09d9f0313135ad793e5aacf3864e5275153f5b8b139fee3f0cb0575d5ec  0240-power-supply-mt6360_charger-reduce-charging-of-a-coo.patch
+74212dd4a79f3164f8070508a1ec10337ba1a3c95da9d92518ea5511f7d18fbec78e43b7d24c6a47421b47e33db6ccb46efb7c91ad141354c3652799d2c8f70f  0241-arm64-dts-mediatek-begonia-9-V-USB-PD-and-charge-lim.patch
+5754b776baa0f56ceb3f4ec1555589af5fd9a9dc884d79fbe5e63528c480fe37c5e227073a257df28df94d062fe69ebbf578b317335c8dd691d47b612410ac6d  0242-power-supply-mt6360_charger-do-not-exceed-the-USB-PD.patch
 "
