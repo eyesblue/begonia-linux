@@ -180,6 +180,13 @@ properties:
     description: enable USB remote wakeup, see power/wakeup-source.txt
     type: boolean
 
+  mediatek,charger:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to the battery charger that is supplied by this port, when D+
+      and D- are not connected to the charger. The controller detects a
+      dedicated charging port and reports it to the charger.
+
   mediatek,syscon-wakeup:
     $ref: /schemas/types.yaml#/definitions/phandle-array
     maxItems: 1

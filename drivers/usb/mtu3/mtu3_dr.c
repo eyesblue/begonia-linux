@@ -7,8 +7,11 @@
  * Author: Chunfeng Yun <chunfeng.yun@mediatek.com>
  */
 
+#include <linux/phy/phy-mtk-tphy.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
+#include <linux/power_supply.h>
+#include <linux/property.h>
 #include <linux/string_choices.h>
 #include "mtu3.h"
 #include "mtu3_dr.h"
@@ -156,6 +159,67 @@ static void ssusb_hold_host(struct otg_switch_mtk *otg_sx, bool hold)
 	}
 }
 
+/*
+ * The charger driver can not tell a dedicated charger from a host when D+ and
+ * D- are only connected to this controller, see "mediatek,charger".
+ */
+static void ssusb_charger_work(struct work_struct *work)
+{
+	struct otg_switch_mtk *otg_sx =
+		container_of(work, struct otg_switch_mtk, chg_work.work);
+	struct ssusb_mtk *ssusb = otg_sx_to_ssusb(otg_sx);
+	union power_supply_propval val;
+	struct power_supply *psy;
+	int ret = -EAGAIN;
+
+	if (ssusb->is_host || ssusb->u3d->g.state >= USB_STATE_DEFAULT)
+		return;
+
+	/* The charger may be probed later, and has to finish its detection */
+	psy = power_supply_get_by_reference(dev_fwnode(ssusb->dev),
+					    "mediatek,charger");
+	if (!IS_ERR_OR_NULL(psy)) {
+		if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_USB_TYPE, &val) &&
+		    val.intval == POWER_SUPPLY_USB_TYPE_SDP &&
+		    !pm_runtime_resume_and_get(ssusb->dev)) {
+			ret = mtk_tphy_dp_dm_shorted(ssusb->phys[0]);
+			pm_runtime_put(ssusb->dev);
+		}
+
+		if (ret == 1) {
+			val.intval = POWER_SUPPLY_USB_TYPE_DCP;
+			ret = power_supply_set_property(psy, POWER_SUPPLY_PROP_USB_TYPE,
+							&val);
+			if (!ret)
+				dev_info(ssusb->dev, "dedicated charger detected\n");
+			power_supply_put(psy);
+			return;
+		}
+		power_supply_put(psy);
+	}
+
+	if (ret != -EOPNOTSUPP && --otg_sx->chg_retries > 0)
+		queue_delayed_work(system_freezable_wq, &otg_sx->chg_work,
+				   msecs_to_jiffies(1000));
+}
+
+static void ssusb_charger_check(struct otg_switch_mtk *otg_sx, bool start)
+{
+	struct ssusb_mtk *ssusb = otg_sx_to_ssusb(otg_sx);
+
+	if (!ssusb->num_phys ||
+	    !device_property_present(ssusb->dev, "mediatek,charger"))
+		return;
+
+	cancel_delayed_work_sync(&otg_sx->chg_work);
+	if (!start)
+		return;
+
+	otg_sx->chg_retries = 15;
+	queue_delayed_work(system_freezable_wq, &otg_sx->chg_work,
+			   msecs_to_jiffies(1000));
+}
+
 static void ssusb_mode_sw_work(struct work_struct *work)
 {
 	struct otg_switch_mtk *otg_sx =
@@ -167,6 +231,7 @@ static void ssusb_mode_sw_work(struct work_struct *work)
 
 	current_role = ssusb->is_host ? USB_ROLE_HOST : USB_ROLE_DEVICE;
 
+	ssusb_charger_check(otg_sx, desired_role == USB_ROLE_DEVICE);
 	ssusb_hold_host(otg_sx, desired_role == USB_ROLE_HOST);
 
 	if (desired_role == USB_ROLE_NONE) {
@@ -345,6 +410,7 @@ int ssusb_otg_switch_init(struct ssusb_mtk *ssusb)
 	int ret = 0;
 
 	INIT_WORK(&otg_sx->dr_work, ssusb_mode_sw_work);
+	INIT_DELAYED_WORK(&otg_sx->chg_work, ssusb_charger_work);
 
 	if (otg_sx->manual_drd_enabled)
 		ssusb_dr_debugfs_init(ssusb);
@@ -361,6 +427,7 @@ void ssusb_otg_switch_exit(struct ssusb_mtk *ssusb)
 	struct otg_switch_mtk *otg_sx = &ssusb->otg_switch;
 
 	disable_work_sync(&otg_sx->dr_work);
+	disable_delayed_work_sync(&otg_sx->chg_work);
 	ssusb_hold_host(otg_sx, false);
 	usb_role_switch_unregister(otg_sx->role_sw);
 }
