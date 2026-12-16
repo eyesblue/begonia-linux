@@ -676,7 +676,11 @@ static int venc_hevc_run(struct venc_hevc_reg_inst *inst, u32 *bytes,
 
 	status = ctx->irq_status;
 	if (status != MTK_VENC_IRQ_STATUS_FRM) {
-		mtk_venc_err(ctx, "irq status %#x", status);
+		/* the caller codes a picture that did not fit again */
+		if (status & MTK_VENC_IRQ_STATUS_DRAM)
+			mtk_venc_debug(ctx, "bitstream buffer full");
+		else
+			mtk_venc_err(ctx, "irq status %#x", status);
 		ret = status & MTK_VENC_IRQ_STATUS_DRAM ? -ENOSPC : -EIO;
 		goto err_stop;
 	}
@@ -685,8 +689,8 @@ static int venc_hevc_run(struct venc_hevc_reg_inst *inst, u32 *bytes,
 	venc_write(inst, VENC_HEVC_TOOLS, 0);
 	venc_write(inst, VENC_CFG_0EC, 0);
 	if (*bytes > bs_size) {
-		mtk_venc_err(ctx, "%u bytes in a buffer of %zu", *bytes,
-			     bs_size);
+		mtk_venc_debug(ctx, "%u bytes in a buffer of %zu", *bytes,
+			       bs_size);
 		return -ENOSPC;
 	}
 

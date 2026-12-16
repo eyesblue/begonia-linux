@@ -501,14 +501,18 @@ static int venc_h264_run(struct venc_h264_reg_inst *inst, u32 *bytes,
 
 	status = ctx->irq_status;
 	if (status != MTK_VENC_IRQ_STATUS_FRM) {
-		mtk_venc_err(ctx, "irq status %#x", status);
+		/* the caller codes a picture that did not fit again */
+		if (status & MTK_VENC_IRQ_STATUS_DRAM)
+			mtk_venc_debug(ctx, "bitstream buffer full");
+		else
+			mtk_venc_err(ctx, "irq status %#x", status);
 		goto err_stop;
 	}
 
 	*bytes = venc_read(inst, VENC_PIC_BITSTREAM_BYTE_CNT);
 	if (*bytes > bs_size) {
-		mtk_venc_err(ctx, "%u bytes in a buffer of %zu", *bytes,
-			     bs_size);
+		mtk_venc_debug(ctx, "%u bytes in a buffer of %zu", *bytes,
+			       bs_size);
 		return -ENOSPC;
 	}
 
