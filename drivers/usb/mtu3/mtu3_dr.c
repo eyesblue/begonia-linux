@@ -7,6 +7,8 @@
  * Author: Chunfeng Yun <chunfeng.yun@mediatek.com>
  */
 
+#include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
 #include <linux/string_choices.h>
 #include "mtu3.h"
 #include "mtu3_dr.h"
@@ -125,6 +127,35 @@ int ssusb_set_vbus(struct otg_switch_mtk *otg_sx, int is_on)
 	return 0;
 }
 
+static int ssusb_match_host(struct device *dev, const void *data)
+{
+	return dev_is_platform(dev);
+}
+
+/*
+ * The controller can not signal a new connection while it is runtime
+ * suspended. Keep the host active as long as a host role is requested, and
+ * let it suspend when nothing is attached, even if the default role is host.
+ */
+static void ssusb_hold_host(struct otg_switch_mtk *otg_sx, bool hold)
+{
+	struct ssusb_mtk *ssusb = otg_sx_to_ssusb(otg_sx);
+
+	if (hold == !!otg_sx->host_dev)
+		return;
+
+	if (hold) {
+		otg_sx->host_dev = device_find_child(ssusb->dev, NULL,
+						     ssusb_match_host);
+		if (otg_sx->host_dev)
+			pm_runtime_get_sync(otg_sx->host_dev);
+	} else {
+		pm_runtime_put_autosuspend(otg_sx->host_dev);
+		put_device(otg_sx->host_dev);
+		otg_sx->host_dev = NULL;
+	}
+}
+
 static void ssusb_mode_sw_work(struct work_struct *work)
 {
 	struct otg_switch_mtk *otg_sx =
@@ -135,6 +166,8 @@ static void ssusb_mode_sw_work(struct work_struct *work)
 	enum usb_role current_role;
 
 	current_role = ssusb->is_host ? USB_ROLE_HOST : USB_ROLE_DEVICE;
+
+	ssusb_hold_host(otg_sx, desired_role == USB_ROLE_HOST);
 
 	if (desired_role == USB_ROLE_NONE) {
 		/* the default mode is host as probe does */
@@ -300,7 +333,8 @@ static int ssusb_role_sw_register(struct otg_switch_mtk *otg_sx)
 	if (IS_ERR(otg_sx->role_sw))
 		return PTR_ERR(otg_sx->role_sw);
 
-	ssusb_set_mode(otg_sx, otg_sx->default_role);
+	/* nothing is requested yet, this selects the default role */
+	ssusb_set_mode(otg_sx, USB_ROLE_NONE);
 
 	return 0;
 }
@@ -327,5 +361,6 @@ void ssusb_otg_switch_exit(struct ssusb_mtk *ssusb)
 	struct otg_switch_mtk *otg_sx = &ssusb->otg_switch;
 
 	disable_work_sync(&otg_sx->dr_work);
+	ssusb_hold_host(otg_sx, false);
 	usb_role_switch_unregister(otg_sx->role_sw);
 }
