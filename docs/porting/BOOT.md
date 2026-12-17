@@ -416,6 +416,18 @@ dmesg／journal 清查時查明、決定不修或只消除錯誤訊息的項目�
 | `mtk-socinfo: Failed to get socinfo data`（probe -ENOENT） | 上游驅動沒有 MT6785 的資料，DT 也沒有 efuse cell；需要 G90T 的 efuse 識別值才能補。 | kernel 7.3.7-r16 起讓驅動安靜退出，不再印錯誤；`/sys/devices/soc0` 仍不存在。 | ⚠️ 只消音，見 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 未解決清單 | [docs/15](../15-dmesg清查-2026-12-01.md)「可再處理」；[docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md) |
 | `systemd: bpf-restrict-fs: Failed to link ... Not supported` | 起初以為是 kernel 沒開 `CONFIG_BPF_LSM`（docs/15）。docs/17 查明：LSM 已含 bpf、BTF 也在，但 arm64 的 `HAVE_DYNAMIC_FTRACE_WITH_CALL_OPS` 依賴 `!CFI`，而 pmOS 強化設定要求 `CFI=y`，沒有 ftrace direct call 就掛不上 BPF LSM 程式。 | 不修。pmaports `kconfigcheck.toml` 已註明 ARM 缺 CFI＋dynamic ftrace（pmaports work item 4411），是所有 arm64 pmOS kernel 的共通問題。 | 🚫 上游共通，不修 | [docs/15](../15-dmesg清查-2026-12-01.md)「可再處理」；[docs/17](../17-參考原廠補齊硬體-2026-12-02.md)「查明不修的 dmesg／journal 項目」 |
 
+### BOOT-29 主控台：login 提示重複、關螢幕後面板又亮起
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | (1) 文字主控台開機一分鐘內累積 13～19 個 `begonia login:`，之後網路每變動一次（Wi-Fi、USB 網卡、IP）再多一個，沒有「Welcome to Nura!」。(2) 螢幕關著時 `buffyboard` 一重畫（收到 SIGUSR1，或開屏 1 秒內又按關、監看程式剛好送訊號），面板與背光整個亮起，但 `fb0/blank` 仍是 1；此後電源鍵按幾次都關不掉。ZenFone 5Z（同一套腳本）回報的是 (2) 的「只亮面板、背光黑」版本。 |
+| 根因 | (1) Alpine 的 `agetty` 2.42.4 沒有 issue.d 支援，預設不讀 `/etc/issue`；比對用的內容永遠是空的，`issue_is_changed()` 每次都回報改變，每個 netlink 位址事件就重印提示（util-linux issue #4306、#4505；master `d380eae906be` 已修，stable/v2.42 還沒有）。(2) buffyboard 重畫、啟動、停止時會 `TIOCSWINSZ` 調整終端機大小，fbcon 透過 `drm_fb_helper_set_par` 重新提交顯示設定，把面板點亮；主控台仍記錄已關，`setterm --blank force` 因此什麼都不做。 |
+| 解法 | device 7-r39：(1) `getty@.service.d/begonia-issue-file.conf` 明確指定 `--issue-file /etc/issue`（Alpine 修好後移除）。(2) `console-unblank-watch` 發現「主控台已關、面板卻亮」且在 tty1 時，對 `fb0/blank` 再寫一次 1（寫完多等 1 秒）；`console-power-key` 在這個狀態下也改寫 `fb0/blank`。X／Wayland 占用顯示時核心回 `-EBUSY`，不影響桌面。核心行為屬既有 ABI，留在使用者空間處理。 |
+| 補丁／套件 | pmaports `dfe1b67400`，匯出 `pmaports-patches/linux-7.4/0058-device-xiaomi-begonia-login-prompt-and-blank-7-r39.patch`（未建正式套件；手機上是手動放的同內容檔案，getty 設定暫放 `/etc/systemd/system/getty@.service.d/test-issue.conf`，裝正式套件後要刪掉） |
+| 驗證 | 2026-12-18，kernel r14＋device 7-r38 加手動修正：網路介面增減 3 輪後 login 仍 1 個；重開機後 1 個（使用者看螢幕確認）。一般開關 8 次、關著時重畫、開屏 0.3 秒後再關 ×5、錯誤狀態下按電源鍵、關螢幕 s2idle ×3 都正確（醒來維持 `dpms Off`、`bl_power 4`）。 |
+| 已知限制 | 關著時重啟 buffyboard（套件升級或當掉）會真正解除主控台關閉而亮屏，閒置逾時（300 秒）後自己再關。關螢幕 s2idle 有一次被 `MTK-BTIF ... suspend fail`（藍牙傳輸介面仍有資料）擋下，之後 3 次成功，原因未查。 |
+| 狀態 | 已修正（測試版通過，待建正式套件） |
+
 ## 試過但不採用的做法
 
 - **TOPRGU `NONRST_REG2` 設 3 進 fastboot**：把 0x10007024 低 4 位元設 3 後重開，LK 不理會、照常開回系統。begonia 的 LK 看的是 RTC_PDN1，不看這個暫存器（MT6895-Mainline PR #24 的做法不適用）。原值 `0x40002000` 已寫回。（[docs/04](../04-從Linux重開進fastboot調查-2026-11-30.md)）

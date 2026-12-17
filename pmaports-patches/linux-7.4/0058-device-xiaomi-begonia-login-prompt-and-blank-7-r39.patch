@@ -1,0 +1,157 @@
+From dfe1b67400c3c9083e9d22a782744e6d7c12abb8 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Fri, 18 Dec 2026 06:39:15 +0800
+Subject: [PATCH] device-xiaomi-begonia: one login prompt, keep the blanked
+ panel off (7-r39)
+
+agetty 2.42.4 as built by Alpine (no issue.d support) reads no issue
+file by default, so issue_is_changed() always sees a change and every
+netlink address event prints another login prompt (util-linux #4306,
+#4505; fixed on master by d380eae906be, not in stable/v2.42). Name
+/etc/issue in a getty@ drop-in until Alpine has the fix.
+
+buffyboard resizes the console (TIOCSWINSZ) when it redraws, starts or
+stops; on a blanked console that makes fbcon/drm_fb_helper commit the
+mode again and light panel and backlight, while the console still counts
+as blanked, so setterm --blank force does nothing and the power key no
+longer switches the screen off. console-unblank-watch now blanks the
+framebuffer again when the console is blanked but the panel is on, and
+the power-key script does the same in that state. drm_client_modeset_dpms
+returns -EBUSY while a DRM master (X, Wayland) has the display.
+Reported on ZenFone 5Z (same scripts); the vt and DRM behaviour is
+upstream ABI, so this stays in user space.
+---
+ device/testing/device-xiaomi-begonia/APKBUILD | 13 ++++++++---
+ .../device-xiaomi-begonia/console-power-key   |  8 +++++++
+ .../console-unblank-watch                     | 23 +++++++++++++++----
+ .../getty-issue-file.conf                     |  8 +++++++
+ 4 files changed, 45 insertions(+), 7 deletions(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/getty-issue-file.conf
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index 14a39ce5df..00bdf57e6a 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=38
++pkgrel=39
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -31,6 +31,7 @@ subpackages="
+ 	$pkgname-mpv:mpv_conf
+ "
+ source="
++	getty-issue-file.conf
+ 	60-begonia-usb-runtime-pm.rules
+ 	80-device-xiaomi-begonia.preset
+ 	99-begonia-iio-sensor-proxy.rules
+@@ -126,6 +127,11 @@ package() {
+ 	install -Dm644 "$srcdir"/60-begonia-usb-runtime-pm.rules \
+ 		-t "$pkgdir"/usr/lib/udev/rules.d/
+ 
++	# One login prompt: agetty 2.42.4 without issue.d reads no issue file
++	# and reprints the prompt on every address change (util-linux #4306)
++	install -Dm644 "$srcdir"/getty-issue-file.conf \
++		"$pkgdir"/usr/lib/systemd/system/getty@.service.d/begonia-issue-file.conf
++
+ 	# USB role from Type-C, overrides the pmOS default in /usr/lib
+ 	install -Dm644 "$srcdir"/usb-signaller.toml \
+ 		-t "$pkgdir"/etc/usb-signaller/
+@@ -249,6 +255,7 @@ kernel_tianma() {
+ }
+ 
+ sha512sums="
++3b4b6b799af5ed04b17e731cb284775d6f3a254736ae46acd01e24469bee4358c8fc20928a75c432b97cd7435bd243824860fdf666e6948505681dfb1f76f0d6  getty-issue-file.conf
+ 2f040005a712337d0dd7fa54f219aa61105cb96a6ddb51d1236a44cb33a69ebb2949da006d6bfb2ffad1e9407b8f1f9d09fcf5ed84481ad7a928011412472d63  60-begonia-usb-runtime-pm.rules
+ c2f37c920d941901c7d08ad5b8652527df0cba03be333dec58c4ee1677b49ed504a28874e1a33f57efcb2556479ac93d88bf14e9b57e787c6361b2199d07b734  80-device-xiaomi-begonia.preset
+ ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5ccfc01ce4717de0f10b468a9cf0a12102607f292d68cc846  99-begonia-iio-sensor-proxy.rules
+@@ -258,8 +265,8 @@ ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5
+ fe2fac60768d06b7f4d8df633474775b29872cdcb90ecfbb670637e9da8228e7c074ba9c3b0d8ac055231db4088a1cfb9d8397d34d01470c2e598a66be3028f8  begonia-update-hint.sh
+ f00bfb70e09da4d0a606219ab1738beda086cd966ccb403825cf39553b5e602ab583a617a37d30ab247ec3fc1a4a9059ea394fc7b8852f5dbbd22e2a3f454182  begonia-upgrade
+ 3fdde9b0e995ad312ae41bd49a410ed9d2decd02b86a57cd79bfca17ad22012ed8c8a4870b78e754f46e8a55a15f143dab106a41c32c1c9edc1eed9538077add  pmos@local-6b0d38fc.rsa.pub
+-f2a651ae7e4ff086110c4a2f024a8348ff406c24e69b4931da48df56d2ae0e6faddefd0be9166380da29080705951f0c2d7591c823b2792fcddd37d3ebd2ff4a  console-power-key
+-3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
++2538f880a7f370d9fca42d4f4399cb775d6e53d2f29cb19a414211a3f9bbf35a005b24cbfed7b2089baf80e3622a9de668a1c8112b727fb8a2bd1ffdbad48ad8  console-power-key
++a6fecd95974dd6809c6715dadaa042abcbc6127519b11cb48d58d9723a1efa0396e11cfa82021ac5defa774c914c1685669dd294a448d60ca18a5c2a3cff7003  console-unblank-watch
+ d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
+ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
+ 33205d2ff11ae0c802e3db59dc61dafd7d2c92afff38a1b1a6e9659e5be97acefc934934f8fc32fd6a2fdc06f84d39778faeb4f48c7f6938e6ea1652ed85ab71  initfs-hook.sh
+diff --git a/device/testing/device-xiaomi-begonia/console-power-key b/device/testing/device-xiaomi-begonia/console-power-key
+index ba6cc15793..d576e084ed 100755
+--- a/device/testing/device-xiaomi-begonia/console-power-key
++++ b/device/testing/device-xiaomi-begonia/console-power-key
+@@ -43,6 +43,14 @@ if systemd-inhibit --list --mode=block --no-legend 2>/dev/null |
+ 	done
+ fi
+ if grep -qx On /sys/class/drm/card*-*/dpms 2>/dev/null; then
++	# Resizing a blanked console (buffyboard does on SIGUSR1) lights the
++	# panel again while the console still counts as blanked, and then
++	# setterm does nothing: blank the framebuffer itself.
++	fb=/sys/class/graphics/fb0/blank
++	if [ "$(cat $fb)" = 1 ]; then
++		echo 1 >$fb
++		exit
++	fi
+ 	TERM=linux exec setterm --blank force </dev/tty1 >/dev/tty1
+ fi
+ # Unblanking redraws the whole console (synchronously, before setterm
+diff --git a/device/testing/device-xiaomi-begonia/console-unblank-watch b/device/testing/device-xiaomi-begonia/console-unblank-watch
+index 68817ec0d6..4996364b7c 100644
+--- a/device/testing/device-xiaomi-begonia/console-unblank-watch
++++ b/device/testing/device-xiaomi-begonia/console-unblank-watch
+@@ -1,15 +1,30 @@
+ #!/bin/sh
+-# Redraw the buffyboard keyboard whenever the console is unblanked.
++# Keep the panel and the buffyboard keyboard in step with the console.
+ #
+ # Unblanking makes fbcon redraw the whole screen, keyboard area included.
+ # The power-key script asks buffyboard to redraw, but the kernel also
+ # unblanks on its own for any key event (touch, a Bluetooth keyboard or
+-# mouse with extra keys, ...), and then nobody does. The DRM connector's
+-# dpms attribute cannot be polled, so check it once a second.
++# mouse with extra keys, ...), and then nobody does.
++#
++# The other way round, buffyboard resizes the console when it redraws,
++# starts or stops. On a blanked console that makes the kernel light the
++# panel again, although the console still counts as blanked: nothing
++# would switch it off any more, so blank the framebuffer once more. The
++# kernel refuses that (EBUSY) while X or a Wayland session has the display.
++#
++# The DRM connector's dpms attribute cannot be polled, so check it once a
++# second.
++fb=/sys/class/graphics/fb0/blank
+ prev=On
+ while :; do
+ 	cur=$(cat /sys/class/drm/card*-DSI-*/dpms 2>/dev/null | head -n1)
+-	if [ "$prev" = Off ] && [ "$cur" = On ]; then
++	if [ "$cur" = On ] && [ "$(cat $fb)" = 1 ]; then
++		if [ "$(cat /sys/class/tty/tty0/active)" = tty1 ]; then
++			echo 1 >$fb 2>/dev/null
++			cur=Off
++			sleep 1
++		fi
++	elif [ "$prev" = Off ] && [ "$cur" = On ]; then
+ 		systemctl kill -s SIGUSR1 --kill-whom=main buffyboard.service
+ 	fi
+ 	prev=$cur
+diff --git a/device/testing/device-xiaomi-begonia/getty-issue-file.conf b/device/testing/device-xiaomi-begonia/getty-issue-file.conf
+new file mode 100644
+index 0000000000..103da3b7de
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/getty-issue-file.conf
+@@ -0,0 +1,8 @@
++# agetty 2.42.4 built without issue.d support (Alpine) reads no issue file
++# by default, so it sees every netlink address change as a new issue text
++# and prints another login prompt (util-linux #4306/#4505, fixed on master
++# by d380eae906be, not in stable/v2.42). Name the issue file. Drop this once
++# Alpine's util-linux has the fix.
++[Service]
++ExecStart=
++ExecStart=-agetty --noreset --noclear --issue-file /etc/issue - ${TERM}
+-- 
+2.43.0
+
