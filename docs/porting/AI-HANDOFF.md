@@ -126,6 +126,7 @@ boot 備份 `local/backups/boot-7.4rc5-r13-d38-pre-r14-20261218.img`。
 - 升級測試：手機先退回已發布的版本（kernel r7、libva r1、mesa r0、device r36）開機，再用 `apk upgrade --repository` 整包升級（88 個，含 Alpine／pmOS 更新），重開後無失敗服務、taint 0，`libgallium` 雜湊與建置檔一致。
 - 升級會留下 `/etc/fstab.apk-new`（pmOS `postmarketos-baselayout` 的空白範本），使用者的 fstab 不受影響，**不要拿它覆蓋**：裡面沒有任何掛載項目，自己加的（例如 NAS）會不見；對 `/boot` 的影響未測。
 - 影片：結果見 docs/31「正式套件驗證」；編碼器 1080p PSNR 45.9／44.4 dB。
+- **v0.1.3 之後的全部修正**（16 項，含徵狀、原因、證據、解法、驗證）：[docs/35](../35-發布前修正詳述-2026-12-18.md)。發布說明可直接取材。
 - 擴充座重測（12-18，7-r38＋r14）：接著供電 hub 重開機 6 次、同一次開機改接 Mac 都通過（USB-14）。
 - device 7-r39（pmaports `dfe1b67400`，未建置）：login 提示只留一個、關螢幕後面板又亮起的修正（BOOT-29）；手機上是手動放的測試檔，裝正式套件後刪 `/etc/systemd/system/getty@.service.d/test-issue.conf`。
 - 還沒做：預製映像刷測、低電量快充與長時間放電。

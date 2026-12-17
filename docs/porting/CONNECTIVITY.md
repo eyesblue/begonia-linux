@@ -330,7 +330,8 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | 上游查證 | 原廠 begonia-r-oss 的 BTIF 等級；pmOS `10-postmarketos.conf`（journal 1 GB 上限，不需改）。 |
 | 驗證 | 7.1-r30 warn/err 223 → 65 行，`already powered on` 不再出現。7.4_rc5 開機 warn＋err 約 20 行。 |
 | 狀態 | 已解決。仍保留的 WMT 訊息見 WIFI-20、WIFI-21。 |
-| 原始紀錄 | [docs/14](../14-已知問題第二輪-2026-12-01.md)、[docs/15](../15-dmesg清查-2026-12-01.md)、[docs/16](../16-交接-2026-12-02.md)、[docs/18](../18-Linux7.3-rebase-2026-12-03.md) |
+| 原始紀錄 | [docs/14](../14-已知問題第二輪-2026-12-01.md)、[docs/15](../15-dmesg清查-2026-12-01.md)、[docs/16](../16-交接-2026-12-02.md)、[docs/18](../18-Linux7.3-rebase-2026-12-03.md)；[docs/35](../35-發布前修正詳述-2026-12-18.md) 第 14 項 |
+| 後續 | kernel 7.4_rc5-r14（0253）：STP Not Ready、晶片版本、wake lock 計數、WLAN probe 成功、關閉埠、BTIF 時脈指標等正常狀態改為 info／debug（計數為負仍警告），EMI MPU 訊息縮短；r14 開機 warning 以上剩 4 種固定訊息（未發布）。 |
 
 ### WIFI-20 WMT 開機逾時（3 行 err）與每小時 `WMT_OPID_UTC_TIME_SYNC fail`
 
@@ -657,6 +658,7 @@ ls /mnt/nas
 | 上游查證 | pmaports 沒有其他 `ethernet.cloned-mac-address` 設定；7.4-rc5 的 `cdc_ether`／`usbnet` 不寫入 MAC；網路搜尋沒有相同回報。移植自 `device-asus-z01r` 的 `21-factory-ethernet-mac.conf`；begonia 的設定都放 `/usr/lib`，也不會產生 `.apk-new`。 |
 | 驗證 | begonia 12-17 實接 `35b5:3500`：`permanent` 插上約 1 秒取得 IPv4，閘道與外網 ping 0% 遺失；改回 `stable` 第一次 DHCP 45 秒逾時，自動重試才取得。設定檔已在手機上，r37 套件本身未安裝。 |
 | 狀態 | 已修正（未發布） |
+| 原始紀錄 | [docs/35](../35-發布前修正詳述-2026-12-18.md) 第 11 項 |
 
 ### NET-09 Wi-Fi 與有線接同一個網路時，有線偶爾沒有路由
 

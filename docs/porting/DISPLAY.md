@@ -345,6 +345,7 @@ console 字型與熄屏、Panfrost GPU，以及影片硬體解碼評估。開機
 | 驗證 | 未實作。 |
 | 狀態 | 🚫 使用者決定不做 |
 | 原始紀錄 | [docs/21](../21-影片硬體解碼評估-2026-12-04.md)；[docs/24](../24-周邊收尾-2026-12-05.md) 第十一節 |
+| 後續 | 後來改變決定：v0.1.2 起以 masterxq 解碼器實作（docs/31）；編碼器 kernel r8 起（docs/33）；Chromium 修正見 [docs/35](../35-發布前修正詳述-2026-12-18.md) 第 1～4 項。 |
 
 ## 試過但不採用的做法
 
@@ -365,8 +366,9 @@ console 字型與熄屏、Panfrost GPU，以及影片硬體解碼評估。開機
 - **DSI PHY 阻抗校正**：用預設值，efuse 位置未知（DISP-22）。
 - **XFCE 熄屏時背光是否關閉**未確認（DISP-18）。
 - **console 喚醒閃一下**（使用者接受）；`console-unblank-watch` 是輪詢機制，待向 buffybox 提 `VT_EVENT_UNBLANK` 重畫（DISP-16）。
-- **待回饋上游**（需使用者同意）：ti-lmu 固定 id、agetty 不讀 `/etc/issue` 導致 `\033[9;5]` 無效、0183／0184／0186／0195／0196 等 mediatek-drm／IOMMU 修正。
+- **待回饋上游**（需使用者同意）：ti-lmu 固定 id、0183／0184／0186／0195／0196 等 mediatek-drm／IOMMU 修正。
 - **影片硬體解碼**：另立專案（DISP-23）。
+- **agetty 不讀 `/etc/issue`**（`\033[9;5]` 無效、login 提示重複）：device 7-r39 以 `--issue-file` 處理（BOOT-29、[docs/35](../35-發布前修正詳述-2026-12-18.md) 第 15 項）；上游 util-linux master 已修，待 Alpine 更新後移除。
 
 ## 接手提示
 

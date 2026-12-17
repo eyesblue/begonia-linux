@@ -320,6 +320,8 @@
 | 補丁／套件 | kernel 7.4_rc5-r11 的 0246（未發布） |
 | 驗證 | 12-17 r11：未接 PD、控制器已休眠約 70 秒時插入，約 3 秒後開始列舉、共約 8 秒裝置到齊；接上 PD 後換成 9 V 充電，USB 不斷線。先接 PD 再插也正常。拔除後約 4 秒恢復休眠。 |
 | 上游查證 | usb-next（2026-12-15）的 mtu3、xhci-mtk 沒有相關處理，自寫最小修改。 |
+| 原始紀錄 | [docs/35](../35-發布前修正詳述-2026-12-18.md) 第 10 項 |
+| 狀態 | 已修正（未發布） |
 
 ### USB-14 擴充座插著開機，USB 控制器當掉（HC died）
 
@@ -331,6 +333,8 @@
 | 補丁／套件 | device 7-r38（pmaports `begonia-charge` 01989322b9，repo 補丁 0056，未發布）安裝 `/etc/usb-signaller/usb-signaller.toml`。 |
 | 驗證 | 12-17 擴充座插著重開一次：角色維持 host、裝置都在、沒有 HC died。接 Mac 自動切成 device，`usb0` 取得 172.16.42.1、Mac 取得 172.16.42.2，可以 ping 與 SSH。以上用手動放置的設定測得；12-17 裝 7-r38 後（接 5 V 充電器）usb-signaller 讀到該檔且不設預設模式，12-18 以 7-r38＋kernel r14 重測：接著供電 hub 重開機 6 次，host 角色、網卡、9 V 都正常，`HC died`／`Data role mismatch` 0 次（第 1 次網卡重新辨識一次，之後 5 次未再現，原因未明）；同一次開機改接 Mac，Mac 取得 172.16.42.2，ping 與 SSH 正常。 |
 | 上游查證 | usb-signaller [#43](https://codeberg.org/DylanVanAssche/usb-signaller/issues/43)：作者維持 `default_mode` 的行為並建議拿掉它，回報者在 OnePlus 6 驗證可行。 |
+| 原始紀錄 | [docs/35](../35-發布前修正詳述-2026-12-18.md) 第 13 項 |
+| 狀態 | 已修正，套件版實機驗證通過（未發布） |
 
 ### USB-15 接著供電中的 hub 重開機，USB 無限斷線重連
 
@@ -342,6 +346,7 @@
 | 補丁／套件 | kernel 7.4_rc5-r13（未發布），pmaports `begonia-charge` 08eb756355；`pmaports-patches/linux-7.4/0055` |
 | 驗證 | 12-17 r13：同一個供電 hub 接著重開機 3 次，USB 斷線 0、mismatch 0、HC died 0；hub 與網卡都在，9 V 充電、有線外網 ping 0% 遺失，taint 0、無失敗服務。tcpm 開機重置一次（`cc:=0`）後 hub 重新協商。執行中插入同一個 hub 也正常（PD 9 V、DR_SWAP）。從 hub 改接 Mac（PD）：自動切 device、5 V 2 A、沒有 hard reset、USB 網路正常。充電器回歸（電量約 92%）：PD（PPS）充電器約 0.6 秒協商到 9 V 2 A；5 V 充電器辨識為 DCP、上限 1.5 A；拔除都回到 500 mA。兩者都沒有 hard reset，taint 0。低電量大電流未在 r13 重測。 |
 | 狀態 | 已修正，實機與回歸測試通過（未發布） |
+| 原始紀錄 | [docs/35](../35-發布前修正詳述-2026-12-18.md) 第 12 項 |
 
 ## 試過但不採用的做法
 

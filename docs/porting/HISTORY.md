@@ -209,6 +209,8 @@
 | 12-17 | device-xiaomi-begonia | 7-r38（未發布） | usb-signaller 不設預設模式，USB 角色跟著 Type-C；補丁 0056，pmaports `begonia-charge` 01989322b9（同時併入 libva r3、mesa r1） | [USB-STORAGE](USB-STORAGE.md) USB-14 |
 | 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r14（未發布） | 核心訊息清理：0252 解碼器替格式詢問補預設緩衝區大小，0253 WMT／STP／BTIF、0254 accdet 正常狀態不再印成錯誤或警告；pmaports `begonia-charge` 957a19a17d，repo 補丁 0057 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)、[NOT-SUPPORTED](NOT-SUPPORTED.md) |
 | 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r13（未發布） | Type-C connector 加 `self-powered`（0251），修正接著供電 hub 重開機無限斷線重連，實機重開 3 次通過；pmaports 分支 `begonia-charge` 08eb756355 | [USB-STORAGE](USB-STORAGE.md) USB-15 |
+| 12-18 | device-xiaomi-begonia | 7-r39（未發布，未建置） | agetty 指定 `--issue-file /etc/issue`，修正 login 提示隨網路事件重複（util-linux #4306）；`console-unblank-watch`／`console-power-key` 在主控台已關而面板亮著時再寫 `fb0/blank`，修正關螢幕後面板又亮起、電源鍵失效；pmaports `begonia-charge` dfe1b67400，repo 補丁 0058 | [BOOT](BOOT.md) BOOT-29、[docs/35](../35-發布前修正詳述-2026-12-18.md) |
+| 12-18 | （文件） | — | v0.1.3 之後所有修正的徵狀、原因、證據、解法彙整 | [docs/35](../35-發布前修正詳述-2026-12-18.md) |
 
 ## 試過但不採用的做法
 
