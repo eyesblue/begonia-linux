@@ -1498,7 +1498,7 @@ static INT32 wmtd_worker_thread(void *pvData)
 			iResult = -2;
 			WMT_WARN_FUNC("Whole chip resetting, opid (0x%x) failed, iRet(%d)\n", pOp->op.opId, iResult);
 		} else {
-			WMT_WARN_FUNC("opid: 0x%x", pOp->op.opId);
+			WMT_DBG_FUNC("opid: 0x%x\n", pOp->op.opId);
 			wmt_lib_set_worker_op(pWmtDev, pOp);
 			osal_timer_start(&gDevWmt.worker_timer, MAX_FUNC_ON_TIME);
 			iResult = wmt_core_opid(&pOp->op);

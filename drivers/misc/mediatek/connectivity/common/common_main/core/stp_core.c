@@ -1669,7 +1669,7 @@ INT32 mtk_wcn_stp_psm_enable(INT32 idle_time_to_sleep)
 		|| mtk_wcn_stp_is_sdio_mode() || mtk_wcn_stp_is_btif_fullset_mode()))
 		return stp_psm_enable(STP_PSM_CORE(stp_core_ctx), idle_time_to_sleep);
 
-	STP_WARN_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
+	STP_INFO_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
 	return -1;
 }
 
@@ -1689,7 +1689,7 @@ INT32 mtk_wcn_stp_psm_disable(VOID)
 		|| mtk_wcn_stp_is_sdio_mode() || mtk_wcn_stp_is_btif_fullset_mode()))
 		return stp_psm_disable(STP_PSM_CORE(stp_core_ctx));
 
-	STP_WARN_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
+	STP_INFO_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
 	return 0;
 }
 

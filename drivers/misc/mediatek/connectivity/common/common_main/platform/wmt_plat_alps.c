@@ -1569,8 +1569,12 @@ INT32 wmt_plat_wake_lock_ctrl(ENUM_WL_OP opId)
 		osal_wake_unlock(&wmt_wake_lock);
 		WMT_DBG_FUNC("WMT-PLAT: after wake_unlock(%d), counter(%d)\n",
 				osal_wake_lock_count(&wmt_wake_lock), counter);
-	} else {
+	} else if (counter < 0) {
 		WMT_WARN_FUNC("WMT-PLAT: wakelock status(%d), counter(%d)\n",
+				osal_wake_lock_count(&wmt_wake_lock), counter);
+	} else {
+		/* nested user, the lock stays held */
+		WMT_DBG_FUNC("WMT-PLAT: wakelock status(%d), counter(%d)\n",
 				osal_wake_lock_count(&wmt_wake_lock), counter);
 	}
 

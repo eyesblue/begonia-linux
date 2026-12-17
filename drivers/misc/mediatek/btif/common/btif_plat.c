@@ -296,13 +296,13 @@ int hal_btif_clk_get_and_prepare(struct platform_device *pdev)
 			BTIF_ERR_FUNC("[CCF]cannot get clk_btif clock.\n");
 			return PTR_ERR(clk_btif);
 		}
-		BTIF_ERR_FUNC("[CCF]clk_btif=%p\n", clk_btif);
+		BTIF_DBG_FUNC("[CCF]clk_btif=%p\n", clk_btif);
 		clk_btif_apdma = devm_clk_get(&pdev->dev, "apdmac");
 		if (IS_ERR(clk_btif_apdma)) {
 			BTIF_ERR_FUNC("[CCF]can't get clk_btif_apdma clock.\n");
 			return PTR_ERR(clk_btif_apdma);
 		}
-		BTIF_ERR_FUNC("[CCF]clk_btif_apdma=%p\n", clk_btif_apdma);
+		BTIF_DBG_FUNC("[CCF]clk_btif_apdma=%p\n", clk_btif_apdma);
 
 		i_ret = clk_prepare(clk_btif);
 		if (i_ret != 0) {

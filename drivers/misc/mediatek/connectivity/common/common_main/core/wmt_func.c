@@ -793,13 +793,13 @@ INT32 wmt_func_wifi_on(P_WMT_IC_OPS pOps, P_WMT_GEN_CONF pConf)
 		return wmt_func_wifi_ctrl(FUNC_ON);
 
 	if (mtk_wcn_wlan_probe != NULL) {
-		WMT_WARN_FUNC("WMT-FUNC: wmt wlan func on before wlan probe\n");
+		WMT_INFO_FUNC("WMT-FUNC: wmt wlan func on before wlan probe\n");
 		iRet = (*mtk_wcn_wlan_probe) ();
 		if (iRet) {
 			WMT_ERR_FUNC("WMT-FUNC: wmt call wlan probe fail(%d)\n", iRet);
 			iRet = -1;
 		} else {
-			WMT_WARN_FUNC("WMT-FUNC: wmt call wlan probe ok\n");
+			WMT_INFO_FUNC("WMT-FUNC: wmt call wlan probe ok\n");
 		}
 	} else {
 		WMT_ERR_FUNC("WMT-FUNC: null pointer mtk_wcn_wlan_probe\n");

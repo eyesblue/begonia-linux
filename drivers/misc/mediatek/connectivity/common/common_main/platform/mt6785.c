@@ -1201,7 +1201,7 @@ static INT32 consys_hw_wifi_vcn33_ctrl(UINT32 enable)
  * than silently no-op'd. If a future EMI-MPU mainline API lands, wire it here. */
 static INT32 consys_emi_mpu_set_region_protection(VOID)
 {
-	WMT_PLAT_PR_INFO("EMI MPU region protection: no mainline EMI-MPU API in 6.16 (CONFIG_MTK_EMI unset, no mtk-emi.c) - SKIPPED. conn fw fetch uses EMI remap, not MPU; not a bring-up gate. carveout [0x%llx +0x%llx)\n",
+	WMT_PLAT_PR_INFO("EMI MPU region protection not supported, [0x%llx +0x%llx) left open\n",
 			 (unsigned long long)gConEmiPhyBase, (unsigned long long)gConEmiSize);
 	return 0;
 }

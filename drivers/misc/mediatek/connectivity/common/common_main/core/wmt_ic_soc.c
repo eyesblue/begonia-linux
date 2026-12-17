@@ -2009,7 +2009,7 @@ static INT32 mtk_wcn_soc_ver_check(VOID)
 		WMT_ERR_FUNC("0x%x: hw_ver(0x%x) find wmt ic info fail\n", wmt_ic_ops_soc.icId, hw_ver);
 		return -3;
 	}
-	WMT_WARN_FUNC("0x%x: ic info: %s.%s (0x%x/0x%x, HWVER:0x%04x, patch_ext:%s)\n",
+	WMT_INFO_FUNC("0x%x: ic info: %s.%s (0x%x/0x%x, HWVER:0x%04x, patch_ext:%s)\n",
 		      wmt_ic_ops_soc.icId, p_info->cChipName, p_info->cChipVersion,
 		      hw_ver, fw_ver, p_info->u4HwVer, p_info->cPatchNameExt);
 

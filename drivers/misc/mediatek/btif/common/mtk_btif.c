@@ -1891,7 +1891,8 @@ int _btif_dpidle_notify_ctrl(struct _mtk_btif_ *p_btif,
 
 int btif_rx_cb_reg(struct _mtk_btif_ *p_btif, MTK_WCN_BTIF_RX_CB rx_cb)
 {
-	if (p_btif->rx_cb) {
+	/* closing the port clears the callback */
+	if (p_btif->rx_cb && rx_cb) {
 		BTIF_WARN_FUNC
 		    ("rx cb already exist, rewrite from (0x%p) to (0x%p)\n",
 		     p_btif->rx_cb, rx_cb);
