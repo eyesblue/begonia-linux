@@ -332,6 +332,16 @@
 | 驗證 | 12-17 擴充座插著重開一次：角色維持 host、裝置都在、沒有 HC died。接 Mac 自動切成 device，`usb0` 取得 172.16.42.1、Mac 取得 172.16.42.2，可以 ping 與 SSH。 |
 | 上游查證 | usb-signaller [#43](https://codeberg.org/DylanVanAssche/usb-signaller/issues/43)：作者維持 `default_mode` 的行為並建議拿掉它，回報者在 OnePlus 6 驗證可行。 |
 
+### USB-15 接著供電中的 hub 重開機，USB 無限斷線重連
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | 2026-12-17（kernel r12）接著有 PD 供電的 hub（`214b:7260`＋`35b5:3500` 網卡）重開機：約每 1.8 秒重置一次接頭，2 分鐘以上不停；前 2 分鐘 USB 斷線 25 次，之後 hub 不再出現。重開前同一個 hub 正常。 |
+| 根因 | tcpm log 每輪都是 `Data role mismatch, initiating error recovery`。hub 一直有電，仍保留重開前的資料角色（手機是 DFP）；手機重開後從 UFP 開始，角色對不上。規範要求 error recovery 把 CC 放開，但 connector 節點沒有 `self-powered`，tcpm 的 `PORT_RESET` 維持 Rd（log `cc:=2`），hub 不知道要重來。USB-10 的 VIA 擴充座同樣遇到一次 mismatch，但重置一輪後就恢復，所以當時沒發現。 |
+| 解法 | 候選：begonia connector 加 `self-powered;`，`PORT_RESET` 就會用 `TYPEC_CC_OPEN`。尚未實作、未驗證。要留意：開機時也會放開 CC 約 1 秒，電池沒電時的開機要測；協商逾時後改走 hard reset，充電器要回歸測試。 |
+| 上游查證 | 7.4-rc5 `tcpm.c` 的 `PORT_RESET`；同樣設 `self-powered` 的 mainline 手機：sm7225-fairphone-fp4、sdm632-fairphone-fp3、sm6125-xiaomi-ginkgo、sm6115-xiaomi-lemon、gs101-pixel 等。 |
+| 狀態 | 未解決（原因已查明） |
+
 ## 試過但不採用的做法
 
 - **DT `role-switch-default-mode = "peripheral"`**（USB-10）：可消除開機接擴充座時的 xhci 錯誤，但上游 MediaTek DT 沒有這種用例，且要重新驗證 runtime PM、接電腦、OTG；使用者決定維持上游。

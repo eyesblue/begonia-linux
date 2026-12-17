@@ -563,7 +563,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | 補丁／套件 | pmOS 預設（不需另外打包）。 |
 | 上游查證 | — |
 | 驗證 | docs/03 SSH 正常；docs/20 r4 救援時經 link-local ssh 後 `apk add --allow-untrusted` 舊版 kernel 套件恢復。 |
-| 對照 Z01R（2026-12-17） | Z01R 接 hub 開機後改接電腦拿不到 172.16.42.2：`unudhcpd@usb0` 有 `ConditionPathExistsGlob=/sys/class/udc/*`，dwc3 在 host 模式會移除 UDC，服務開機時被跳過。**begonia 不需要這個修正**：mtu3 開機就註冊 UDC，切到 host 也不移除（`mtu3_plat.c`；手機角色為 host 時 `/sys/class/udc` 仍有 `11201000.usb`、unudhcpd 執行中）。r11 接 Mac 曾取得 172.16.42.2；「接 hub 開機 → 改接電腦」整個流程未在同一次開機中特別測過。 |
+| 對照 Z01R（2026-12-17） | Z01R 接 hub 開機後改接電腦拿不到 172.16.42.2：`unudhcpd@usb0` 有 `ConditionPathExistsGlob=/sys/class/udc/*`，dwc3 在 host 模式會移除 UDC，服務開機時被跳過。**begonia 不需要這個修正**：mtu3 開機就註冊 UDC，切到 host 也不移除（`mtu3_plat.c`；手機角色為 host 時 `/sys/class/udc` 仍有 `11201000.usb`、unudhcpd 執行中）。r11 接 Mac 曾取得 172.16.42.2；12-17 接著 hub 重開機，unudhcpd 有啟動；之後改接電腦的部分待測。 |
 | 狀態 | 已解決；主機金鑰不同：未查 |
 | 原始紀錄 | [docs/03](../03-WiFi與OTG最小整合-2026-11-30.md)、[docs/16](../16-交接-2026-12-02.md)、[docs/17](../17-參考原廠補齊硬體-2026-12-02.md)、[docs/20](../20-開機黑屏-2026-12-03.md) |
 
