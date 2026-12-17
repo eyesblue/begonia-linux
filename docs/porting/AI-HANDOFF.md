@@ -116,6 +116,11 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 **Chromium 硬解還沒測的部分**：維護者實際使用、YouTube 長時間播放與自動切換畫質（測試用的未登入設定檔約 45 秒就被 YouTube 中斷，關硬解也一樣）。本機影片的同播、換解析度、5 分鐘連續播放已通過（docs/31）。驗證時要看畫面內容，不能只看中斷數：r2 就是數字正常但全綠；r3 顏色正確但顯示舊幀，所以要用印有幀編號的影片核對（手機 `~/vdec/cnt.html`、`cnt-*`）。
 **修正先積著（維護者 12-16 決定）**：修正以測試版裝上手機給維護者測，正確就積著；維護者說要發布時才合併建一次正式套件。
 
+**手機目前是 kernel 7.4_rc5-r14**（2026-12-18，未發布；pmaports `begonia-charge` 957a19a17d）：開機警告由 13 種降為 4 種（KASLR、映像對齊、EL2 timer、藍牙 ext features，都已確認不改）；硬解、編碼、Chromium、Wi-Fi、藍牙重測通過。
+測試 Chromium 時另有 `uses wireless extensions`，是 Chromium 呼叫舊介面；gen4m 也需要 `CFG80211_WEXT`，不關。
+boot 備份 `local/backups/boot-7.4rc5-r13-d38-pre-r14-20261218.img`。
+**維護者決定（12-17）**：等 Linux 7.4 正式版出來再整合 kernel 與 pmaports 官方更新（12-17 時落後 75 個 commit，試算合併無衝突），之後才準備發布。
+
 **正式套件實機驗證（2026-12-17，未發布）**——pmaports `begonia-charge` 01989322b9 已含 kernel r13、libva r3、mesa r1、device 7-r38（r37 網卡 MAC＋USB-14 設定），就是下一版的候選內容。
 - 測試用套件庫：VM `~/release/apk-test`（`build-apk-repo.sh` 產生，未上傳）。
 - 升級測試：手機先退回已發布的版本（kernel r7、libva r1、mesa r0、device r36）開機，再用 `apk upgrade --repository` 整包升級（88 個，含 Alpine／pmOS 更新），重開後無失敗服務、taint 0，`libgallium` 雜湊與建置檔一致。

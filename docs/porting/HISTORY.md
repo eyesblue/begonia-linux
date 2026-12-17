@@ -207,6 +207,7 @@
 | 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r12（未發布） | 由 USB 控制器辨識標準充電器，5 V 輸入上限 500 mA → 1.5 A（0247～0250）；pmaports 分支 `begonia-charge` 25a272f7bd | [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md) |
 | 12-17 | device-xiaomi-begonia | 7-r37（未發布） | 有線網卡保留原廠 MAC，修正部分 `cdc_ether` 網卡拿不到 IPv4；pmaports 分支 `begonia-charge` ea59e6f527 | [CONNECTIVITY](CONNECTIVITY.md) NET-08 |
 | 12-17 | device-xiaomi-begonia | 7-r38（未發布） | usb-signaller 不設預設模式，USB 角色跟著 Type-C；補丁 0056，pmaports `begonia-charge` 01989322b9（同時併入 libva r3、mesa r1） | [USB-STORAGE](USB-STORAGE.md) USB-14 |
+| 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r14（未發布） | 核心訊息清理：0252 解碼器替格式詢問補預設緩衝區大小，0253 WMT／STP／BTIF、0254 accdet 正常狀態不再印成錯誤或警告；pmaports `begonia-charge` 957a19a17d，repo 補丁 0057 | [docs/31](../31-影片硬體解碼上機-2026-12-11.md)、[NOT-SUPPORTED](NOT-SUPPORTED.md) |
 | 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r13（未發布） | Type-C connector 加 `self-powered`（0251），修正接著供電 hub 重開機無限斷線重連，實機重開 3 次通過；pmaports 分支 `begonia-charge` 08eb756355 | [USB-STORAGE](USB-STORAGE.md) USB-15 |
 
 ## 試過但不採用的做法

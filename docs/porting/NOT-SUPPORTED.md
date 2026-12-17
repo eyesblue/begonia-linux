@@ -296,7 +296,7 @@
 | wakeup source MT662x 偏多（4 分鐘 172 次） | 休眠省電／Wi-Fi | 原因未記載，未處理 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | `rmmod wlan_gen4m` oops、卸載 Wi-Fi 模組會卡住 | Wi-Fi | 未修，迴避 | [docs/11](../11-已知問題修正-2026-12-01.md)、[docs/14](../14-已知問題第二輪-2026-12-01.md) |
 | wmt_drv／wmt_detect 錯誤路徑修正、0015 CONN 電源域休眠處理 | Wi-Fi | 已實作，未驗證 | [docs/11](../11-已知問題修正-2026-12-01.md) 第 1、2 節 |
-| WMT 開機逾時（3 行 err）、`wmt_dev_rx_timeout`、STP-PSM `RB_GET fail`、WMT wakelock 計數、WMT／STP `[W]` 訊息 | Wi-Fi | 既有訊息，判斷無害或記錄；7.3 是否也有 STP-PSM 未確認 | [docs/15](../15-dmesg清查-2026-12-01.md)、[docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
+| WMT 開機逾時（3 行 err）、`wmt_dev_rx_timeout`、STP-PSM `RB_GET fail`、WMT wakelock 計數、WMT／STP `[W]` 訊息 | Wi-Fi | WMT wakelock 計數與正常狀態的 `[W]` 訊息 r14（0253）已改等級；其餘既有訊息，判斷無害或記錄；7.3 是否也有 STP-PSM 未確認 | [docs/15](../15-dmesg清查-2026-12-01.md)、[docs/23](../23-熄屏省電與開機訊息清理-2026-12-05.md)、[docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | mt76 是否支援 MT6785／韌體相容性 | Wi-Fi | 延後評估 | [docs/06](../06-Linux7.1移植與Wi-Fi-2026-12-01.md)、[docs/16](../16-交接-2026-12-02.md) |
 | 關機時 NetworkManager `nm_dispatcher` 啟動失敗、MAC 還原 EFAULT | Wi-Fi／網路 | 只在關機時出現，原因未確認 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | 藍牙 `set_wake_allowed_complete() … Invalid Parameters`／`Bad flag given` | 藍牙 | docs/15 記為未解決，後續文件未再提及（未確認現況） | [docs/10](../10-藍牙-2026-12-01.md)、[docs/15](../15-dmesg清查-2026-12-01.md) |

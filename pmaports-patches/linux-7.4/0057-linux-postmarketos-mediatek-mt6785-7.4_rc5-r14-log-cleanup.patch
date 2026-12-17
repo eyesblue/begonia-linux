@@ -1,0 +1,323 @@
+From 957a19a17d1b1f91f275e03c6b1d3b6fb4d37e32 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Thu, 17 Dec 2026 22:07:25 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: kernel log cleanup
+ (7.4_rc5-r14)
+
+0252: the video decoder rejected formats without a buffer size.
+0253, 0254: normal states of WMT, STP, BTIF and accdet were reported as
+errors or warnings.
+
+Searched: mainline master still has the decoder check; hantro and mtk-jpeg
+set a default size. WMT, STP and BTIF are not in mainline.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...codec-default-the-size-of-the-bitstr.patch |  58 +++++++
+ ...nnectivity-do-not-report-normal-stat.patch | 160 ++++++++++++++++++
+ ...6359-accdet-print-the-capabilities-a.patch |  29 ++++
+ .../APKBUILD                                  |   8 +-
+ 4 files changed, 254 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0252-media-mediatek-vcodec-default-the-size-of-the-bitstr.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0253-misc-mediatek-connectivity-do-not-report-normal-stat.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0254-ASoC-mediatek-mt6359-accdet-print-the-capabilities-a.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0252-media-mediatek-vcodec-default-the-size-of-the-bitstr.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0252-media-mediatek-vcodec-default-the-size-of-the-bitstr.patch
+new file mode 100644
+index 0000000000..17f14bec4d
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0252-media-mediatek-vcodec-default-the-size-of-the-bitstr.patch
+@@ -0,0 +1,58 @@
++From fb054582002b08c09649ce5fad0501a3f59771c6 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 17 Dec 2026 22:06:51 +0800
++Subject: [PATCH 252/254] media: mediatek: vcodec: default the size of the
++ bitstream buffers
++
++VIDIOC_TRY_FMT on the OUTPUT queue failed with -EINVAL when sizeimage was 0,
++and VIDIOC_S_FMT stored the 0. Drivers should adjust the format and not
++return an error here (vidioc-g-fmt.rst). Programs that probe all video nodes
++hit it, each time with an error in the log. Default to two bytes per pixel,
++more than an uncompressed 4:2:0 10 bit frame, like hantro_try_fmt().
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mediatek/vcodec/decoder/mtk_vcodec_dec.c        | 13 +++++++------
++ 1 file changed, 7 insertions(+), 6 deletions(-)
++
++diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c
++index 4edb41561e0..f8257e4249c 100644
++--- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c
+++++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c
++@@ -286,6 +286,13 @@ static int vidioc_try_fmt(struct mtk_vcodec_dec_ctx *ctx, struct v4l2_format *f,
++ 	if (f->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE) {
++ 		pix_fmt_mp->num_planes = 1;
++ 		pix_fmt_mp->plane_fmt[0].bytesperline = 0;
+++		/*
+++		 * The application may leave the size of the bitstream buffers
+++		 * to the driver: default to the maximum frame size.
+++		 */
+++		if (!pix_fmt_mp->plane_fmt[0].sizeimage)
+++			pix_fmt_mp->plane_fmt[0].sizeimage =
+++				pix_fmt_mp->width * pix_fmt_mp->height * 2;
++ 	} else if (f->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
++ 		unsigned int walign = 6, halign = 6;
++ 		int tmp_w, tmp_h;
++@@ -368,7 +375,6 @@ static int vidioc_try_fmt_vid_cap_mplane(struct file *file, void *priv,
++ static int vidioc_try_fmt_vid_out_mplane(struct file *file, void *priv,
++ 				struct v4l2_format *f)
++ {
++-	struct v4l2_pix_format_mplane *pix_fmt_mp = &f->fmt.pix_mp;
++ 	const struct mtk_video_fmt *fmt;
++ 	struct mtk_vcodec_dec_ctx *ctx = file_to_dec_ctx(file);
++ 	const struct mtk_vcodec_dec_pdata *dec_pdata = ctx->vdec_pdata;
++@@ -380,11 +386,6 @@ static int vidioc_try_fmt_vid_out_mplane(struct file *file, void *priv,
++ 		fmt = mtk_vdec_find_format(f, dec_pdata);
++ 	}
++ 
++-	if (pix_fmt_mp->plane_fmt[0].sizeimage == 0) {
++-		mtk_v4l2_vdec_err(ctx, "sizeimage of output format must be given");
++-		return -EINVAL;
++-	}
++-
++ 	return vidioc_try_fmt(ctx, f, fmt);
++ }
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0253-misc-mediatek-connectivity-do-not-report-normal-stat.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0253-misc-mediatek-connectivity-do-not-report-normal-stat.patch
+new file mode 100644
+index 0000000000..cad7029769
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0253-misc-mediatek-connectivity-do-not-report-normal-stat.patch
+@@ -0,0 +1,160 @@
++From 17dc4560d2af47793088331662c3531e712648ca Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 17 Dec 2026 22:06:53 +0800
++Subject: [PATCH 253/254] misc: mediatek: connectivity: do not report normal
++ states as errors
++
++The BTIF clock pointers were printed as errors. WMT and STP warned about the
++chip version, a nested wake lock, STP power saving before STP is up, closing
++the port and a successful WLAN probe. Use the info and debug levels; a
++negative wake lock count still warns. Shorten the EMI MPU message.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/misc/mediatek/btif/common/btif_plat.c               | 4 ++--
++ drivers/misc/mediatek/btif/common/mtk_btif.c                | 3 ++-
++ .../connectivity/common/common_main/core/stp_core.c         | 4 ++--
++ .../connectivity/common/common_main/core/wmt_func.c         | 4 ++--
++ .../connectivity/common/common_main/core/wmt_ic_soc.c       | 2 +-
++ .../mediatek/connectivity/common/common_main/core/wmt_lib.c | 2 +-
++ .../connectivity/common/common_main/platform/mt6785.c       | 2 +-
++ .../common/common_main/platform/wmt_plat_alps.c             | 6 +++++-
++ 8 files changed, 16 insertions(+), 11 deletions(-)
++
++diff --git a/drivers/misc/mediatek/btif/common/btif_plat.c b/drivers/misc/mediatek/btif/common/btif_plat.c
++index bfef3cd93bd..93b4b2c829f 100644
++--- a/drivers/misc/mediatek/btif/common/btif_plat.c
+++++ b/drivers/misc/mediatek/btif/common/btif_plat.c
++@@ -296,13 +296,13 @@ int hal_btif_clk_get_and_prepare(struct platform_device *pdev)
++ 			BTIF_ERR_FUNC("[CCF]cannot get clk_btif clock.\n");
++ 			return PTR_ERR(clk_btif);
++ 		}
++-		BTIF_ERR_FUNC("[CCF]clk_btif=%p\n", clk_btif);
+++		BTIF_DBG_FUNC("[CCF]clk_btif=%p\n", clk_btif);
++ 		clk_btif_apdma = devm_clk_get(&pdev->dev, "apdmac");
++ 		if (IS_ERR(clk_btif_apdma)) {
++ 			BTIF_ERR_FUNC("[CCF]can't get clk_btif_apdma clock.\n");
++ 			return PTR_ERR(clk_btif_apdma);
++ 		}
++-		BTIF_ERR_FUNC("[CCF]clk_btif_apdma=%p\n", clk_btif_apdma);
+++		BTIF_DBG_FUNC("[CCF]clk_btif_apdma=%p\n", clk_btif_apdma);
++ 
++ 		i_ret = clk_prepare(clk_btif);
++ 		if (i_ret != 0) {
++diff --git a/drivers/misc/mediatek/btif/common/mtk_btif.c b/drivers/misc/mediatek/btif/common/mtk_btif.c
++index ecd37014535..6198ce981b5 100644
++--- a/drivers/misc/mediatek/btif/common/mtk_btif.c
+++++ b/drivers/misc/mediatek/btif/common/mtk_btif.c
++@@ -1891,7 +1891,8 @@ int _btif_dpidle_notify_ctrl(struct _mtk_btif_ *p_btif,
++ 
++ int btif_rx_cb_reg(struct _mtk_btif_ *p_btif, MTK_WCN_BTIF_RX_CB rx_cb)
++ {
++-	if (p_btif->rx_cb) {
+++	/* closing the port clears the callback */
+++	if (p_btif->rx_cb && rx_cb) {
++ 		BTIF_WARN_FUNC
++ 		    ("rx cb already exist, rewrite from (0x%p) to (0x%p)\n",
++ 		     p_btif->rx_cb, rx_cb);
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/stp_core.c b/drivers/misc/mediatek/connectivity/common/common_main/core/stp_core.c
++index 0c5024ce6ad..b5ee06ee33e 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/stp_core.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/stp_core.c
++@@ -1669,7 +1669,7 @@ INT32 mtk_wcn_stp_psm_enable(INT32 idle_time_to_sleep)
++ 		|| mtk_wcn_stp_is_sdio_mode() || mtk_wcn_stp_is_btif_fullset_mode()))
++ 		return stp_psm_enable(STP_PSM_CORE(stp_core_ctx), idle_time_to_sleep);
++ 
++-	STP_WARN_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
+++	STP_INFO_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
++ 	return -1;
++ }
++ 
++@@ -1689,7 +1689,7 @@ INT32 mtk_wcn_stp_psm_disable(VOID)
++ 		|| mtk_wcn_stp_is_sdio_mode() || mtk_wcn_stp_is_btif_fullset_mode()))
++ 		return stp_psm_disable(STP_PSM_CORE(stp_core_ctx));
++ 
++-	STP_WARN_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
+++	STP_INFO_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
++ 	return 0;
++ }
++ 
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_func.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_func.c
++index d0374a4727e..daa70745d63 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_func.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_func.c
++@@ -793,13 +793,13 @@ INT32 wmt_func_wifi_on(P_WMT_IC_OPS pOps, P_WMT_GEN_CONF pConf)
++ 		return wmt_func_wifi_ctrl(FUNC_ON);
++ 
++ 	if (mtk_wcn_wlan_probe != NULL) {
++-		WMT_WARN_FUNC("WMT-FUNC: wmt wlan func on before wlan probe\n");
+++		WMT_INFO_FUNC("WMT-FUNC: wmt wlan func on before wlan probe\n");
++ 		iRet = (*mtk_wcn_wlan_probe) ();
++ 		if (iRet) {
++ 			WMT_ERR_FUNC("WMT-FUNC: wmt call wlan probe fail(%d)\n", iRet);
++ 			iRet = -1;
++ 		} else {
++-			WMT_WARN_FUNC("WMT-FUNC: wmt call wlan probe ok\n");
+++			WMT_INFO_FUNC("WMT-FUNC: wmt call wlan probe ok\n");
++ 		}
++ 	} else {
++ 		WMT_ERR_FUNC("WMT-FUNC: null pointer mtk_wcn_wlan_probe\n");
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ic_soc.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ic_soc.c
++index e695222b143..03c26c97eb0 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ic_soc.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ic_soc.c
++@@ -2009,7 +2009,7 @@ static INT32 mtk_wcn_soc_ver_check(VOID)
++ 		WMT_ERR_FUNC("0x%x: hw_ver(0x%x) find wmt ic info fail\n", wmt_ic_ops_soc.icId, hw_ver);
++ 		return -3;
++ 	}
++-	WMT_WARN_FUNC("0x%x: ic info: %s.%s (0x%x/0x%x, HWVER:0x%04x, patch_ext:%s)\n",
+++	WMT_INFO_FUNC("0x%x: ic info: %s.%s (0x%x/0x%x, HWVER:0x%04x, patch_ext:%s)\n",
++ 		      wmt_ic_ops_soc.icId, p_info->cChipName, p_info->cChipVersion,
++ 		      hw_ver, fw_ver, p_info->u4HwVer, p_info->cPatchNameExt);
++ 
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++index 8930af0da0a..b6c52541b5c 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++@@ -1498,7 +1498,7 @@ static INT32 wmtd_worker_thread(void *pvData)
++ 			iResult = -2;
++ 			WMT_WARN_FUNC("Whole chip resetting, opid (0x%x) failed, iRet(%d)\n", pOp->op.opId, iResult);
++ 		} else {
++-			WMT_WARN_FUNC("opid: 0x%x", pOp->op.opId);
+++			WMT_DBG_FUNC("opid: 0x%x\n", pOp->op.opId);
++ 			wmt_lib_set_worker_op(pWmtDev, pOp);
++ 			osal_timer_start(&gDevWmt.worker_timer, MAX_FUNC_ON_TIME);
++ 			iResult = wmt_core_opid(&pOp->op);
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
++index 6ee5787e593..319196ce402 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
++@@ -1201,7 +1201,7 @@ static INT32 consys_hw_wifi_vcn33_ctrl(UINT32 enable)
++  * than silently no-op'd. If a future EMI-MPU mainline API lands, wire it here. */
++ static INT32 consys_emi_mpu_set_region_protection(VOID)
++ {
++-	WMT_PLAT_PR_INFO("EMI MPU region protection: no mainline EMI-MPU API in 6.16 (CONFIG_MTK_EMI unset, no mtk-emi.c) - SKIPPED. conn fw fetch uses EMI remap, not MPU; not a bring-up gate. carveout [0x%llx +0x%llx)\n",
+++	WMT_PLAT_PR_INFO("EMI MPU region protection not supported, [0x%llx +0x%llx) left open\n",
++ 			 (unsigned long long)gConEmiPhyBase, (unsigned long long)gConEmiSize);
++ 	return 0;
++ }
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
++index 7a3bcb99cc7..b2f01862b45 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
++@@ -1569,9 +1569,13 @@ INT32 wmt_plat_wake_lock_ctrl(ENUM_WL_OP opId)
++ 		osal_wake_unlock(&wmt_wake_lock);
++ 		WMT_DBG_FUNC("WMT-PLAT: after wake_unlock(%d), counter(%d)\n",
++ 				osal_wake_lock_count(&wmt_wake_lock), counter);
++-	} else {
+++	} else if (counter < 0) {
++ 		WMT_WARN_FUNC("WMT-PLAT: wakelock status(%d), counter(%d)\n",
++ 				osal_wake_lock_count(&wmt_wake_lock), counter);
+++	} else {
+++		/* nested user, the lock stays held */
+++		WMT_DBG_FUNC("WMT-PLAT: wakelock status(%d), counter(%d)\n",
+++				osal_wake_lock_count(&wmt_wake_lock), counter);
++ 	}
++ 
++ 	return 0;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0254-ASoC-mediatek-mt6359-accdet-print-the-capabilities-a.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0254-ASoC-mediatek-mt6359-accdet-print-the-capabilities-a.patch
+new file mode 100644
+index 0000000000..e6e725db62
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0254-ASoC-mediatek-mt6359-accdet-print-the-capabilities-a.patch
+@@ -0,0 +1,29 @@
++From fa2e965fee55c1b9061fab6064c782d5d18b9e57 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 17 Dec 2026 22:06:54 +0800
++Subject: [PATCH 254/254] ASoC: mediatek: mt6359-accdet: print the capabilities
++ at debug level
++
++They are no warning.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ sound/soc/codecs/mt6359-accdet.c | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/sound/soc/codecs/mt6359-accdet.c b/sound/soc/codecs/mt6359-accdet.c
++index 9220f08ffa3..1f31243b72a 100644
++--- a/sound/soc/codecs/mt6359-accdet.c
+++++ b/sound/soc/codecs/mt6359-accdet.c
++@@ -691,7 +691,7 @@ static int mt6359_accdet_parse_dt(struct mt6359_accdet *priv)
++ 	}
++ 
++ 	of_node_put(node);
++-	dev_warn(priv->dev, "accdet caps=%x\n", priv->caps);
+++	dev_dbg(priv->dev, "accdet caps=%x\n", priv->caps);
++ 
++ 	return 0;
++ }
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index bab5d25f35..4bf4ab6869 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4_rc5
+-pkgrel=13
++pkgrel=14
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -298,6 +298,9 @@ source="
+ 	0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
+ 	0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
+ 	0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch
++	0252-media-mediatek-vcodec-default-the-size-of-the-bitstr.patch
++	0253-misc-mediatek-connectivity-do-not-report-normal-stat.patch
++	0254-ASoC-mediatek-mt6359-accdet-print-the-capabilities-a.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -585,4 +588,7 @@ fb1369034e1322e0bed2521a290d8c282db5921d8f9f9029b89bd5b2357435274fecb0776f927371
+ 48857da1e844e3651adb56d011e9dd0b4bb4f1d63d299b84abf7fbb75d64808bf9e9af50d33cac413d88bff269ac16a65700150cfc9b03ef19ed91dc91971659  0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
+ c139e9e75beffe8a81ab2e4c7d0faa1b025e3c0e9ad43923487ca735a8aabfa87a4a90f32780227f17dc9acc6b53d3e9ef77721cde6429743d2d473009ad9d84  0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
+ edda894cc1595f01534204072763da431fb1ef055c53b0f7719407de35e18842590f3823af6aa416f27753a6aa7a29bf34cadb4b22d94e5072a0b063ccdd223a  0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch
++8fc4e042684a597f4e7d6db21c2a14e2cdb8eb5aacbab1587c14face4c9d8cb7a37737a20abbe1a437af6d17f8960f7188523216d121a7431d9afec263d48305  0252-media-mediatek-vcodec-default-the-size-of-the-bitstr.patch
++fbb6e2ee5d5963e4b3d3820ec46c248d9ee7e3adc3c7211a55008e725900fc46643251c5b9cfd1ab824a81bc1afd40b29cd0afdbf4c5a4eea8841891143496e8  0253-misc-mediatek-connectivity-do-not-report-normal-stat.patch
++3ac6eda3e7e1f4dc076f2009f15fa96b5b8c0cf9b107fdf35b0f65f4f88b88fc9cce0b7d3c28638f6c4460e432b3c4161903c60255986ee03b2fee9d5f08e57f  0254-ASoC-mediatek-mt6359-accdet-print-the-capabilities-a.patch
+ "
+-- 
+2.43.0
+

@@ -290,7 +290,7 @@ PulseAudio 17.0（pmOS 預設後端 `postmarketos-base-ui-audio-backend-pulseaud
 | --- | --- |
 | 症狀 | dmesg `audio-routing not found: using legacy probe`；accdet 每次開機印 caps 訊息。 |
 | 根因 | 前者是主線機器驅動對較新 DT 寫法的提示，與原廠無關；後者是驅動本身的訊息。 |
-| 解法 | 不處理。 |
+| 解法 | accdet：kernel r14 補丁 0254 改為 debug 等級。audio-routing：不處理（維護者 2026-12-17 決定先不動）。 |
 | 補丁／套件 | — |
 | 上游查證 | 對照原廠 DT。 |
 | 驗證 | 7.4 回歸音效正常；docs/23（7.3.7-r16）後 accdet caps 仍存在。 |
