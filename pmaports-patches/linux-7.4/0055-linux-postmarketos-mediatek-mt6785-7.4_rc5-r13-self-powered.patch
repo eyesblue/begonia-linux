@@ -1,0 +1,86 @@
+From 08eb756355b392728df4a2e6b2bb1d5beb9513eb Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Thu, 17 Dec 2026 19:25:36 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: self powered Type-C port
+ (7.4_rc5-r13)
+
+0251: rebooting with a self powered hub attached looped in error recovery.
+
+Searched: tcpm.c (7.4-rc5) opens CC in PORT_RESET only for self-powered
+connectors; mainline sets the property for phones such as fairphone-fp4,
+fairphone-fp3, xiaomi-ginkgo, xiaomi-lemon and gs101-pixel.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ek-begonia-mark-the-Type-C-port-as-s.patch | 31 +++++++++++++++++++
+ .../APKBUILD                                  |  4 ++-
+ 2 files changed, 34 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch
+new file mode 100644
+index 0000000000..32e2085027
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch
+@@ -0,0 +1,31 @@
++From 1f7df9489c70113e2f14bf8b70485909d3e65278 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 17 Dec 2026 19:25:08 +0800
++Subject: [PATCH] arm64: dts: mediatek: begonia: mark the Type-C port as self
++ powered
++
++The phone runs from its battery, so the port may open CC during error
++recovery. Without the property tcpm keeps Rd applied, and a self powered hub
++that kept its data role across a reboot of the phone never sees a disconnect:
++tcpm then loops on "Data role mismatch, initiating error recovery".
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 1 +
++ 1 file changed, 1 insertion(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 96c43d131b7..1b4448437b8 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -695,6 +695,7 @@ connector {
++ 				data-role = "dual";
++ 				op-sink-microwatt = <10000000>;
++ 				power-role = "dual";
+++				self-powered;
++ 				try-power-role = "sink";
++ 
++ 				source-pdos = <PDO_FIXED(5000, 1500,
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index ad88d5bc0a..bab5d25f35 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4_rc5
+-pkgrel=12
++pkgrel=13
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -297,6 +297,7 @@ source="
+ 	0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
+ 	0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
+ 	0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
++	0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -583,4 +584,5 @@ fb1369034e1322e0bed2521a290d8c282db5921d8f9f9029b89bd5b2357435274fecb0776f927371
+ 1f213622dcba8c05b628ae764d6995d8bf42e95798f8606dad892b06d4d7773abb13083704ab098ac681ac9b2b435b95d01e51c3338b6a7282b18887b786a8c8  0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
+ 48857da1e844e3651adb56d011e9dd0b4bb4f1d63d299b84abf7fbb75d64808bf9e9af50d33cac413d88bff269ac16a65700150cfc9b03ef19ed91dc91971659  0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
+ c139e9e75beffe8a81ab2e4c7d0faa1b025e3c0e9ad43923487ca735a8aabfa87a4a90f32780227f17dc9acc6b53d3e9ef77721cde6429743d2d473009ad9d84  0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
++edda894cc1595f01534204072763da431fb1ef055c53b0f7719407de35e18842590f3823af6aa416f27753a6aa7a29bf34cadb4b22d94e5072a0b063ccdd223a  0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch
+ "
+-- 
+2.43.0
+
