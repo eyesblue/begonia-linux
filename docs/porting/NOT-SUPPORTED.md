@@ -24,7 +24,7 @@
 | 藍牙通話聲音（HFP／SCO） | 🚫 不做 | — | docs/19 |
 | 影片硬體解碼 | ✅ v0.1.2 起可用：kernel 解碼器（0225～0231）、`libva-v4l2_request`、`temp/mesa`；mpv 經 VA-API 零複製（`device-xiaomi-begonia-mpv`）。Firefox 被 RDD 沙箱擋（bug 2080696）；Parole／GStreamer 在 CPU 解 tile，1440p 掉幀 | 7.4_rc5-r5、device 7-r30／r31 | docs/21、docs/31 |
 | 影片硬體編碼 | 🧪 實驗版：kernel 編碼器 H.264／HEVC 720p／1080p 可用（FFmpeg `h264_v4l2m2m`）；4K 不可用、只有 CBR；沒有 VA-API 編碼，RustDesk 等走 VA-API 的程式用不到 | 7.4_rc5-r8（0233～0237，未發布） | docs/33 |
-| Waydroid | ✅ 7.4_rc5-r7 起可用（Rust binder mmap 修正）：LineageOS 20、Panfrost 繪圖、網路需啟用 `waydroid-nftrules`；測試機搭配 Plasma Mobile 驗證，不在發布映像 | 7.4_rc5-r7（補丁 0232，未發布） | docs/29、docs/32 |
+| Waydroid | ✅ 7.4_rc5-r7 起可用（Rust binder mmap 修正）：LineageOS 20、Panfrost 繪圖、網路需啟用 `waydroid-nftrules`；測試機搭配 Plasma Mobile 驗證，不在發布映像 | 7.4_rc5-r7（補丁 0232，v0.1.3 已發布） | docs/29、docs/32 |
 | deep（suspend-to-RAM）休眠 | 🚫 不做（只用 s2idle） | `mem_sleep_default=s2idle` | docs/14、docs/29 |
 | 光感絕對值校正 | 🚫 不做 | — | docs/24 |
 
@@ -315,7 +315,7 @@
 | `console-unblank-watch` 自寫輪詢 | 使用者空間（UI-08） | 待 buffybox 上游支援 unblank 重畫 | [docs/12](../12-自寫機制清查-2026-12-01.md) |
 | onboard 修正的重現方式 | 使用者空間（UI-15） | 沒有用舊版對照確認 | [docs/24](../24-周邊收尾-2026-12-05.md) 第九節 |
 | `/boot` fsck 欄位 | 使用者空間（UI-10）／建置 | 需改 pmbootstrap | [docs/12](../12-自寫機制清查-2026-12-01.md) |
-| Waydroid | 可用，不在發布映像（NS-12） | kernel 7.4_rc5-r7 修正 Rust binder 後實機驗證；r7 未發布 | [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md) |
+| Waydroid | 可用，不在發布映像（NS-12） | kernel 7.4_rc5-r7 修正 Rust binder 後實機驗證；r7 已隨 v0.1.3 發布 | [docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md) |
 | 7.3 套件未同步 0220／0221／0222 | 建置／kernel | 只在 7.3 kernel 樹，7.3 不再是主線開發目標 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) |
 | `mode-recovery` 未加入 reboot-mode | 開機 | 刻意不做，待確認 | [docs/04](../04-從Linux重開進fastboot調查-2026-11-30.md) |
 | reboot-mode 改用 nvmem 的方案 | 開機 | 未確認的未來選項 | [docs/27](../27-Linux7.4遷移評估-2026-12-06.md) |

@@ -1,0 +1,78 @@
+From 01989322b91f6b8bb9d50bcae3791e4b41ad45f3 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Thu, 17 Dec 2026 21:06:15 +0800
+Subject: [PATCH] device-xiaomi-begonia: leave the USB role to Type-C (7-r38)
+
+postmarketos-usb-moded-default-profile-developer sets default_mode, so
+usb-signaller forces the device role when it starts. Booting with a dock
+attached then kills the xHCI controller (HC died). Override the default in
+/etc without default_mode; the role follows the Type-C port and the USB
+network still comes up when a computer is attached.
+
+Upstream: usb-signaller issue 43, the author keeps default_mode as it is and
+suggests to remove it for such devices. No other device in pmaports ships a
+usb-signaller configuration.
+
+Tested on begonia: boot with a dock and with a hub keeps the host role;
+moving to a computer gives it 172.16.42.2.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ device/testing/device-xiaomi-begonia/APKBUILD           | 8 +++++++-
+ device/testing/device-xiaomi-begonia/usb-signaller.toml | 4 ++++
+ 2 files changed, 11 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/device-xiaomi-begonia/usb-signaller.toml
+
+diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
+index cdc4b02f0e..14a39ce5df 100644
+--- a/device/testing/device-xiaomi-begonia/APKBUILD
++++ b/device/testing/device-xiaomi-begonia/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ pkgname=device-xiaomi-begonia
+ pkgdesc="Xiaomi Redmi Note 8 Pro"
+ pkgver=7
+-pkgrel=37
++pkgrel=38
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -62,6 +62,7 @@ source="
+ 	begonia-autorotate
+ 	systemd-begonia-watchdog.conf
+ 	sysctl-begonia-recovery.conf
++	usb-signaller.toml
+ 	90-begonia-volatile-journal.conf
+ 	begonia-persistent-log
+ 	ucm2/HiFi.conf
+@@ -125,6 +126,10 @@ package() {
+ 	install -Dm644 "$srcdir"/60-begonia-usb-runtime-pm.rules \
+ 		-t "$pkgdir"/usr/lib/udev/rules.d/
+ 
++	# USB role from Type-C, overrides the pmOS default in /usr/lib
++	install -Dm644 "$srcdir"/usb-signaller.toml \
++		-t "$pkgdir"/etc/usb-signaller/
++
+ 	# Light from the TSL2591 compatible chip only, stk3310 for proximity
+ 	install -Dm644 "$srcdir"/99-begonia-iio-sensor-proxy.rules \
+ 		-t "$pkgdir"/usr/lib/udev/rules.d/
+@@ -275,6 +280,7 @@ be8fbec347ffd335f68721bbafd4cd5d1bbfa6de7fe030cdead559a49444bfc2883304ed56dd8164
+ 790ee54c0cf6faf2a3d59fffb92f4f4af4069e79455554f14b38c86a81d797806745fcd2e5c7a0969d4a5407491739bacd198da781b584a3cce46852b3e51943  begonia-autorotate
+ a21fc69bc090bc408548996530ac9f643fb3695613bd941a28d5f2019fb58afb303b62dc4816ccb5e89731a1fdd0cb0faa8f3697b529b13c28639545b8f7b541  systemd-begonia-watchdog.conf
+ 2f4ef7c8b1630e3b1d50d1010da2f5fa31f4a13095412d3620d17c7c207ed9f53c23cd1b8e7ce54cd2d786e6741a193afa6102312ca645f555fd5a80ff73caaa  sysctl-begonia-recovery.conf
++2ad79b6e9a3c3ee3d6285f1d01b219918436097d0a2979d6d62224fb26127dd800e8627b9b0a27bc9fb1f1b027e6785b632affe98680b9a4feabe57b0ceb0cc1  usb-signaller.toml
+ 30beb4259a4f30f873815b936bf2176e84e46d3fb554de31a24b14b0f502c5fc5f67aeb86c66edd5201eb35571de61c3476eecf284abf6a56a8af7262ad7145b  90-begonia-volatile-journal.conf
+ 9871fa2ad0de34974fccc23d65c2d1a602057e3ef0c890aa6560536912dede678345d43d711ecf344f3805df295fc05f7a116c15047d6daccce107b7cd1e3b22  begonia-persistent-log
+ e054dd43fcbb0112446777a2f4c6d791419a97ba0a35861405aef65cae40c511b23229d37668610970876e552334908e1f91956cc76d9995a68532df687057c5  HiFi.conf
+diff --git a/device/testing/device-xiaomi-begonia/usb-signaller.toml b/device/testing/device-xiaomi-begonia/usb-signaller.toml
+new file mode 100644
+index 0000000000..6ae7635c29
+--- /dev/null
++++ b/device/testing/device-xiaomi-begonia/usb-signaller.toml
+@@ -0,0 +1,4 @@
++# Leave the USB role to the Type-C port (TCPM). With default_mode set,
++# usb-signaller forces the device role at boot, even with a dock attached:
++# https://codeberg.org/DylanVanAssche/usb-signaller/issues/43
++[main]
+-- 
+2.43.0
+

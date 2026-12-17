@@ -76,7 +76,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 
 - **充電 r9 部分實測**（2026-12-16）：手機 12-17 已改裝 kernel 7.4_rc5-r12（r10＋0245 電量內阻、0246 OTG 喚醒、0247～0250 標準充電器辨識，pmaports 25a272f7bd）；r10 內容為（r9 的溫度分段＋9 V 2 A、r8 編碼器，加上編碼器溢位修正），pmaports `begonia-charge` 28902d8498、kernel 分支 `begonia-7.4-charge`（VM `~/nura/eval/wt-venc`）；9 V 協商、拔插、大電流與溫度已通過；電量百分比失準已在 r11 修正但未完整實測；OTG 兩個問題見 USB-13、USB-14（後者的 usb-signaller 設定只在手機上，發布時要進 device 套件）；OTG 休眠中插入已通過；換接電腦 USB 已通過；剩長時間電量觀察、一般 5 V 充電器，步驟見 [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md)。維護者已決定編碼器放進下次發布。第 8 節寫的手機版本以本條為準。
 - **待決定是否發布**（2026-12-16，見第 8 節）：`temp/libva-v4l2_request` r3（Chromium 硬解，可單獨發布，等維護者驗收）；kernel 7.4_rc5-r8（影片編碼器，實驗）。下次發布時先跑 `tools/release/sync-packages.sh` 同步 `packages/`。
-- **有線網卡 MAC**（2026-12-17）：device 7-r37（未發布，ea59e6f527）改用原廠 MAC，見 [CONNECTIVITY](CONNECTIVITY.md) NET-08；手機只放了設定檔，套件仍是 r36。usb-signaller 設定（USB-14）還沒進 r37。
+- **有線網卡 MAC**（2026-12-17）：device 7-r37（未發布，ea59e6f527）改用原廠 MAC，見 [CONNECTIVITY](CONNECTIVITY.md) NET-08；與 usb-signaller 設定（USB-14）一起在 7-r38（01989322b9），手機已裝。
 - **手機目前是 kernel 7.4_rc5-r13**（2026-12-17，未發布；取代上面寫的 r12）：加 `self-powered`（USB-15），接著 hub 重開機 3 次、改接電腦、PD／5 V 充電器都通過。回退：`local/backups/boot-7.4rc5-r12-pre-r13-20261217.img` 或手機 `~/vdec/` 的 r12 apk。
 - **`begonia-7.4` 分支缺 r3**（kconfig 9 項、`MODULE_SIG`），r4 起 config checksum 對不上，無法建置；改動請從 `begonia-release` 開分支。
 - **測試手機**：v0.1.3 刷機後，再裝回維護者自用的遠端桌面（noVNC `xfce-remote`、RustDesk `xfce-x11-remote`）與酷音；這些只在測試機，不進 pmaports、不在發布內容（docs/32 第 9、9a 節）。Waydroid 方案已放棄。
@@ -116,12 +116,13 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 **Chromium 硬解還沒測的部分**：維護者實際使用、YouTube 長時間播放與自動切換畫質（測試用的未登入設定檔約 45 秒就被 YouTube 中斷，關硬解也一樣）。本機影片的同播、換解析度、5 分鐘連續播放已通過（docs/31）。驗證時要看畫面內容，不能只看中斷數：r2 就是數字正常但全綠；r3 顏色正確但顯示舊幀，所以要用印有幀編號的影片核對（手機 `~/vdec/cnt.html`、`cnt-*`）。
 **修正先積著（維護者 12-16 決定）**：修正以測試版裝上手機給維護者測，正確就積著；維護者說要發布時才合併建一次正式套件。
 
-**發布前盤點（2026-12-17）**——手機現在是 kernel r13、libva r3、device r36（r37 只放設定檔）。發布前還要做：
-1. `begonia-libva-export`（libva r3、mesa r1）還沒合併進 `begonia-charge`；兩者合併後再建。
-2. usb-signaller 設定（USB-14）還沒進 device 套件。`/usr/lib` 的檔案屬於 `postmarketos-usb-moded-default-profile-developer`，要放 `/etc`。
-3. 正式版 mesa r1 沒有在手機上跑過（手機是手動換的 `libgallium`，雜湊不同）；裝正式套件後要用幀編號影片重驗。
-4. device r37 套件沒有實際安裝過；v0.1.3 → 新版的 `apk upgrade` 與預製映像刷測還沒做。
-5. r13 影片回歸（12-17）：H.264／HEVC／VP9 1080p 硬解 MD5 與軟解相同；編碼器結果見 docs/33 的比對方法（兩邊都轉原始幀）。
+**正式套件實機驗證（2026-12-17，未發布）**——pmaports `begonia-charge` 01989322b9 已含 kernel r13、libva r3、mesa r1、device 7-r38（r37 網卡 MAC＋USB-14 設定），就是下一版的候選內容。
+- 測試用套件庫：VM `~/release/apk-test`（`build-apk-repo.sh` 產生，未上傳）。
+- 升級測試：手機先退回已發布的版本（kernel r7、libva r1、mesa r0、device r36）開機，再用 `apk upgrade --repository` 整包升級（88 個，含 Alpine／pmOS 更新），重開後無失敗服務、taint 0，`libgallium` 雜湊與建置檔一致。
+- 升級會留下 `/etc/fstab.apk-new`（pmOS `postmarketos-baselayout` 的空白範本），使用者的 fstab 不受影響，**不要拿它覆蓋**：裡面沒有任何掛載項目，自己加的（例如 NAS）會不見；對 `/boot` 的影響未測。
+- 影片：結果見 docs/31「正式套件驗證」；編碼器 1080p PSNR 45.9／44.4 dB。
+- 還沒做：7-r38 在接擴充座／hub 開機與改接電腦的重測（同內容的手動設定已通過 USB-14、USB-15）、預製映像刷測、低電量快充與長時間放電。
+- 回到升級前：`local/backups/boot-7.4rc5-r13-pre-upgradetest-20261217.img`。
 
 **維護者自用、不在本 repo 的設定**：遠端桌面等個人設定記在 `local/`（不進 git），交接說明在 `local/HANDOFF-personal-2026-12-16.md`。這些不進 pmaports、不寫進發布文件。
 
