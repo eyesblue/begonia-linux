@@ -329,7 +329,7 @@
 | 根因 | pmOS 預設的 `/usr/lib/usb-signaller/usb-signaller.toml` 有 `default_mode="developer_mode"`，usb-signaller 啟動時強制寫 device，蓋掉 tcpm 的選擇。 |
 | 解法 | `/etc/usb-signaller/usb-signaller.toml` 只留 `[main]`（不設 `default_mode`），角色就跟著 Type-C。 |
 | 補丁／套件 | device 7-r38（pmaports `begonia-charge` 01989322b9，repo 補丁 0056，未發布）安裝 `/etc/usb-signaller/usb-signaller.toml`。 |
-| 驗證 | 12-17 擴充座插著重開一次：角色維持 host、裝置都在、沒有 HC died。接 Mac 自動切成 device，`usb0` 取得 172.16.42.1、Mac 取得 172.16.42.2，可以 ping 與 SSH。以上用手動放置的設定測得；12-17 裝 7-r38 後（接 5 V 充電器）usb-signaller 讀到該檔且不設預設模式，擴充座與電腦未用套件版重測。 |
+| 驗證 | 12-17 擴充座插著重開一次：角色維持 host、裝置都在、沒有 HC died。接 Mac 自動切成 device，`usb0` 取得 172.16.42.1、Mac 取得 172.16.42.2，可以 ping 與 SSH。以上用手動放置的設定測得；12-17 裝 7-r38 後（接 5 V 充電器）usb-signaller 讀到該檔且不設預設模式，12-18 以 7-r38＋kernel r14 重測：接著供電 hub 重開機 6 次，host 角色、網卡、9 V 都正常，`HC died`／`Data role mismatch` 0 次（第 1 次網卡重新辨識一次，之後 5 次未再現，原因未明）；同一次開機改接 Mac，Mac 取得 172.16.42.2，ping 與 SSH 正常。 |
 | 上游查證 | usb-signaller [#43](https://codeberg.org/DylanVanAssche/usb-signaller/issues/43)：作者維持 `default_mode` 的行為並建議拿掉它，回報者在 OnePlus 6 驗證可行。 |
 
 ### USB-15 接著供電中的 hub 重開機，USB 無限斷線重連

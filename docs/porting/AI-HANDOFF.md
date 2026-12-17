@@ -126,7 +126,9 @@ boot 備份 `local/backups/boot-7.4rc5-r13-d38-pre-r14-20261218.img`。
 - 升級測試：手機先退回已發布的版本（kernel r7、libva r1、mesa r0、device r36）開機，再用 `apk upgrade --repository` 整包升級（88 個，含 Alpine／pmOS 更新），重開後無失敗服務、taint 0，`libgallium` 雜湊與建置檔一致。
 - 升級會留下 `/etc/fstab.apk-new`（pmOS `postmarketos-baselayout` 的空白範本），使用者的 fstab 不受影響，**不要拿它覆蓋**：裡面沒有任何掛載項目，自己加的（例如 NAS）會不見；對 `/boot` 的影響未測。
 - 影片：結果見 docs/31「正式套件驗證」；編碼器 1080p PSNR 45.9／44.4 dB。
-- 還沒做：7-r38 在接擴充座／hub 開機與改接電腦的重測（同內容的手動設定已通過 USB-14、USB-15）、預製映像刷測、低電量快充與長時間放電。
+- 擴充座重測（12-18，7-r38＋r14）：接著供電 hub 重開機 6 次、同一次開機改接 Mac 都通過（USB-14）。
+- 還沒做：預製映像刷測、低電量快充與長時間放電。
+- 已知特性：充到 4.35 V 截止，換算表在此只到約 93%，回報 Full 時直接跳 100%（docs/34）；可在整合 7.4 正式版時調整換算表，未決定。
 - 回到升級前：`local/backups/boot-7.4rc5-r13-pre-upgradetest-20261217.img`。
 
 **維護者自用、不在本 repo 的設定**：遠端桌面等個人設定記在 `local/`（不進 git），交接說明在 `local/HANDOFF-personal-2026-12-16.md`。這些不進 pmaports、不寫進發布文件。
