@@ -1,0 +1,4 @@
+# Leave the USB role to the Type-C port (TCPM). With default_mode set,
+# usb-signaller forces the device role at boot, even with a dock attached:
+# https://codeberg.org/DylanVanAssche/usb-signaller/issues/43
+[main]
