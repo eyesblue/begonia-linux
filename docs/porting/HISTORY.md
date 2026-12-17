@@ -205,6 +205,7 @@
 | 12-16 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r10（未發布） | 編碼器輸出緩衝區溢位不再印 err、重編次數減半（補丁 0243、0244）；pmaports 分支 `begonia-charge` 28902d8498 | [docs/33](../33-影片硬體編碼上機-2026-12-15.md)「注意事項」 |
 | 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r11（未發布） | 電量計內阻不低於設計值（0245）、OTG 要求 host 時保持控制器運作（0246）；pmaports 分支 `begonia-charge` 4460353976 | [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md) |
 | 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r12（未發布） | 由 USB 控制器辨識標準充電器，5 V 輸入上限 500 mA → 1.5 A（0247～0250）；pmaports 分支 `begonia-charge` 25a272f7bd | [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md) |
+| 12-17 | device-xiaomi-begonia | 7-r37（未發布） | 有線網卡保留原廠 MAC，修正部分 `cdc_ether` 網卡拿不到 IPv4；pmaports 分支 `begonia-charge` b1d5c0d72c | [CONNECTIVITY](CONNECTIVITY.md) NET-08 |
 
 ## 試過但不採用的做法
 

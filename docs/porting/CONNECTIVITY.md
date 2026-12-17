@@ -42,6 +42,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | Wi-Fi 開關、CONN 斷電再上電 | ✅ 可用 | 0136、0137、0138 | 7.1-r17 三種順序各一輪（[docs/11](../11-已知問題修正-2026-12-01.md)） |
 | Wi-Fi 省電 | ✅ 可用（延遲 40～110 ms） | device `60-begonia-wifi-powersave.conf`（7-r16） | 7.4_rc5-r0（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
 | Wi-Fi MAC 位址 | ✅ pmOS 預設（每個連線固定的隨機 MAC） | `postmarketos-base-ui-networkmanager` | 2026-12-09 查明（WIFI-16） |
+| USB 有線網卡 MAC | 🧪 改用原廠 MAC，未接受影響的網卡實測 | `device-xiaomi-begonia` 7-r37（未發布） | 2026-12-17（NET-08） |
 | 卸載 `wlan_gen4m` 模組 | ❌ 不支援（oops） | — | 7.1-r8（[docs/11](../11-已知問題修正-2026-12-01.md)） |
 | Wi-Fi 熱點／P2P | 未測 | gen4m 有 `ap0`、`p2p0`（NetworkManager 不管理） | — |
 | 藍牙 LE（掃描、配對、HID） | ✅ 可用 | 0129、0135；`modules-load.conf`；`bootmac` | 7.4_rc5-r0 hci0 UP RUNNING（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
@@ -643,6 +644,18 @@ ls /mnt/nas
    也要先開過一次才會出現。因此用書籤比較可靠。
 
 注意：側邊欄的「退出」對 fstab 掛載需要 root，一般使用者按了會失敗；閒置 10 分鐘會自動卸載，不需要手動退出。
+
+### NET-08 部分 USB 有線網卡拿不到 IPv4（虛擬 MAC）
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | Z01R 上的 USB 網卡（`35b5:3500`，`cdc_ether`）有連線，但 DHCP 拿不到 IPv4。begonia 有同樣的設定，尚未接過這類網卡。 |
+| 根因 | pmOS 的 `50-random-mac.conf` 設 `ethernet.cloned-mac-address=stable`，有線網卡會換成虛擬 MAC。`cdc_ether` 走 `usbnet`，改 MAC 只呼叫 `eth_mac_addr()`（只改軟體端），晶片仍只收原廠 MAC 的封包。`r8152` 會把新 MAC 寫進晶片，不受影響。 |
+| 解法 | `/usr/lib/NetworkManager/conf.d/60-begonia-ethernet-mac.conf` 設 `ethernet.cloned-mac-address=permanent`。Wi-Fi 維持 `stable`（WIFI-16）。代價：路由器會看到有線網卡的原廠 MAC。 |
+| 補丁／套件 | `device-xiaomi-begonia` 7-r37（未發布），pmaports 分支 `begonia-charge` b1d5c0d72c；`pmaports-patches/linux-7.4/0054` |
+| 上游查證 | pmaports 沒有其他 `ethernet.cloned-mac-address` 設定；7.4-rc5 的 `cdc_ether`／`usbnet` 不寫入 MAC；網路搜尋沒有相同回報。移植自 `device-asus-z01r` 的 `21-factory-ethernet-mac.conf`；begonia 的設定都放 `/usr/lib`，所以沿用該位置，也不會產生 `.apk-new`。 |
+| 驗證 | Z01R（維護者提供）：送到原廠 MAC 20/20 收到、虛擬 MAC 0/20，改後立刻取得 IPv4。begonia 12-17（NetworkManager 1.58.0）：用 veth 測試，`stable` 會換 MAC，`permanent` 保留原 MAC 且能啟用連線；r37 的設定檔已放上手機並生效。**未測**：begonia 實際接這類網卡、安裝 r37 套件本身。 |
+| 狀態 | 已修正，待實機接網卡確認 |
 
 ## 試過但不採用的做法
 
