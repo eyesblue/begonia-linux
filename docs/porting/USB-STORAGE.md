@@ -340,8 +340,8 @@
 | 根因 | tcpm log 每輪都是 `Data role mismatch, initiating error recovery`。hub 一直有電，仍保留重開前的資料角色（手機是 DFP）；手機重開後從 UFP 開始，角色對不上。規範要求 error recovery 把 CC 放開，但 connector 節點沒有 `self-powered`，tcpm 的 `PORT_RESET` 維持 Rd（log `cc:=2`），hub 不知道要重來。USB-10 的 VIA 擴充座同樣遇到一次 mismatch，但重置一輪後就恢復，所以當時沒發現。 |
 | 解法 | 0251：begonia connector 加 `self-powered;`，`PORT_RESET` 改用 `TYPEC_CC_OPEN`。要留意：開機時也會放開 CC；協商逾時後改走 hard reset，充電器與接電腦要回歸測試。 |
 | 補丁／套件 | kernel 7.4_rc5-r13（未發布），pmaports `begonia-charge` 08eb756355；`pmaports-patches/linux-7.4/0055` |
-| 驗證 | 12-17 r13：同一個供電 hub 接著重開機 3 次，USB 斷線 0、mismatch 0、HC died 0；hub 與網卡都在，9 V 充電、有線外網 ping 0% 遺失，taint 0、無失敗服務。tcpm 開機重置一次（`cc:=0`）後 hub 重新協商。執行中插入同一個 hub 也正常（PD 9 V、DR_SWAP）。從 hub 改接 Mac（PD）：自動切 device、5 V 2 A、沒有 hard reset、USB 網路正常。待回歸：PD 充電器、5 V 充電器。 |
-| 狀態 | 已修正（未發布），充電器待回歸測試 |
+| 驗證 | 12-17 r13：同一個供電 hub 接著重開機 3 次，USB 斷線 0、mismatch 0、HC died 0；hub 與網卡都在，9 V 充電、有線外網 ping 0% 遺失，taint 0、無失敗服務。tcpm 開機重置一次（`cc:=0`）後 hub 重新協商。執行中插入同一個 hub 也正常（PD 9 V、DR_SWAP）。從 hub 改接 Mac（PD）：自動切 device、5 V 2 A、沒有 hard reset、USB 網路正常。充電器回歸（電量約 92%）：PD（PPS）充電器約 0.6 秒協商到 9 V 2 A；5 V 充電器辨識為 DCP、上限 1.5 A；拔除都回到 500 mA。兩者都沒有 hard reset，taint 0。低電量大電流未在 r13 重測。 |
+| 狀態 | 已修正，實機與回歸測試通過（未發布） |
 
 ## 試過但不採用的做法
 
