@@ -116,5 +116,12 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 **Chromium 硬解還沒測的部分**：維護者實際使用、YouTube 長時間播放與自動切換畫質（測試用的未登入設定檔約 45 秒就被 YouTube 中斷，關硬解也一樣）。本機影片的同播、換解析度、5 分鐘連續播放已通過（docs/31）。驗證時要看畫面內容，不能只看中斷數：r2 就是數字正常但全綠；r3 顏色正確但顯示舊幀，所以要用印有幀編號的影片核對（手機 `~/vdec/cnt.html`、`cnt-*`）。
 **修正先積著（維護者 12-16 決定）**：修正以測試版裝上手機給維護者測，正確就積著；維護者說要發布時才合併建一次正式套件。
 
+**發布前盤點（2026-12-17）**——手機現在是 kernel r13、libva r3、device r36（r37 只放設定檔）。發布前還要做：
+1. `begonia-libva-export`（libva r3、mesa r1）還沒合併進 `begonia-charge`；兩者合併後再建。
+2. usb-signaller 設定（USB-14）還沒進 device 套件。`/usr/lib` 的檔案屬於 `postmarketos-usb-moded-default-profile-developer`，要放 `/etc`。
+3. 正式版 mesa r1 沒有在手機上跑過（手機是手動換的 `libgallium`，雜湊不同）；裝正式套件後要用幀編號影片重驗。
+4. device r37 套件沒有實際安裝過；v0.1.3 → 新版的 `apk upgrade` 與預製映像刷測還沒做。
+5. r13 影片回歸（12-17）：H.264／HEVC／VP9 1080p 硬解 MD5 與軟解相同；編碼器結果見 docs/33 的比對方法（兩邊都轉原始幀）。
+
 **維護者自用、不在本 repo 的設定**：遠端桌面等個人設定記在 `local/`（不進 git），交接說明在 `local/HANDOFF-personal-2026-12-16.md`。這些不進 pmaports、不寫進發布文件。
 
