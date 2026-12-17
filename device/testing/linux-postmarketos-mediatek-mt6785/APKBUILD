@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=12
+pkgrel=13
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -297,6 +297,7 @@ source="
 	0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
 	0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
 	0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
+	0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -583,4 +584,5 @@ fb1369034e1322e0bed2521a290d8c282db5921d8f9f9029b89bd5b2357435274fecb0776f927371
 1f213622dcba8c05b628ae764d6995d8bf42e95798f8606dad892b06d4d7773abb13083704ab098ac681ac9b2b435b95d01e51c3338b6a7282b18887b786a8c8  0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
 48857da1e844e3651adb56d011e9dd0b4bb4f1d63d299b84abf7fbb75d64808bf9e9af50d33cac413d88bff269ac16a65700150cfc9b03ef19ed91dc91971659  0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
 c139e9e75beffe8a81ab2e4c7d0faa1b025e3c0e9ad43923487ca735a8aabfa87a4a90f32780227f17dc9acc6b53d3e9ef77721cde6429743d2d473009ad9d84  0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
+edda894cc1595f01534204072763da431fb1ef055c53b0f7719407de35e18842590f3823af6aa416f27753a6aa7a29bf34cadb4b22d94e5072a0b063ccdd223a  0251-arm64-dts-mediatek-begonia-mark-the-Type-C-port-as-s.patch
 "
