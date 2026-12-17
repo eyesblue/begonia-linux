@@ -340,9 +340,8 @@
 | 根因 | tcpm log 每輪都是 `Data role mismatch, initiating error recovery`。hub 一直有電，仍保留重開前的資料角色（手機是 DFP）；手機重開後從 UFP 開始，角色對不上。規範要求 error recovery 把 CC 放開，但 connector 節點沒有 `self-powered`，tcpm 的 `PORT_RESET` 維持 Rd（log `cc:=2`），hub 不知道要重來。USB-10 的 VIA 擴充座同樣遇到一次 mismatch，但重置一輪後就恢復，所以當時沒發現。 |
 | 解法 | 0251：begonia connector 加 `self-powered;`，`PORT_RESET` 改用 `TYPEC_CC_OPEN`。要留意：開機時也會放開 CC；協商逾時後改走 hard reset，充電器與接電腦要回歸測試。 |
 | 補丁／套件 | kernel 7.4_rc5-r13（未發布），pmaports `begonia-charge` 08eb756355；`pmaports-patches/linux-7.4/0055` |
-| 驗證 | 12-17 手機已裝 r13，開機正常、taint 0、無失敗服務，tcpm log 為 `cc:=0`（已放開 CC）。重開時 hub 已不在接頭上，**「接著 hub 重開機」尚未驗證**；PD 充電器、5 V 充電器、接電腦也待回歸測試。 |
-| 上游查證 | 7.4-rc5 `tcpm.c` 的 `PORT_RESET`；同樣設 `self-powered` 的 mainline 手機：sm7225-fairphone-fp4、sdm632-fairphone-fp3、sm6125-xiaomi-ginkgo、sm6115-xiaomi-lemon、gs101-pixel 等。 |
-| 狀態 | 已修改，待實機驗證 |
+| 驗證 | 12-17 r13：同一個供電 hub 接著重開機 3 次，USB 斷線 0、mismatch 0、HC died 0；hub 與網卡都在，9 V 充電、有線外網 ping 0% 遺失，taint 0、無失敗服務。tcpm 開機重置一次（`cc:=0`）後 hub 重新協商。執行中插入同一個 hub 也正常（PD 9 V、DR_SWAP）。待回歸：PD 充電器、5 V 充電器、接電腦。 |
+| 狀態 | 已修正（未發布），充電器與接電腦待回歸測試 |
 
 ## 試過但不採用的做法
 

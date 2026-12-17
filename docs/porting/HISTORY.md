@@ -206,7 +206,7 @@
 | 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r11（未發布） | 電量計內阻不低於設計值（0245）、OTG 要求 host 時保持控制器運作（0246）；pmaports 分支 `begonia-charge` 4460353976 | [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md) |
 | 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r12（未發布） | 由 USB 控制器辨識標準充電器，5 V 輸入上限 500 mA → 1.5 A（0247～0250）；pmaports 分支 `begonia-charge` 25a272f7bd | [docs/34](../34-分段溫度保護與9V快充-2026-12-16.md) |
 | 12-17 | device-xiaomi-begonia | 7-r37（未發布） | 有線網卡保留原廠 MAC，修正部分 `cdc_ether` 網卡拿不到 IPv4；pmaports 分支 `begonia-charge` ea59e6f527 | [CONNECTIVITY](CONNECTIVITY.md) NET-08 |
-| 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r13（未發布） | Type-C connector 加 `self-powered`（0251），修正接著供電 hub 重開機無限斷線重連，待實機驗證；pmaports 分支 `begonia-charge` 08eb756355 | [USB-STORAGE](USB-STORAGE.md) USB-15 |
+| 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r13（未發布） | Type-C connector 加 `self-powered`（0251），修正接著供電 hub 重開機無限斷線重連，實機重開 3 次通過；pmaports 分支 `begonia-charge` 08eb756355 | [USB-STORAGE](USB-STORAGE.md) USB-15 |
 
 ## 試過但不採用的做法
 
