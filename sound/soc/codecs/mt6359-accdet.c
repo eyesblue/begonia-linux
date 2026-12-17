@@ -691,7 +691,7 @@ static int mt6359_accdet_parse_dt(struct mt6359_accdet *priv)
 	}
 
 	of_node_put(node);
-	dev_warn(priv->dev, "accdet caps=%x\n", priv->caps);
+	dev_dbg(priv->dev, "accdet caps=%x\n", priv->caps);
 
 	return 0;
 }
