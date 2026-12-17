@@ -1,0 +1,525 @@
+From 25a272f7bda27e92b3a516d960313e36eeff0362 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Thu, 17 Dec 2026 07:45:49 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: detect dedicated chargers
+ (7.4_rc5-r12)
+
+0247-0250: the MT6360 can not tell a DCP from a host on begonia, let the USB
+controller check for shorted D+ and D-.
+
+Searched: usb-next (2026-12-15) has no charger detection in mtu3 or the
+MediaTek PHYs. The structure follows phy-sun4i-usb (helper exported by the
+PHY), phy-mxs-usb (line state) and dwc3 (power supply set by the controller).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...tphy-add-a-check-for-shorted-D-and-D.patch | 181 ++++++++++++++++++
+ ...360_charger-accept-a-DCP-found-by-th.patch |  61 ++++++
+ ...a-dedicated-charger-for-the-battery-.patch | 169 ++++++++++++++++
+ ...ek-begonia-let-the-USB-controller-de.patch |  28 +++
+ .../APKBUILD                                  |  10 +-
+ 5 files changed, 448 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0247-phy-mediatek-tphy-add-a-check-for-shorted-D-and-D.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0247-phy-mediatek-tphy-add-a-check-for-shorted-D-and-D.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0247-phy-mediatek-tphy-add-a-check-for-shorted-D-and-D.patch
+new file mode 100644
+index 0000000000..bf2c307ffb
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0247-phy-mediatek-tphy-add-a-check-for-shorted-D-and-D.patch
+@@ -0,0 +1,181 @@
++From 61527ef8ae582e82933c91f9d3b18f7a8608fc8d Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 17 Dec 2026 07:45:07 +0800
++Subject: [PATCH 247/250] phy: mediatek: tphy: add a check for shorted D+ and
++ D-
++
++A dedicated charging port shorts D+ and D-. Let the USB controller check for
++it with the line state and the pull-up and pull-down resistors of the PHY,
++for boards where the lines are not connected to the battery charger.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/phy/mediatek/phy-mtk-tphy.c | 88 ++++++++++++++++++++++++++---
++ include/linux/phy/phy-mtk-tphy.h    | 28 +++++++++
++ 2 files changed, 107 insertions(+), 9 deletions(-)
++ create mode 100644 include/linux/phy/phy-mtk-tphy.h
++
++diff --git a/drivers/phy/mediatek/phy-mtk-tphy.c b/drivers/phy/mediatek/phy-mtk-tphy.c
++index 0b742a93c58..e6b1e84e426 100644
++--- a/drivers/phy/mediatek/phy-mtk-tphy.c
+++++ b/drivers/phy/mediatek/phy-mtk-tphy.c
++@@ -6,6 +6,7 @@
++  */
++ 
++ #include <dt-bindings/phy/phy.h>
+++#include <linux/bitfield.h>
++ #include <linux/clk.h>
++ #include <linux/debugfs.h>
++ #include <linux/delay.h>
++@@ -16,6 +17,7 @@
++ #include <linux/of.h>
++ #include <linux/of_address.h>
++ #include <linux/phy/phy.h>
+++#include <linux/phy/phy-mtk-tphy.h>
++ #include <linux/platform_device.h>
++ #include <linux/regmap.h>
++ 
++@@ -122,6 +124,11 @@
++ #define P2C_RG_AVALID			BIT(2)
++ #define P2C_RG_IDDIG			BIT(1)
++ 
+++#define U3P_U2PHYDMON1		0x074
+++#define P2C_RO_LINE_STATE		GENMASK(23, 22)
+++#define P2C_LINE_STATE_SE0		0
+++#define P2C_LINE_STATE_SE1		3
+++
++ #define U3P_U2PHYBC12C		0x080
++ #define P2C_RG_CHGDT_EN		BIT(0)
++ 
++@@ -1461,6 +1468,78 @@ static int mtk_phy_set_mode(struct phy *phy, enum phy_mode mode, int submode)
++ 	return 0;
++ }
++ 
+++static const struct phy_ops mtk_tphy_ops = {
+++	.init		= mtk_phy_init,
+++	.exit		= mtk_phy_exit,
+++	.power_on	= mtk_phy_power_on,
+++	.power_off	= mtk_phy_power_off,
+++	.set_mode	= mtk_phy_set_mode,
+++	.owner		= THIS_MODULE,
+++};
+++
+++/* Check that the lines stay in one state */
+++static bool u2_phy_line_state_is(void __iomem *com, u32 state, int samples)
+++{
+++	while (samples--) {
+++		if (FIELD_GET(P2C_RO_LINE_STATE, readl(com + U3P_U2PHYDMON1)) != state)
+++			return false;
+++		usleep_range(5000, 6000);
+++	}
+++
+++	return true;
+++}
+++
+++int mtk_tphy_dp_dm_shorted(struct phy *phy)
+++{
+++	struct mtk_phy_instance *instance;
+++	void __iomem *com;
+++	u32 dtm0, manual;
+++	int ret = 0;
+++
+++	if (!phy || phy->ops != &mtk_tphy_ops)
+++		return -EOPNOTSUPP;
+++
+++	instance = phy_get_drvdata(phy);
+++	if (instance->type != PHY_TYPE_USB2)
+++		return -EOPNOTSUPP;
+++
+++	com = instance->u2_banks.com;
+++
+++	mutex_lock(&phy->mutex);
+++
+++	/*
+++	 * A host pulls D- down, so that both lines are never high for long.
+++	 * Do not touch them unless there is certainly no host.
+++	 */
+++	if (!u2_phy_line_state_is(com, P2C_LINE_STATE_SE1, 20))
+++		goto out;
+++
+++	dtm0 = readl(com + U3P_U2PHYDTM0);
+++	manual = dtm0 & ~(P2C_DTM0_PART_MASK | P2C_RG_XCVRSEL);
+++	manual |= P2C_FORCE_SUSPENDM | P2C_RG_SUSPENDM | P2C_FORCE_XCVRSEL |
+++		  FIELD_PREP(P2C_RG_XCVRSEL, 1) | P2C_FORCE_TERMSEL |
+++		  P2C_FORCE_DP_PULLDOWN | P2C_FORCE_DM_PULLDOWN;
+++
+++	/* Some chargers drive the lines instead, they have their own limits */
+++	writel(manual, com + U3P_U2PHYDTM0);
+++	usleep_range(20000, 21000);
+++	if (!u2_phy_line_state_is(com, P2C_LINE_STATE_SE0, 5))
+++		goto restore;
+++
+++	/* D- follows D+ against its pull-down only when they are shorted */
+++	writel(manual | P2C_RG_TERMSEL | P2C_RG_DMPULLDOWN, com + U3P_U2PHYDTM0);
+++	usleep_range(20000, 21000);
+++	ret = u2_phy_line_state_is(com, P2C_LINE_STATE_SE1, 5);
+++
+++restore:
+++	writel(dtm0, com + U3P_U2PHYDTM0);
+++out:
+++	mutex_unlock(&phy->mutex);
+++
+++	return ret;
+++}
+++EXPORT_SYMBOL_GPL(mtk_tphy_dp_dm_shorted);
+++
++ static struct phy *mtk_phy_xlate(struct device *dev,
++ 					const struct of_phandle_args *args)
++ {
++@@ -1520,15 +1599,6 @@ static struct phy *mtk_phy_xlate(struct device *dev,
++ 	return instance->phy;
++ }
++ 
++-static const struct phy_ops mtk_tphy_ops = {
++-	.init		= mtk_phy_init,
++-	.exit		= mtk_phy_exit,
++-	.power_on	= mtk_phy_power_on,
++-	.power_off	= mtk_phy_power_off,
++-	.set_mode	= mtk_phy_set_mode,
++-	.owner		= THIS_MODULE,
++-};
++-
++ static const struct mtk_phy_pdata tphy_v1_pdata = {
++ 	.avoid_rx_sen_degradation = false,
++ 	.slew_ref_clock_mhz = 26,
++diff --git a/include/linux/phy/phy-mtk-tphy.h b/include/linux/phy/phy-mtk-tphy.h
++new file mode 100644
++index 00000000000..6c470e41e6f
++--- /dev/null
+++++ b/include/linux/phy/phy-mtk-tphy.h
++@@ -0,0 +1,28 @@
+++/* SPDX-License-Identifier: GPL-2.0 */
+++#ifndef __PHY_MTK_TPHY_H
+++#define __PHY_MTK_TPHY_H
+++
+++#include <linux/errno.h>
+++#include <linux/kconfig.h>
+++
+++struct phy;
+++
+++#if IS_REACHABLE(CONFIG_PHY_MTK_TPHY)
+++/**
+++ * mtk_tphy_dp_dm_shorted() - Check for a USB charger that shorts D+ and D-
+++ * @phy: reference to a USB2 phy of the T-PHY, initialized and clocked
+++ *
+++ * To be used in device mode with the D+ pull-up enabled. The lines are only
+++ * driven when they can not belong to a USB host. Sleeps for up to 200 ms.
+++ *
+++ * Return: 1 if the lines are shorted, 0 if not, or a negative error code.
+++ */
+++int mtk_tphy_dp_dm_shorted(struct phy *phy);
+++#else
+++static inline int mtk_tphy_dp_dm_shorted(struct phy *phy)
+++{
+++	return -EOPNOTSUPP;
+++}
+++#endif
+++
+++#endif
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
+new file mode 100644
+index 0000000000..c12b26ac14
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
+@@ -0,0 +1,61 @@
++From f94f38a5a32c73f3dbe31c2a8bc5264aa48204a1 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 17 Dec 2026 07:45:08 +0800
++Subject: [PATCH 248/250] power: supply: mt6360_charger: accept a DCP found by
++ the USB controller
++
++On the Xiaomi Redmi Note 8 Pro the BC1.2 detection of the MT6360 reports
++SDPNSTD for every charger, as D+ and D- are routed to another chip. The input
++current of USB-A chargers is limited to 500 mA because of that.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/power/supply/mt6360_charger.c | 25 +++++++++++++++++++++++++
++ 1 file changed, 25 insertions(+)
++
++diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
++index 34ef49160e7..771ae4a81e3 100644
++--- a/drivers/power/supply/mt6360_charger.c
+++++ b/drivers/power/supply/mt6360_charger.c
++@@ -542,6 +542,28 @@ static int mt6360_charger_get_property(struct power_supply *psy,
++ 	return ret;
++ }
++ 
+++/*
+++ * On some boards D+ and D- are not connected to the MT6360, which then takes
+++ * every charger for an SDP. Accept the result of the USB controller.
+++ */
+++static int mt6360_charger_set_usb_type(struct mt6360_chg_info *mci,
+++				       const union power_supply_propval *val)
+++{
+++	if (val->intval != POWER_SUPPLY_USB_TYPE_DCP)
+++		return -EINVAL;
+++
+++	guard(mutex)(&mci->chgdet_lock);
+++
+++	if (!mci->pwr_rdy || mci->psy_usb_type != POWER_SUPPLY_USB_TYPE_SDP)
+++		return -EBUSY;
+++
+++	mci->psy_usb_type = val->intval;
+++	power_supply_changed(mci->psy);
+++	mod_delayed_work(system_percpu_wq, &mci->aicr_work, 0);
+++
+++	return 0;
+++}
+++
++ static int mt6360_charger_set_property(struct power_supply *psy,
++ 				       enum power_supply_property psp,
++ 				       const union power_supply_propval *val)
++@@ -571,6 +593,9 @@ static int mt6360_charger_set_property(struct power_supply *psy,
++ 	case POWER_SUPPLY_PROP_CHARGE_TERM_CURRENT:
++ 		ret = mt6360_charger_set_ieoc(mci, val);
++ 		break;
+++	case POWER_SUPPLY_PROP_USB_TYPE:
+++		ret = mt6360_charger_set_usb_type(mci, val);
+++		break;
++ 	default:
++ 		ret = -EINVAL;
++ 	}
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
+new file mode 100644
+index 0000000000..ad90010f93
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
+@@ -0,0 +1,169 @@
++From 9da71c1d7e3114b8024e6489cd280e45873c9030 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 17 Dec 2026 07:45:09 +0800
++Subject: [PATCH 249/250] usb: mtu3: detect a dedicated charger for the battery
++ charger
++
++In device mode, when no host enumerates the port, check with the PHY whether
++D+ and D- are shorted and set the USB type of the charger. Like dwc3 does for
++the input current, the charger is looked up when it is needed, as it may be
++probed after the controller.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../bindings/usb/mediatek,mtu3.yaml           |  7 ++
++ drivers/usb/mtu3/mtu3.h                       |  4 ++
++ drivers/usb/mtu3/mtu3_dr.c                    | 67 +++++++++++++++++++
++ 3 files changed, 78 insertions(+)
++
++diff --git a/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml b/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml
++index 4da85946608..80880a6eaf3 100644
++--- a/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml
+++++ b/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml
++@@ -180,6 +180,13 @@ properties:
++     description: enable USB remote wakeup, see power/wakeup-source.txt
++     type: boolean
++ 
+++  mediatek,charger:
+++    $ref: /schemas/types.yaml#/definitions/phandle
+++    description:
+++      Phandle to the battery charger that is supplied by this port, when D+
+++      and D- are not connected to the charger. The controller detects a
+++      dedicated charging port and reports it to the charger.
+++
++   mediatek,syscon-wakeup:
++     $ref: /schemas/types.yaml#/definitions/phandle-array
++     maxItems: 1
++diff --git a/drivers/usb/mtu3/mtu3.h b/drivers/usb/mtu3/mtu3.h
++index 3aba20fe0c5..f6789aeb09c 100644
++--- a/drivers/usb/mtu3/mtu3.h
+++++ b/drivers/usb/mtu3/mtu3.h
++@@ -213,6 +213,8 @@ struct mtu3_gpd_ring {
++ * @is_u3_drd: whether port0 supports usb3.0 dual-role device or not
++ * @manual_drd_enabled: it's true when supports dual-role device by debugfs
++ *		to switch host/device modes depending on user input.
+++* @chg_work: checks for a dedicated charger in device mode
+++* @chg_retries: remaining checks for this connection
++ * @host_dev: xHCI device, held active while the host role is requested;
++ *		NULL otherwise
++ */
++@@ -228,6 +230,8 @@ struct otg_switch_mtk {
++ 	bool is_u3_drd;
++ 	bool manual_drd_enabled;
++ 	struct device *host_dev;
+++	struct delayed_work chg_work;
+++	int chg_retries;
++ };
++ 
++ /**
++diff --git a/drivers/usb/mtu3/mtu3_dr.c b/drivers/usb/mtu3/mtu3_dr.c
++index 3f1d0099150..5c7515c42dc 100644
++--- a/drivers/usb/mtu3/mtu3_dr.c
+++++ b/drivers/usb/mtu3/mtu3_dr.c
++@@ -7,8 +7,11 @@
++  * Author: Chunfeng Yun <chunfeng.yun@mediatek.com>
++  */
++ 
+++#include <linux/phy/phy-mtk-tphy.h>
++ #include <linux/platform_device.h>
++ #include <linux/pm_runtime.h>
+++#include <linux/power_supply.h>
+++#include <linux/property.h>
++ #include <linux/string_choices.h>
++ #include "mtu3.h"
++ #include "mtu3_dr.h"
++@@ -156,6 +159,67 @@ static void ssusb_hold_host(struct otg_switch_mtk *otg_sx, bool hold)
++ 	}
++ }
++ 
+++/*
+++ * The charger driver can not tell a dedicated charger from a host when D+ and
+++ * D- are only connected to this controller, see "mediatek,charger".
+++ */
+++static void ssusb_charger_work(struct work_struct *work)
+++{
+++	struct otg_switch_mtk *otg_sx =
+++		container_of(work, struct otg_switch_mtk, chg_work.work);
+++	struct ssusb_mtk *ssusb = otg_sx_to_ssusb(otg_sx);
+++	union power_supply_propval val;
+++	struct power_supply *psy;
+++	int ret = -EAGAIN;
+++
+++	if (ssusb->is_host || ssusb->u3d->g.state >= USB_STATE_DEFAULT)
+++		return;
+++
+++	/* The charger may be probed later, and has to finish its detection */
+++	psy = power_supply_get_by_reference(dev_fwnode(ssusb->dev),
+++					    "mediatek,charger");
+++	if (!IS_ERR_OR_NULL(psy)) {
+++		if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_USB_TYPE, &val) &&
+++		    val.intval == POWER_SUPPLY_USB_TYPE_SDP &&
+++		    !pm_runtime_resume_and_get(ssusb->dev)) {
+++			ret = mtk_tphy_dp_dm_shorted(ssusb->phys[0]);
+++			pm_runtime_put(ssusb->dev);
+++		}
+++
+++		if (ret == 1) {
+++			val.intval = POWER_SUPPLY_USB_TYPE_DCP;
+++			ret = power_supply_set_property(psy, POWER_SUPPLY_PROP_USB_TYPE,
+++							&val);
+++			if (!ret)
+++				dev_info(ssusb->dev, "dedicated charger detected\n");
+++			power_supply_put(psy);
+++			return;
+++		}
+++		power_supply_put(psy);
+++	}
+++
+++	if (ret != -EOPNOTSUPP && --otg_sx->chg_retries > 0)
+++		queue_delayed_work(system_freezable_wq, &otg_sx->chg_work,
+++				   msecs_to_jiffies(1000));
+++}
+++
+++static void ssusb_charger_check(struct otg_switch_mtk *otg_sx, bool start)
+++{
+++	struct ssusb_mtk *ssusb = otg_sx_to_ssusb(otg_sx);
+++
+++	if (!ssusb->num_phys ||
+++	    !device_property_present(ssusb->dev, "mediatek,charger"))
+++		return;
+++
+++	cancel_delayed_work_sync(&otg_sx->chg_work);
+++	if (!start)
+++		return;
+++
+++	otg_sx->chg_retries = 15;
+++	queue_delayed_work(system_freezable_wq, &otg_sx->chg_work,
+++			   msecs_to_jiffies(1000));
+++}
+++
++ static void ssusb_mode_sw_work(struct work_struct *work)
++ {
++ 	struct otg_switch_mtk *otg_sx =
++@@ -167,6 +231,7 @@ static void ssusb_mode_sw_work(struct work_struct *work)
++ 
++ 	current_role = ssusb->is_host ? USB_ROLE_HOST : USB_ROLE_DEVICE;
++ 
+++	ssusb_charger_check(otg_sx, desired_role == USB_ROLE_DEVICE);
++ 	ssusb_hold_host(otg_sx, desired_role == USB_ROLE_HOST);
++ 
++ 	if (desired_role == USB_ROLE_NONE) {
++@@ -345,6 +410,7 @@ int ssusb_otg_switch_init(struct ssusb_mtk *ssusb)
++ 	int ret = 0;
++ 
++ 	INIT_WORK(&otg_sx->dr_work, ssusb_mode_sw_work);
+++	INIT_DELAYED_WORK(&otg_sx->chg_work, ssusb_charger_work);
++ 
++ 	if (otg_sx->manual_drd_enabled)
++ 		ssusb_dr_debugfs_init(ssusb);
++@@ -361,6 +427,7 @@ void ssusb_otg_switch_exit(struct ssusb_mtk *ssusb)
++ 	struct otg_switch_mtk *otg_sx = &ssusb->otg_switch;
++ 
++ 	disable_work_sync(&otg_sx->dr_work);
+++	disable_delayed_work_sync(&otg_sx->chg_work);
++ 	ssusb_hold_host(otg_sx, false);
++ 	usb_role_switch_unregister(otg_sx->role_sw);
++ }
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
+new file mode 100644
+index 0000000000..72f0f3d0aa
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
+@@ -0,0 +1,28 @@
++From d036a962ad34cffe84db895e993f05d10bc88209 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Thu, 17 Dec 2026 07:45:10 +0800
++Subject: [PATCH 250/250] arm64: dts: mediatek: begonia: let the USB controller
++ detect chargers
++
++D+ and D- are not connected to the MT6360.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 1 +
++ 1 file changed, 1 insertion(+)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 60b26987c8d..96c43d131b7 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -1258,6 +1258,7 @@ imu@0 {
++ };
++ 
++ &ssusb {
+++	mediatek,charger = <&mt6360_charger>;
++ 	maximum-speed = "high-speed";
++ 	usb-role-switch;
++ 	vusb33-supply = <&mt6359_vusb_ldo_reg>;
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index bc06c935fd..ad88d5bc0a 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4_rc5
+-pkgrel=11
++pkgrel=12
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -293,6 +293,10 @@ source="
+ 	0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
+ 	0245-power-supply-adc-battery-helper-keep-the-internal-re.patch
+ 	0246-usb-mtu3-keep-the-host-active-while-the-host-role-is.patch
++	0247-phy-mediatek-tphy-add-a-check-for-shorted-D-and-D.patch
++	0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
++	0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
++	0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -575,4 +579,8 @@ fb1369034e1322e0bed2521a290d8c282db5921d8f9f9029b89bd5b2357435274fecb0776f927371
+ 86538751a6c9a7a0dd02e04ca532ab02a90407c9df96eb58d2e49cb92a23bfd159ef306c5f5947fb4c8aeeee6e8799e58765bd7557a2d43c39e6e7796b95fdb4  0244-media-mediatek-vcodec-enc-raise-the-QP-faster-for-a-.patch
+ 9af7058e8546ac23386ea5cedadad8ae17dbc174d744cc1151e588442c674d65c1fe75c3daf1e85572e31aaf68f658d34d267f2c60bd4ffbbcbfb7f480ab931f  0245-power-supply-adc-battery-helper-keep-the-internal-re.patch
+ 0033714d3d75608a4a7a133d1e278908fdda31eb2372534e8b79c16bc23f21160f68f026aa30a41a842622563ce667989f9a1fd39cfbf4023ba32a605f189b55  0246-usb-mtu3-keep-the-host-active-while-the-host-role-is.patch
++54ec368e6f2a2a2c54817fb4b0f41676cf9b1363b46993aa1dcbde25e8734164a91058485acb3c5c1f40b9d7c70b173d7e3779d5292fa53227b46e143a52b671  0247-phy-mediatek-tphy-add-a-check-for-shorted-D-and-D.patch
++1f213622dcba8c05b628ae764d6995d8bf42e95798f8606dad892b06d4d7773abb13083704ab098ac681ac9b2b435b95d01e51c3338b6a7282b18887b786a8c8  0248-power-supply-mt6360_charger-accept-a-DCP-found-by-th.patch
++48857da1e844e3651adb56d011e9dd0b4bb4f1d63d299b84abf7fbb75d64808bf9e9af50d33cac413d88bff269ac16a65700150cfc9b03ef19ed91dc91971659  0249-usb-mtu3-detect-a-dedicated-charger-for-the-battery-.patch
++c139e9e75beffe8a81ab2e4c7d0faa1b025e3c0e9ad43923487ca735a8aabfa87a4a90f32780227f17dc9acc6b53d3e9ef77721cde6429743d2d473009ad9d84  0250-arm64-dts-mediatek-begonia-let-the-USB-controller-de.patch
+ "
+-- 
+2.43.0
+
