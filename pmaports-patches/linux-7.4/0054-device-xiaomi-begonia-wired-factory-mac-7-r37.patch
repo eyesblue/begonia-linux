@@ -1,4 +1,4 @@
-From b1d5c0d72cd5ff7996dc77b551a3e5e12951b2e8 Mon Sep 17 00:00:00 2001
+From ea59e6f527178b557cd80fa9b01a6f111e0e03ab Mon Sep 17 00:00:00 2001
 From: Eyes Blue <kingofeyesblue@gmail.com>
 Date: Thu, 17 Dec 2026 17:50:42 +0800
 Subject: [PATCH] device-xiaomi-begonia: keep the factory MAC on wired adapters
@@ -6,9 +6,8 @@ Subject: [PATCH] device-xiaomi-begonia: keep the factory MAC on wired adapters
 
 postmarketos-base-ui-networkmanager sets ethernet.cloned-mac-address=
 stable. cdc_ether goes through usbnet, whose ndo_set_mac_address is
-eth_mac_addr(): only the netdev address changes, the adapter never
-learns it. An adapter that filters on its factory MAC then drops every
-unicast reply, so DHCP gets no IPv4 address. r8152 programs the new
+eth_mac_addr(): only the netdev address changes, the adapter is not
+told. Some adapters then miss the DHCP replies. r8152 programs the new
 address and is not affected.
 
 Override it with permanent in a 60- drop-in; Wi-Fi keeps its stable
@@ -17,13 +16,12 @@ cloned MAC.
 Upstream searched: pmaports has no other ethernet.cloned-mac-address
 setting; mainline cdc_ether/usbnet do not program the MAC; nothing
 specific found on the web. Ported from device-asus-z01r
-(21-factory-ethernet-mac.conf), same maintainer, where a 35b5:3500
-adapter received 20/20 frames to the factory MAC and 0/20 to the cloned
-one.
+(21-factory-ethernet-mac.conf), same maintainer.
 
-Tested on begonia with a veth pair only (NetworkManager 1.58.0): stable
-replaces the MAC, permanent keeps it and activates. Not tested here with
-an affected USB adapter.
+Tested on begonia with a 35b5:3500 adapter: permanent got a lease about
+1 s after plugging in; stable timed out after 45 s and only got one on
+the automatic retry. The adapter adopts a new source MAC by itself at
+some point and reports it as its own when enumerated again.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -33,7 +31,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 device/testing/device-xiaomi-begonia/NetworkManager-conf.d-ethernet-mac.conf
 
 diff --git a/device/testing/device-xiaomi-begonia/APKBUILD b/device/testing/device-xiaomi-begonia/APKBUILD
-index 8678430045..fa9fa8aedc 100644
+index 8678430045..cdc4b02f0e 100644
 --- a/device/testing/device-xiaomi-begonia/APKBUILD
 +++ b/device/testing/device-xiaomi-begonia/APKBUILD
 @@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
@@ -66,19 +64,19 @@ index 8678430045..fa9fa8aedc 100644
  2f040005a712337d0dd7fa54f219aa61105cb96a6ddb51d1236a44cb33a69ebb2949da006d6bfb2ffad1e9407b8f1f9d09fcf5ed84481ad7a928011412472d63  60-begonia-usb-runtime-pm.rules
  c2f37c920d941901c7d08ad5b8652527df0cba03be333dec58c4ee1677b49ed504a28874e1a33f57efcb2556479ac93d88bf14e9b57e787c6361b2199d07b734  80-device-xiaomi-begonia.preset
  ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5ccfc01ce4717de0f10b468a9cf0a12102607f292d68cc846  99-begonia-iio-sensor-proxy.rules
-+586b4cf701cb8ee4b782b332c20a47c0f67c324314f4561f22ceba4aebb2f6398c6e73f33abdae959db63ea012a6905651af59410f659ed38753c1b268628b31  NetworkManager-conf.d-ethernet-mac.conf
++8f8911f145b934abb2ab0addd1febf532fa003df05010d069d24fec0c102c10bf2d602e4c83d3c28a3edd14ee43b108961f0795d5f973671299c45d1859a8329  NetworkManager-conf.d-ethernet-mac.conf
  4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
  448a8ee31a5b443db5c6f18b56ec0df379deba3cc24d0b080e4c7d290712586c3e19e3a650610dcfe5d75da7f5f3c84c3fbfdf0e4750db6d3272a791f0abda62  NetworkManager-conf.d-wifi-powersave.conf
  fe2fac60768d06b7f4d8df633474775b29872cdcb90ecfbb670637e9da8228e7c074ba9c3b0d8ac055231db4088a1cfb9d8397d34d01470c2e598a66be3028f8  begonia-update-hint.sh
 diff --git a/device/testing/device-xiaomi-begonia/NetworkManager-conf.d-ethernet-mac.conf b/device/testing/device-xiaomi-begonia/NetworkManager-conf.d-ethernet-mac.conf
 new file mode 100644
-index 0000000000..59f4af67d9
+index 0000000000..884cda3e8a
 --- /dev/null
 +++ b/device/testing/device-xiaomi-begonia/NetworkManager-conf.d-ethernet-mac.conf
 @@ -0,0 +1,5 @@
-+# Some USB Ethernet adapters (generic cdc_ether) only receive frames sent to
-+# their factory MAC, and the driver cannot program another one. Override the
-+# stable cloned MAC of 50-random-mac.conf for wired adapters.
++# The generic cdc_ether driver cannot program a new MAC into the adapter.
++# With the stable cloned MAC of 50-random-mac.conf some adapters do not get
++# the DHCP replies, so keep the factory MAC on wired adapters.
 +[connection]
 +ethernet.cloned-mac-address=permanent
 -- 

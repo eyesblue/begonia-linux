@@ -42,7 +42,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | Wi-Fi 開關、CONN 斷電再上電 | ✅ 可用 | 0136、0137、0138 | 7.1-r17 三種順序各一輪（[docs/11](../11-已知問題修正-2026-12-01.md)） |
 | Wi-Fi 省電 | ✅ 可用（延遲 40～110 ms） | device `60-begonia-wifi-powersave.conf`（7-r16） | 7.4_rc5-r0（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
 | Wi-Fi MAC 位址 | ✅ pmOS 預設（每個連線固定的隨機 MAC） | `postmarketos-base-ui-networkmanager` | 2026-12-09 查明（WIFI-16） |
-| USB 有線網卡 MAC | 🧪 改用原廠 MAC，未接受影響的網卡實測 | `device-xiaomi-begonia` 7-r37（未發布） | 2026-12-17（NET-08） |
+| USB 有線網卡 MAC | ✅ 改用原廠 MAC，實接 `35b5:3500` 通過；與 Wi-Fi 同網段時偶爾沒有路由（NET-09） | `device-xiaomi-begonia` 7-r37（未發布） | 2026-12-17（NET-08） |
 | 卸載 `wlan_gen4m` 模組 | ❌ 不支援（oops） | — | 7.1-r8（[docs/11](../11-已知問題修正-2026-12-01.md)） |
 | Wi-Fi 熱點／P2P | 未測 | gen4m 有 `ap0`、`p2p0`（NetworkManager 不管理） | — |
 | 藍牙 LE（掃描、配對、HID） | ✅ 可用 | 0129、0135；`modules-load.conf`；`bootmac` | 7.4_rc5-r0 hci0 UP RUNNING（[docs/29](../29-Linux7.4上機測試-2026-12-07.md)） |
@@ -563,6 +563,7 @@ NetworkManager／DNS 與 USB 網路的移植歷程。補丁編號以目前的 ke
 | 補丁／套件 | pmOS 預設（不需另外打包）。 |
 | 上游查證 | — |
 | 驗證 | docs/03 SSH 正常；docs/20 r4 救援時經 link-local ssh 後 `apk add --allow-untrusted` 舊版 kernel 套件恢復。 |
+| 對照 Z01R（2026-12-17） | Z01R 接 hub 開機後改接電腦拿不到 172.16.42.2：`unudhcpd@usb0` 有 `ConditionPathExistsGlob=/sys/class/udc/*`，dwc3 在 host 模式會移除 UDC，服務開機時被跳過。**begonia 不需要這個修正**：mtu3 開機就註冊 UDC，切到 host 也不移除（`mtu3_plat.c`；手機角色為 host 時 `/sys/class/udc` 仍有 `11201000.usb`、unudhcpd 執行中）。r11 接 Mac 曾取得 172.16.42.2；「接 hub 開機 → 改接電腦」整個流程未在同一次開機中特別測過。 |
 | 狀態 | 已解決；主機金鑰不同：未查 |
 | 原始紀錄 | [docs/03](../03-WiFi與OTG最小整合-2026-11-30.md)、[docs/16](../16-交接-2026-12-02.md)、[docs/17](../17-參考原廠補齊硬體-2026-12-02.md)、[docs/20](../20-開機黑屏-2026-12-03.md) |
 
@@ -649,13 +650,23 @@ ls /mnt/nas
 
 | 項目 | 內容 |
 | --- | --- |
-| 症狀 | Z01R 上的 USB 網卡（`35b5:3500`，`cdc_ether`）有連線，但 DHCP 拿不到 IPv4。begonia 有同樣的設定，尚未接過這類網卡。 |
-| 根因 | pmOS 的 `50-random-mac.conf` 設 `ethernet.cloned-mac-address=stable`，有線網卡會換成虛擬 MAC。`cdc_ether` 走 `usbnet`，改 MAC 只呼叫 `eth_mac_addr()`（只改軟體端），晶片仍只收原廠 MAC 的封包。`r8152` 會把新 MAC 寫進晶片，不受影響。 |
+| 症狀 | USB 網卡（`35b5:3500`，`cdc_ether`）有連線，但 DHCP 逾時，拿不到 IPv4。 |
+| 根因 | pmOS 的 `50-random-mac.conf` 設 `ethernet.cloned-mac-address=stable`，有線網卡會換成虛擬 MAC。`cdc_ether` 走 `usbnet`，改 MAC 只呼叫 `eth_mac_addr()`（只改軟體端），網卡不知道，DHCP 回覆收不到。`r8152` 會把新 MAC 寫進晶片，不受影響。補充：這顆網卡會自己記住送出封包的來源 MAC，重新列舉時還會回報成自己的 MAC，所以「永遠只收原廠 MAC」並不準確；何時記住未查清（arping 後 3 秒內就通，第一次 DHCP 卻 45 秒都沒有）。 |
 | 解法 | `/usr/lib/NetworkManager/conf.d/60-begonia-ethernet-mac.conf` 設 `ethernet.cloned-mac-address=permanent`。Wi-Fi 維持 `stable`（WIFI-16）。代價：路由器會看到有線網卡的原廠 MAC。 |
-| 補丁／套件 | `device-xiaomi-begonia` 7-r37（未發布），pmaports 分支 `begonia-charge` b1d5c0d72c；`pmaports-patches/linux-7.4/0054` |
-| 上游查證 | pmaports 沒有其他 `ethernet.cloned-mac-address` 設定；7.4-rc5 的 `cdc_ether`／`usbnet` 不寫入 MAC；網路搜尋沒有相同回報。移植自 `device-asus-z01r` 的 `21-factory-ethernet-mac.conf`；begonia 的設定都放 `/usr/lib`，所以沿用該位置，也不會產生 `.apk-new`。 |
-| 驗證 | Z01R（維護者提供）：送到原廠 MAC 20/20 收到、虛擬 MAC 0/20，改後立刻取得 IPv4。begonia 12-17（NetworkManager 1.58.0）：用 veth 測試，`stable` 會換 MAC，`permanent` 保留原 MAC 且能啟用連線；r37 的設定檔已放上手機並生效。**未測**：begonia 實際接這類網卡、安裝 r37 套件本身。 |
-| 狀態 | 已修正，待實機接網卡確認 |
+| 補丁／套件 | `device-xiaomi-begonia` 7-r37（未發布），pmaports 分支 `begonia-charge` ea59e6f527；`pmaports-patches/linux-7.4/0054` |
+| 上游查證 | pmaports 沒有其他 `ethernet.cloned-mac-address` 設定；7.4-rc5 的 `cdc_ether`／`usbnet` 不寫入 MAC；網路搜尋沒有相同回報。移植自 `device-asus-z01r` 的 `21-factory-ethernet-mac.conf`；begonia 的設定都放 `/usr/lib`，也不會產生 `.apk-new`。 |
+| 驗證 | begonia 12-17 實接 `35b5:3500`：`permanent` 插上約 1 秒取得 IPv4，閘道與外網 ping 0% 遺失；改回 `stable` 第一次 DHCP 45 秒逾時，自動重試才取得。設定檔已在手機上，r37 套件本身未安裝。 |
+| 狀態 | 已修正（未發布） |
+
+### NET-09 Wi-Fi 與有線接同一個網路時，有線偶爾沒有路由
+
+| 項目 | 內容 |
+| --- | --- |
+| 症狀 | 有線網卡有 IP、顯示已連線，但沒有 IPv4 路由，從該網卡 ping 外網全部遺失。流量仍走 Wi-Fi，所以手機照常能上網。 |
+| 根因 | NetworkManager 記錄 `conflict detected for IP address 192.168.20.174 with host FE:B8:EF:A9:27:82`，該 MAC 就是手機自己的 `wlan0`。推測是 Linux 預設（`arp_ignore=0`）讓 `wlan0` 代答有線的 IP，被當成衝突；未以 NM 原始碼證實。 |
+| 重現 | 12-17：首次實插一次；`permanent` 設定下模擬重插前 6 次中 1 次。`stable` 設定下 6 次、`wlan0 arp_ignore=1` 下 6 次都沒出現，次數太少，不能證明 `arp_ignore` 有效。 |
+| 解法 | 未處理。恢復方式：重插，或 `sudo nmcli con up "Wired connection 1"`。只用有線時可關 Wi-Fi。 |
+| 狀態 | 未解決（不是 NET-08 的設定造成：`cloned-mac-address` 不影響衝突偵測，但也未完整對照） |
 
 ## 試過但不採用的做法
 
