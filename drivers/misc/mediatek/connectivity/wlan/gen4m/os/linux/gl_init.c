@@ -2581,6 +2581,11 @@ static void wlanDestroyAllWdev(void)
 	int i = 0;
 #endif
 
+#if CFG_WLAN_ASSISTANT_NVRAM
+	/* wmt_drv outlives this module: drop the handler it would call. */
+	register_file_buf_handler(NULL, NULL, ENUM_BUF_TYPE_NVRAM);
+#endif
+
 #if CFG_ENABLE_WIFI_DIRECT
 	/* free P2P wdev */
 	for (i = 0; i < KAL_P2P_NUM; i++) {

@@ -53,13 +53,8 @@ void __weak register_set_p2p_mode_handler(set_p2p_mode handler)
 	(void)handler;
 }
 
-void __weak register_file_buf_handler(file_buf_handler handler,
-				      void *ctx, uint8_t ucType)
-{
-	(void)handler;
-	(void)ctx;
-	(void)ucType;
-}
+/* register_file_buf_handler() is provided by wmt_drv (wmt_wifi_trigger.c):
+ * /dev/wmtWifi hands the nvdata NVRAM record to gen4m through it. */
 
 /* connectivity_export_show_stack(): a debug helper that dumps a task's kernel
  * stack; its body lives in the Stage-1 connectivity_build_in_adapter, which is
