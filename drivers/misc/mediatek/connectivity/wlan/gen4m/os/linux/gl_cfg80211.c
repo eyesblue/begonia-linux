@@ -1213,6 +1213,27 @@ void mtk_cfg80211_abort_scan(struct wiphy *wiphy,
 
 static uint8_t wepBuf[48];
 
+/*
+ * Upstream wpa_supplicant does SAE for drivers that take the connect
+ * command through the external authentication interface: it asks for
+ * Open System authentication with the SAE AKM and sets
+ * NL80211_ATTR_EXTERNAL_AUTH_SUPPORT, which cfg80211 hands on as
+ * CONNECT_REQ_EXTERNAL_AUTH_SUPPORT.  Only NL80211_AUTHTYPE_SAE was taken
+ * as SAE here, so such a request became Open System with the SAE AKM, the
+ * RSN policy check refused every WPA3 network, and the join failed before
+ * any frame was sent.
+ */
+static u_int8_t mtk_cfg80211_sme_wants_sae(struct cfg80211_connect_params *sme)
+{
+	if (sme->auth_type == NL80211_AUTHTYPE_SAE)
+		return TRUE;
+#if KERNEL_VERSION(4, 17, 0) <= CFG80211_VERSION_CODE
+	if (sme->flags & CONNECT_REQ_EXTERNAL_AUTH_SUPPORT)
+		return TRUE;
+#endif
+	return FALSE;
+}
+
 /*----------------------------------------------------------------------------*/
 /*!
  * @brief This routine is responsible for requesting to connect to
@@ -1307,6 +1328,12 @@ int mtk_cfg80211_connect(struct wiphy *wiphy,
 	else if (sme->crypto.wpa_versions & NL80211_WPA_VERSION_2)
 		prWpaInfo->u4WpaVersion =
 			IW_AUTH_WPA_VERSION_WPA2;
+#if KERNEL_VERSION(5, 2, 0) <= CFG80211_VERSION_CODE
+	/* WPA3 (SAE) uses the same RSN element as WPA2 */
+	else if (sme->crypto.wpa_versions & NL80211_WPA_VERSION_3)
+		prWpaInfo->u4WpaVersion =
+			IW_AUTH_WPA_VERSION_WPA2;
+#endif
 	else
 		prWpaInfo->u4WpaVersion =
 			IW_AUTH_WPA_VERSION_DISABLED;
@@ -1484,7 +1511,7 @@ int mtk_cfg80211_connect(struct wiphy *wiphy,
 				break;
 #endif
 			case WLAN_AKM_SUITE_SAE:
-				if (sme->auth_type == NL80211_AUTHTYPE_SAE)
+				if (mtk_cfg80211_sme_wants_sae(sme))
 					eAuthMode = AUTH_MODE_WPA3_SAE;
 				else
 					eAuthMode = AUTH_MODE_OPEN;
