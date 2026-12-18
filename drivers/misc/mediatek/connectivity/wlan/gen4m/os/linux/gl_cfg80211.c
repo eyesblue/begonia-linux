@@ -2359,6 +2359,15 @@ void mtk_cfg80211_mgmt_frame_register(IN struct wiphy *wiphy,
 					"Close packet filer action frame.\n");
 			}
 			break;
+		case MAC_FRAME_AUTH:
+			/* external (SAE) authentication in userspace */
+			if (reg)
+				prGlueInfo->u4OsMgmtFrameFilter |=
+					PARAM_PACKET_FILTER_AUTH;
+			else
+				prGlueInfo->u4OsMgmtFrameFilter &=
+					~PARAM_PACKET_FILTER_AUTH;
+			break;
 		default:
 			DBGLOG(INIT, TRACE,
 				"Ask frog to add code for mgmt:%x\n",
@@ -7413,6 +7422,23 @@ void mtk_cfg_mgmt_frame_register(struct wiphy *wiphy,
 						 reg);
 	}
 }
+
+#if KERNEL_VERSION(5, 8, 0) <= CFG80211_VERSION_CODE
+void mtk_cfg_update_mgmt_frame_registrations(struct wiphy *wiphy,
+					     struct wireless_dev *wdev,
+					     struct mgmt_frame_regs *upd)
+{
+	static const u16 types[] = {
+		MAC_FRAME_PROBE_REQ, MAC_FRAME_ACTION, MAC_FRAME_AUTH,
+	};
+	u32 stypes = upd->interface_stypes | upd->global_stypes;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(types); i++)
+		mtk_cfg_mgmt_frame_register(wiphy, wdev, types[i],
+			!!(stypes & BIT((types[i] & IEEE80211_FCTL_STYPE) >> 4)));
+}
+#endif
 
 #ifdef CONFIG_NL80211_TESTMODE
 #if KERNEL_VERSION(3, 12, 0) <= CFG80211_VERSION_CODE
