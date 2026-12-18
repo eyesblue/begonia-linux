@@ -1862,6 +1862,36 @@ int mtk_cfg80211_external_auth(struct wiphy *wiphy,
 	COPY_MAC_ADDR(auth.bssid, params->bssid);
 	auth.status = params->status;
 	auth.ucBssIdx = wlanGetBssIdx(ndev);
+
+	/*
+	 * A finished SAE exchange yields a new PMK.  wpa_supplicant reports
+	 * the result first and installs the new PMKSA only afterwards, but the
+	 * association request is built as soon as this call returns, so a
+	 * PMKID cached from an earlier exchange would go out and the AP
+	 * rejects it (status 53, invalid PMKID).  Use the PMKID passed here
+	 * when there is one, otherwise drop the stale entry and associate
+	 * without a PMKID.
+	 */
+	if (params->status == 0 /* IEEE 802.11 success */ &&
+	    IS_BSS_INDEX_VALID(auth.ucBssIdx)) {
+		struct PARAM_PMKID pmkid;
+
+		kalMemZero(&pmkid, sizeof(pmkid));
+		COPY_MAC_ADDR(pmkid.arBSSID, params->bssid);
+		pmkid.ucBssIdx = auth.ucBssIdx;
+		if (params->pmkid) {
+			kalMemCopy(pmkid.arPMKID, params->pmkid,
+				   IW_PMKID_LEN);
+			kalIoctl(prGlueInfo, wlanoidSetPmkid, &pmkid,
+				 sizeof(pmkid), FALSE, FALSE, FALSE,
+				 &u4BufLen);
+		} else {
+			kalIoctl(prGlueInfo, wlanoidDelPmkid, &pmkid,
+				 sizeof(pmkid), FALSE, FALSE, FALSE,
+				 &u4BufLen);
+		}
+	}
+
 	rStatus = kalIoctl(prGlueInfo, wlanoidExternalAuthDone, (void *)&auth,
 			   sizeof(auth), FALSE, FALSE, FALSE, &u4BufLen);
 	if (rStatus != WLAN_STATUS_SUCCESS)
