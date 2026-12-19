@@ -1,0 +1,190 @@
+From 6f820eb947cbab02c87a33fdc93ce842902d4c5b Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 18 Dec 2026 19:25:39 +0800
+Subject: [PATCH] misc: mediatek: connectivity: pass the Wi-Fi NVRAM to gen4m
+
+gen4m reads the per-device RF record (nvdata APCFG/APRDEB/WIFI) only if
+userspace hands it over before Wi-Fi starts. On Android, wlan_assistant
+writes "WR-BUF:NVRAM" plus the record to /dev/wmtWifi, and the node calls
+the handler gen4m registered with register_file_buf_handler(). In this
+forward-port the node is a minimal reconstruction that only takes '1'/'0',
+and register_file_buf_handler() was a no-op stub, so gen4m never had
+NVRAM: glLoadNvram() found nothing and wlanLoadManufactureData() never sent
+the TX power settings to the firmware.
+
+Take the NVRAM write in /dev/wmtWifi the way the stock node
+(wmt_cdev_wifi.c, begonia vendor kernel) does: wait up to 2 s for gen4m's
+handler and pass it the user buffer after the tag. Provide
+register_file_buf_handler() from wmt_drv instead of the stub, and clear
+the handler when gen4m tears down its wireless devices.
+
+Searched: mt6785-mainline (linux MR !2 is still a draft at 3a1ea769, no
+newer commits or issues; the firmware MR has no NVRAM file). Other gen4m
+ports (MT6877 Nura, MT6835 mainline, LuneOS/Halium, Volla) all keep the
+stock interface and write the record from userspace; none uses
+request_firmware. Mainline has no WMT/gen4m.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../common_main/linux/wmt_wifi_trigger.c      | 87 +++++++++++++++++++
+ .../wlan/gen4m/os/linux/gen4m_compat_stubs.c  |  9 +-
+ .../wlan/gen4m/os/linux/gl_init.c             |  5 ++
+ 3 files changed, 94 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c
+index 62ca6b35786..01d3b5dbd92 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c
+@@ -13,12 +13,18 @@
+  * invokes the gen4m-registered wlan probe -> wlan0. Compiled INTO wmt_drv so it
+  * links the export directly (no cross-module symbol-version concerns).
+  *
++ * It also takes the NVRAM record for gen4m (see wmt_wifi_write_nvram()).
++ *
+  * RUNTIME-UNPROVEN: compile/link verified only. Validate on hardware (the exact
+  * func_on ordering / return semantics are confirmed from wmt_exp.c source, but
+  * the end-to-end bring-up has not been exercised on a device).
+  */
++#include <linux/delay.h>
++#include <linux/export.h>
+ #include <linux/fs.h>
+ #include <linux/miscdevice.h>
++#include <linux/mutex.h>
++#include <linux/string.h>
+ #include <linux/uaccess.h>
+ #include <linux/printk.h>
+ 
+@@ -29,6 +35,79 @@
+  * first func_on - replaces the userspace launcher's WMT_IOCTL_SET_STP_MODE. */
+ int wmt_dev_set_hif_btif(void);
+ 
++/*
++ * Buffers that userspace hands to the Wi-Fi driver through this node, as in
++ * the stock node (wmt_cdev_wifi.c of the begonia vendor kernel, also in
++ * MediaTek's connectivity wlan adaptor). gen4m registers a handler per type
++ * with register_file_buf_handler(); Android's wlan_assistant then writes
++ * "WR-BUF:NVRAM" followed by the nvdata APCFG/APRDEB/WIFI record in a single
++ * write(), before writing '1'. gen4m reads the record when Wi-Fi starts and
++ * sends its RF settings (TX power and so on) to the firmware. Only NVRAM is
++ * wired up here; the DRVCFG/FWCFG types are not used on begonia.
++ */
++enum wmt_wifi_buf_type {
++	WMT_WIFI_BUF_NVRAM,
++	WMT_WIFI_BUF_DRV_CFG,
++	WMT_WIFI_BUF_FW_CFG,
++	WMT_WIFI_BUF_NUM
++};
++
++typedef u8 (*file_buf_handler)(void *ctx, const char __user *buf, u16 length);
++
++static file_buf_handler buf_handler[WMT_WIFI_BUF_NUM];
++static void *buf_handler_ctx[WMT_WIFI_BUF_NUM];
++static DEFINE_MUTEX(buf_handler_lock);
++
++void register_file_buf_handler(file_buf_handler handler, void *ctx, u8 type)
++{
++	if (type >= WMT_WIFI_BUF_NUM)
++		return;
++	mutex_lock(&buf_handler_lock);
++	buf_handler[type] = handler;
++	buf_handler_ctx[type] = ctx;
++	mutex_unlock(&buf_handler_lock);
++}
++EXPORT_SYMBOL(register_file_buf_handler);
++
++#define WMT_WIFI_NVRAM_TAG "WR-BUF:NVRAM"
++#define WMT_WIFI_NVRAM_TAG_LEN (sizeof(WMT_WIFI_NVRAM_TAG) - 1)
++
++static ssize_t wmt_wifi_write_nvram(const char __user *buf, size_t count)
++{
++	size_t len = count - WMT_WIFI_NVRAM_TAG_LEN;
++	ssize_t ret = -ENODEV;
++	int i;
++
++	if (len > U16_MAX)
++		return -EINVAL;
++
++	/* The stock node waits up to 2 s for gen4m to register. */
++	for (i = 0; i < 20; i++) {
++		mutex_lock(&buf_handler_lock);
++		if (buf_handler[WMT_WIFI_BUF_NVRAM]) {
++			if (buf_handler[WMT_WIFI_BUF_NVRAM](
++				    buf_handler_ctx[WMT_WIFI_BUF_NVRAM],
++				    buf + WMT_WIFI_NVRAM_TAG_LEN, len))
++				ret = -EINVAL;
++			else
++				ret = count;
++			mutex_unlock(&buf_handler_lock);
++			break;
++		}
++		mutex_unlock(&buf_handler_lock);
++		msleep(100);
++	}
++
++	if (ret == -ENODEV)
++		pr_err("[wmtWifi] Wi-Fi driver is not ready for NVRAM\n");
++	else if (ret < 0)
++		pr_err("[wmtWifi] Wi-Fi driver rejected NVRAM (%zu bytes)\n", len);
++	else
++		pr_info("[wmtWifi] NVRAM handed to the Wi-Fi driver (%zu bytes)\n",
++			len);
++	return ret;
++}
++
+ static ssize_t wmt_wifi_trigger_write(struct file *filp, const char __user *buf,
+ 				      size_t count, loff_t *ppos)
+ {
+@@ -36,6 +115,14 @@ static ssize_t wmt_wifi_trigger_write(struct file *filp, const char __user *buf,
+ 
+ 	if (count == 0)
+ 		return 0;
++	if (count > WMT_WIFI_NVRAM_TAG_LEN) {
++		char tag[WMT_WIFI_NVRAM_TAG_LEN];
++
++		if (copy_from_user(tag, buf, sizeof(tag)))
++			return -EFAULT;
++		if (!memcmp(tag, WMT_WIFI_NVRAM_TAG, sizeof(tag)))
++			return wmt_wifi_write_nvram(buf, count);
++	}
+ 	if (get_user(c, buf))
+ 		return -EFAULT;
+ 
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c
+index ddcbde46561..b956dc19835 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c
+@@ -53,13 +53,8 @@ void __weak register_set_p2p_mode_handler(set_p2p_mode handler)
+ 	(void)handler;
+ }
+ 
+-void __weak register_file_buf_handler(file_buf_handler handler,
+-				      void *ctx, uint8_t ucType)
+-{
+-	(void)handler;
+-	(void)ctx;
+-	(void)ucType;
+-}
++/* register_file_buf_handler() is provided by wmt_drv (wmt_wifi_trigger.c):
++ * /dev/wmtWifi hands the nvdata NVRAM record to gen4m through it. */
+ 
+ /* connectivity_export_show_stack(): a debug helper that dumps a task's kernel
+  * stack; its body lives in the Stage-1 connectivity_build_in_adapter, which is
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+index da29ba82315..75e1ea73521 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+@@ -2581,6 +2581,11 @@ static void wlanDestroyAllWdev(void)
+ 	int i = 0;
+ #endif
+ 
++#if CFG_WLAN_ASSISTANT_NVRAM
++	/* wmt_drv outlives this module: drop the handler it would call. */
++	register_file_buf_handler(NULL, NULL, ENUM_BUF_TYPE_NVRAM);
++#endif
++
+ #if CFG_ENABLE_WIFI_DIRECT
+ 	/* free P2P wdev */
+ 	for (i = 0; i < KAL_P2P_NUM; i++) {
+-- 
+2.43.0
+

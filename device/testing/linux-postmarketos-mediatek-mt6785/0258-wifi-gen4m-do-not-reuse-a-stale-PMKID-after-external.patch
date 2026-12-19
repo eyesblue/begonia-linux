@@ -1,0 +1,72 @@
+From 3bcd908bd2730c5f46e0a42c14d47a018ca6b1f2 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 18 Dec 2026 22:48:05 +0800
+Subject: [PATCH] wifi: gen4m: do not reuse a stale PMKID after external SAE
+
+After a successful external SAE exchange the association request often
+carried the PMKID of the previous exchange.  The AP refused it with
+status 53 (invalid PMKID) or a deauthentication with reason 2, and the
+join only went through after several SAE rounds.  Seen on a WPA2/WPA3
+transition network: five SAE exchanges before the 4-way handshake.
+
+wpa_supplicant (hostap main, sme.c) reports the result with
+NL80211_CMD_EXTERNAL_AUTH first and installs the new PMKSA only
+afterwards (sme_sae_set_pmk() runs after sme_send_external_auth_status()),
+while gen4m builds the association request as soon as it is told that
+authentication is done, from whatever its PMKID cache holds.
+
+cfg80211_external_auth_params carries the new PMKID when userspace
+provides it (sae_pmkid_in_assoc).  Use it when present; otherwise drop
+the cached entry for the BSSID so the association goes out without a
+PMKID, which is valid for SAE.  The PMKSA that wpa_supplicant installs
+right after is kept for later PMKSA caching.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../wlan/gen4m/os/linux/gl_cfg80211.c         | 30 +++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+index f9da646d016..a4f11fb7552 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+@@ -1862,6 +1862,36 @@ int mtk_cfg80211_external_auth(struct wiphy *wiphy,
+ 	COPY_MAC_ADDR(auth.bssid, params->bssid);
+ 	auth.status = params->status;
+ 	auth.ucBssIdx = wlanGetBssIdx(ndev);
++
++	/*
++	 * A finished SAE exchange yields a new PMK.  wpa_supplicant reports
++	 * the result first and installs the new PMKSA only afterwards, but the
++	 * association request is built as soon as this call returns, so a
++	 * PMKID cached from an earlier exchange would go out and the AP
++	 * rejects it (status 53, invalid PMKID).  Use the PMKID passed here
++	 * when there is one, otherwise drop the stale entry and associate
++	 * without a PMKID.
++	 */
++	if (params->status == 0 /* IEEE 802.11 success */ &&
++	    IS_BSS_INDEX_VALID(auth.ucBssIdx)) {
++		struct PARAM_PMKID pmkid;
++
++		kalMemZero(&pmkid, sizeof(pmkid));
++		COPY_MAC_ADDR(pmkid.arBSSID, params->bssid);
++		pmkid.ucBssIdx = auth.ucBssIdx;
++		if (params->pmkid) {
++			kalMemCopy(pmkid.arPMKID, params->pmkid,
++				   IW_PMKID_LEN);
++			kalIoctl(prGlueInfo, wlanoidSetPmkid, &pmkid,
++				 sizeof(pmkid), FALSE, FALSE, FALSE,
++				 &u4BufLen);
++		} else {
++			kalIoctl(prGlueInfo, wlanoidDelPmkid, &pmkid,
++				 sizeof(pmkid), FALSE, FALSE, FALSE,
++				 &u4BufLen);
++		}
++	}
++
+ 	rStatus = kalIoctl(prGlueInfo, wlanoidExternalAuthDone, (void *)&auth,
+ 			   sizeof(auth), FALSE, FALSE, FALSE, &u4BufLen);
+ 	if (rStatus != WLAN_STATUS_SUCCESS)
+-- 
+2.43.0
+

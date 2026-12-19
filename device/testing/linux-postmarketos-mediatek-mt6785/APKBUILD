@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4_rc5
-pkgrel=14
+pkgrel=18
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -301,6 +301,10 @@ source="
 	0252-media-mediatek-vcodec-default-the-size-of-the-bitstr.patch
 	0253-misc-mediatek-connectivity-do-not-report-normal-stat.patch
 	0254-ASoC-mediatek-mt6359-accdet-print-the-capabilities-a.patch
+	0255-misc-mediatek-connectivity-pass-the-Wi-Fi-NVRAM-to-g.patch
+	0256-wifi-gen4m-accept-SAE-connect-requests-from-upstream.patch
+	0257-wifi-gen4m-implement-update_mgmt_frame_registrations.patch
+	0258-wifi-gen4m-do-not-reuse-a-stale-PMKID-after-external.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -591,4 +595,8 @@ edda894cc1595f01534204072763da431fb1ef055c53b0f7719407de35e18842590f3823af6aa416
 8fc4e042684a597f4e7d6db21c2a14e2cdb8eb5aacbab1587c14face4c9d8cb7a37737a20abbe1a437af6d17f8960f7188523216d121a7431d9afec263d48305  0252-media-mediatek-vcodec-default-the-size-of-the-bitstr.patch
 fbb6e2ee5d5963e4b3d3820ec46c248d9ee7e3adc3c7211a55008e725900fc46643251c5b9cfd1ab824a81bc1afd40b29cd0afdbf4c5a4eea8841891143496e8  0253-misc-mediatek-connectivity-do-not-report-normal-stat.patch
 3ac6eda3e7e1f4dc076f2009f15fa96b5b8c0cf9b107fdf35b0f65f4f88b88fc9cce0b7d3c28638f6c4460e432b3c4161903c60255986ee03b2fee9d5f08e57f  0254-ASoC-mediatek-mt6359-accdet-print-the-capabilities-a.patch
+0f8368380d3acc4c6cae8efd89f55aba4869a88932722c04e08317e88f00038c61e168c2587aab72f8bd97cd2372ad36622a023324a5f340388772b99509b497  0255-misc-mediatek-connectivity-pass-the-Wi-Fi-NVRAM-to-g.patch
+bc4658e4c6002fdb40401114be9abad916b7ee301d7fde41d4268235de550cdbfb655770fd1ded900d713d8515a4522e04d815f7584249bcf4855bc32761d259  0256-wifi-gen4m-accept-SAE-connect-requests-from-upstream.patch
+598aaaa455a51897424e6a365d36983edc17515d4696e7707f198a04ff0dcdd33f1b5c38e379c63509823b1ca3bb83fdd7d8e161ee42483e4e5df03c9d1fe047  0257-wifi-gen4m-implement-update_mgmt_frame_registrations.patch
+77514553d13909c5fddb0d8ccc73bd549ace048279d3e93d70f8b9c6f1dc9292b22538573330748c01070a49e8ed0ca48ff7b8b8b35f309176a9bff4ac6f4bb1  0258-wifi-gen4m-do-not-reuse-a-stale-PMKID-after-external.patch
 "
