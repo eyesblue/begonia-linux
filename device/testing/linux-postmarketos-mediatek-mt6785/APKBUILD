@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4
-pkgrel=0
+pkgrel=1
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -338,7 +338,7 @@ package() {
 sha512sums="
 8a42da127b717d92a2298e2556cf3099f4078b2cf7aea26a25add3fbb6c03a4722803afc0ffb9ca4262ca501ee102b649a6037cc8eb1a1c352528a78be99c8b4  linux-7.4.tar.gz
 4b777c3faa8a201413ee501906b4bddec007ff24f491a68d3fd915b51ea2dceb9b07fb7b6e26e577129822547f49d9c7f48c580004080404a495f08e568afbde  mt6785-conn-3a1ea7694219eb2fd513f0e630f2a882eab5c86f.tar.gz
-3aff479bf63b8970095095370e769ed30f04e6cd9c9dc9bc9404d8f4669a7fb04d8fbe6b93cba9f7271e529a1e3b7d424aef5f3c66841ae7ee77116ad417b610  config-postmarketos-mediatek-mt6785.aarch64
+0596021657bd0a0b1e49c0ac95d43abb8f8c58cc03225be56a42e112190c1ad70781054d222d35b420ce74acecba135a92994eef2fbf26d0c8f22d1ab475ef78  config-postmarketos-mediatek-mt6785.aarch64
 3965475b5b569f9a620ce2f1da7ea3327b16ba146f831579d43616310f24307973b0f255c1003604d6cface5bd5e326c2e055c2e47ad7c32d595971ae779b814  0001-dt-bindings-arm-mediatek-Add-MT6785-Xiaomi-Redmi-Not.patch
 b9f0152711cd6125d6fd0667e5a2cfd86ffd631133b3d081f63a503dfdbbd4ea157647b7131240b9d249382c409069f29ed34851ea2b6b2b904bd62a6e429d2c  0002-dt-bindings-interrupt-controller-mediatek-mt6577-sys.patch
 74799596d6acee4974b1eabaae993c896b6c78902c322a59e21179acc7c1c414c75d00b8b9f7ecc1d90f9b849021ef5f339664f42d31ba8ac1f4b6cd8f3ed45e  0003-dt-bindings-timer-mediatek-Add-support-for-MT6785.patch
