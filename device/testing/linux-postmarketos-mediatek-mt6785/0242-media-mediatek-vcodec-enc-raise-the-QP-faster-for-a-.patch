@@ -1,8 +1,8 @@
-From 0b3e92d88071852bc83aa90e07aed2c230129b13 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 16 Dec 2026 21:12:42 +0800
-Subject: [PATCH 244/244] media: mediatek: vcodec: enc: raise the QP faster for
- a picture that does not fit
+Subject: [PATCH] media: mediatek: vcodec: enc: raise the QP faster for a
+ picture that does not fit
 
 A change from quiet to detailed content starts at the minimum QP, and each
 run with six QP steps more takes as long as a picture. Start with twelve

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Sat, 5 Dec 2026 07:55:07 +0800
-Subject: [PATCH 214/219] arm64: dts: mediatek: begonia: enable I2C8
+Subject: [PATCH] arm64: dts: mediatek: begonia: enable I2C8
 
 The vendor device tree puts the secondary charger (SMB1351, 0x1d) on
 I2C8. The bootloader already muxes GPIO154/155 to SDA8/SCL8 (mode 1,
@@ -16,7 +16,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 21 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index d74054a62d..68b8588214 100644
+index d74054a62d3..68b85882149 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -485,6 +485,19 @@ nfc@28 {

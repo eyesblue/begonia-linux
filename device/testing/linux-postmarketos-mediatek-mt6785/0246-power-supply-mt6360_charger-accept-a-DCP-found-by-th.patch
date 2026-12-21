@@ -1,8 +1,8 @@
-From f94f38a5a32c73f3dbe31c2a8bc5264aa48204a1 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 17 Dec 2026 07:45:08 +0800
-Subject: [PATCH 248/250] power: supply: mt6360_charger: accept a DCP found by
- the USB controller
+Subject: [PATCH] power: supply: mt6360_charger: accept a DCP found by the USB
+ controller
 
 On the Xiaomi Redmi Note 8 Pro the BC1.2 detection of the MT6360 reports
 SDPNSTD for every charger, as D+ and D- are routed to another chip. The input

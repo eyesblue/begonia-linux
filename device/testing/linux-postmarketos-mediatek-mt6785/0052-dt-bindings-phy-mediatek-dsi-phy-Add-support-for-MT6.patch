@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 20:34:45 +0200
-Subject: [PATCH 052/118] dt-bindings: phy: mediatek: dsi-phy: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: phy: mediatek: dsi-phy: Add support for MT6785
 
 Add mediatek,mt6785-mipi-tx compatible with mediatek,mt8183-mipi-tx
 fallback.
@@ -17,7 +16,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 diff --git a/Documentation/devicetree/bindings/phy/mediatek,dsi-phy.yaml b/Documentation/devicetree/bindings/phy/mediatek,dsi-phy.yaml
 old mode 100644
 new mode 100755
-index 9df1dbe125..8fca467942
+index 9df1dbe1253..8fca4679427
 --- a/Documentation/devicetree/bindings/phy/mediatek,dsi-phy.yaml
 +++ b/Documentation/devicetree/bindings/phy/mediatek,dsi-phy.yaml
 @@ -31,6 +31,7 @@ properties:

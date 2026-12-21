@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 20:44:13 +0800
-Subject: [PATCH 144/219] begonia: connectivity: stop BTIF and gen4m ISR log
- spam
+Subject: [PATCH] begonia: connectivity: stop BTIF and gen4m ISR log spam
 
 The imported BTIF driver logs at BTIF_LOG_LOUD by default; the
 MediaTek kernel for this phone (MiCode begonia-r-oss mtk_btif.c) uses
@@ -30,7 +29,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  3 files changed, 3 insertions(+), 7 deletions(-)
 
 diff --git a/drivers/misc/mediatek/btif/common/mtk_btif.c b/drivers/misc/mediatek/btif/common/mtk_btif.c
-index c6a91fe67f..1fc31d32c2 100644
+index c6a91fe67f6..1fc31d32c22 100644
 --- a/drivers/misc/mediatek/btif/common/mtk_btif.c
 +++ b/drivers/misc/mediatek/btif/common/mtk_btif.c
 @@ -211,7 +211,7 @@ static int g_max_pding_data_size = BTIF_RX_BUFFER_SIZE * 3 / 4;
@@ -43,7 +42,7 @@ index c6a91fe67f..1fc31d32c2 100644
  static struct timeval btif_rxd_time_stamp[MAX_BTIF_RXD_TIME_REC];
  #endif
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
-index d7b376a042..2ef8e9f048 100644
+index d7b376a0420..2ef8e9f0488 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
 @@ -943,7 +943,6 @@ static INT32 wmt_lib_ps_handler(MTKSTP_PSM_ACTION_T action)
@@ -65,7 +64,7 @@ index d7b376a042..2ef8e9f048 100644
  			/* Disable interrupt */
  			/*wmt_plat_eirq_ctrl(PIN_BGF_EINT, PIN_STA_EINT_DIS);*/
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
-index 4d4b28dd68..5110945773 100644
+index 4d4b28dd681..5110945773a 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/hif/axi/axi.c
 @@ -683,7 +683,6 @@ static int _init_resv_mem(struct platform_device *pdev)

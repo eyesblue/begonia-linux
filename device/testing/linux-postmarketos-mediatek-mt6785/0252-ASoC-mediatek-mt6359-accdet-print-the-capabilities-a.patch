@@ -1,8 +1,8 @@
-From fa2e965fee55c1b9061fab6064c782d5d18b9e57 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 17 Dec 2026 22:06:54 +0800
-Subject: [PATCH 254/254] ASoC: mediatek: mt6359-accdet: print the capabilities
- at debug level
+Subject: [PATCH] ASoC: mediatek: mt6359-accdet: print the capabilities at
+ debug level
 
 They are no warning.
 

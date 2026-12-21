@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Sat, 5 Dec 2026 07:38:33 +0800
-Subject: [PATCH 206/219] begonia: connectivity: WMT thermal zone errors and
- logging
+Subject: [PATCH] begonia: connectivity: WMT thermal zone errors and logging
 
 wmt_thermal_register() always failed with -ENODEV because no thermal
 zone referred to the consys node; begonia adds one now. Return -EIO
@@ -20,7 +19,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 12 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
-index cc0c83b348..4c505e6714 100644
+index cc0c83b3480..4c505e6714a 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
 @@ -600,7 +600,7 @@ static UINT32 wmt_dev_tra_poll(VOID)
@@ -60,7 +59,7 @@ index cc0c83b348..4c505e6714 100644
  			WMT_ERR_FUNC("Temperature(0x%x) update failed due to modified idx_temp_table(%d, %d)",
  				(current_temp & 0xFF), idx_temp_table, index);
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
-index a5936f13b3..99d9198865 100644
+index a5936f13b3d..99d91988653 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
 @@ -298,10 +298,14 @@ static INT32 wmt_allocate_connsys_emi(struct platform_device *pdev)

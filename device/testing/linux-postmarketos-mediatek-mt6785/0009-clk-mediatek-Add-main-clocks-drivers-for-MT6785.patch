@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 28 Apr 2025 01:07:25 +0200
-Subject: [PATCH 009/118] clk: mediatek: Add main clocks drivers for MT6785
+Subject: [PATCH] clk: mediatek: Add main clocks drivers for MT6785
 
 Add drivers for the main system clock controllers present in the
 MediaTek MT6785 SoC.
@@ -21,7 +21,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 drivers/clk/mediatek/clk-mt6785-top.c
 
 diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
-index ba1ca9c90d..7a6820acb1 100644
+index ba1ca9c90db..7a6820acb1c 100644
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -303,6 +303,14 @@ config COMMON_CLK_MT6779_AUDSYS
@@ -40,7 +40,7 @@ index ba1ca9c90d..7a6820acb1 100644
  	tristate "Clock driver for MediaTek MT6795"
  	depends on ARCH_MEDIATEK || COMPILE_TEST
 diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
-index 892a54eeb2..0f8c611672 100644
+index 892a54eeb28..0f8c611672f 100644
 --- a/drivers/clk/mediatek/Makefile
 +++ b/drivers/clk/mediatek/Makefile
 @@ -23,6 +23,7 @@ obj-$(CONFIG_COMMON_CLK_MT6779_VDECSYS) += clk-mt6779-vdec.o
@@ -53,7 +53,7 @@ index 892a54eeb2..0f8c611672 100644
  obj-$(CONFIG_COMMON_CLK_MT6795_MFGCFG) += clk-mt6795-mfg.o
 diff --git a/drivers/clk/mediatek/clk-mt6785-apmixed.c b/drivers/clk/mediatek/clk-mt6785-apmixed.c
 new file mode 100644
-index 0000000000..c107f0c005
+index 00000000000..c107f0c0050
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-apmixed.c
 @@ -0,0 +1,197 @@
@@ -256,7 +256,7 @@ index 0000000000..c107f0c005
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-infra.c b/drivers/clk/mediatek/clk-mt6785-infra.c
 new file mode 100644
-index 0000000000..3688b7af12
+index 00000000000..3688b7af12e
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-infra.c
 @@ -0,0 +1,226 @@
@@ -488,7 +488,7 @@ index 0000000000..3688b7af12
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-top.c b/drivers/clk/mediatek/clk-mt6785-top.c
 new file mode 100644
-index 0000000000..062d8efc77
+index 00000000000..062d8efc77c
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-top.c
 @@ -0,0 +1,638 @@

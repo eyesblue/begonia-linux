@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sat, 21 Jun 2025 16:03:39 +0200
-Subject: [PATCH 033/118] iommu/mediatek: Add support for MT6785 MM IOMMU
+Subject: [PATCH] iommu/mediatek: Add support for MT6785 MM IOMMU
 
 Add support for the MM IOMMU found in the MT6785 SoC,
 used for display, video, isp and camera.
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 15 insertions(+)
 
 diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
-index e3d471701c..93e78d4673 100644
+index e3d471701c2..93e78d46736 100644
 --- a/drivers/iommu/mtk_iommu.c
 +++ b/drivers/iommu/mtk_iommu.c
 @@ -168,6 +168,7 @@

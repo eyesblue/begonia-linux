@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 20:12:46 +0800
-Subject: [PATCH 179/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: report
- the battery temperature
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: report the
+ battery temperature
 
 The battery NTC (10 kOhm) sits on the MT6359 BATON pin, pulled up with
 24 kOhm to the 2.8 V VBIF28 rail; the PMIC AUXADC exposes its voltage as
@@ -25,7 +25,7 @@ mtk_battery.c volttotemp().
  1 file changed, 60 insertions(+), 2 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 3a659c4f2b..2777cf02e5 100644
+index 3a659c4f2b7..2777cf02e58 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -91,11 +91,47 @@ battery: battery {

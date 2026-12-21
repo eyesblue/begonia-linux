@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 16:48:59 +0200
-Subject: [PATCH 075/118] dt-bindings: mmc: mediatek,mtk-sd: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: mmc: mediatek,mtk-sd: Add support for MT6785
 
 Add mediatek,mt6785-mmc compatible with mediatek,mt8183-mmc fallback.
 
@@ -16,7 +15,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 diff --git a/Documentation/devicetree/bindings/mmc/mtk-sd.yaml b/Documentation/devicetree/bindings/mmc/mtk-sd.yaml
 old mode 100644
 new mode 100755
-index a4d032224d..0461459a45
+index a4d032224dc..0461459a45f
 --- a/Documentation/devicetree/bindings/mmc/mtk-sd.yaml
 +++ b/Documentation/devicetree/bindings/mmc/mtk-sd.yaml
 @@ -33,6 +33,7 @@ properties:

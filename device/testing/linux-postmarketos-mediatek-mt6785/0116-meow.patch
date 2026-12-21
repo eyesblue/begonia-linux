@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Aelin Reidel <aelin@mainlining.org>
 Date: Wed, 17 Jun 2026 00:38:17 +0200
-Subject: [PATCH 116/118] meow
+Subject: [PATCH] meow
 
 (cherry picked from commit a1c0cc1edae30c8f93ca5dbc03c9a8fd9388cec8)
 ---
@@ -9,7 +9,7 @@ Subject: [PATCH 116/118] meow
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/tools/bpf/resolve_btfids/main.c b/tools/bpf/resolve_btfids/main.c
-index 5ad5473563..61fce8247d 100644
+index 5ad54735630..61fce8247d9 100644
 --- a/tools/bpf/resolve_btfids/main.c
 +++ b/tools/bpf/resolve_btfids/main.c
 @@ -1478,6 +1478,7 @@ static int process_kfunc_with_implicit_args(struct btf2btf_context *ctx, struct

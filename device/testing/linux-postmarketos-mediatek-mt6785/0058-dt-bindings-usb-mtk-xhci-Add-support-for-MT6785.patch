@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 17:10:04 +0200
-Subject: [PATCH 058/118] dt-bindings: usb: mtk-xhci: Add support for MT6785
+Subject: [PATCH] dt-bindings: usb: mtk-xhci: Add support for MT6785
 
 Add mediatek,mt6785-xhci compatible with mediatek,mtk-xhci fallback.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/usb/mediatek,mtk-xhci.yaml b/Documentation/devicetree/bindings/usb/mediatek,mtk-xhci.yaml
-index 231e6f35a9..735aefe055 100644
+index 231e6f35a98..735aefe0552 100644
 --- a/Documentation/devicetree/bindings/usb/mediatek,mtk-xhci.yaml
 +++ b/Documentation/devicetree/bindings/usb/mediatek,mtk-xhci.yaml
 @@ -25,6 +25,7 @@ properties:

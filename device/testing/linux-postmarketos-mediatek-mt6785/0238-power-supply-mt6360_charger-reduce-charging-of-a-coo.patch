@@ -1,8 +1,8 @@
-From fbe9a67e4c2869a4760b0dedddc9275b5e424c65 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 16 Dec 2026 17:56:24 +0800
-Subject: [PATCH 240/242] power: supply: mt6360_charger: reduce charging of a
- cool or warm battery
+Subject: [PATCH] power: supply: mt6360_charger: reduce charging of a cool or
+ warm battery
 
 So far charging was only stopped outside the alert-celsius range. Reduce
 the charge current and voltage outside that range instead and stop outside

@@ -1,8 +1,8 @@
-From 2781a341a6f712ac5cda5d8395d1312cedc18411 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 16 Dec 2026 21:12:41 +0800
-Subject: [PATCH 243/244] media: mediatek: vcodec: enc: do not report a full
- bitstream buffer as an error
+Subject: [PATCH] media: mediatek: vcodec: enc: do not report a full bitstream
+ buffer as an error
 
 A picture that does not fit into the bitstream buffer is coded again with a
 higher QP, this is part of the normal operation when a quiet stream changes

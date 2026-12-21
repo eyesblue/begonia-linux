@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 06:42:45 +0800
-Subject: [PATCH 117/118] rtc: mt6397: support reboot-mode for begonia fastboot
+Subject: [PATCH] rtc: mt6397: support reboot-mode for begonia fastboot
 
 The MediaTek LK bootloader on MT6785 (Redmi Note 8 Pro) enters fastboot
 when bit 13 ("Fast Boot") of the always-on RTC_PDN1 register is set, as
@@ -21,7 +21,7 @@ downstream PMIC register headers), next to the already used RTC_PDN2.
  3 files changed, 41 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 9b9bf94f3c..81dc9c1095 100644
+index 9b9bf94f3cc..81dc9c10954 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -731,3 +731,8 @@ &xhci {
@@ -34,7 +34,7 @@ index 9b9bf94f3c..81dc9c1095 100644
 +	mode-bootloader = <0x2000>;
 +};
 diff --git a/drivers/rtc/rtc-mt6397.c b/drivers/rtc/rtc-mt6397.c
-index ab402f9f85..b273460ec6 100644
+index ab402f9f85c..b273460ec67 100644
 --- a/drivers/rtc/rtc-mt6397.c
 +++ b/drivers/rtc/rtc-mt6397.c
 @@ -13,6 +13,7 @@
@@ -91,7 +91,7 @@ index ab402f9f85..b273460ec6 100644
  	if (ret)
  		return ret;
 diff --git a/include/linux/mfd/mt6397/rtc.h b/include/linux/mfd/mt6397/rtc.h
-index f4da579ec6..750dcd5933 100644
+index f4da579ec63..750dcd59336 100644
 --- a/include/linux/mfd/mt6397/rtc.h
 +++ b/include/linux/mfd/mt6397/rtc.h
 @@ -11,6 +11,7 @@

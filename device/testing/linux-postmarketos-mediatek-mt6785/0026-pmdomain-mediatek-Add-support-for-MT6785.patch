@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 23 Jun 2025 19:14:01 +0200
-Subject: [PATCH 026/118] pmdomain: mediatek: Add support for MT6785
+Subject: [PATCH] pmdomain: mediatek: Add support for MT6785
 
 Add support for SCPSYS power domains of MT6785. All power domains are
 added except for VPU ones.
@@ -16,7 +16,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 
 diff --git a/drivers/pmdomain/mediatek/mt6785-pm-domains.h b/drivers/pmdomain/mediatek/mt6785-pm-domains.h
 new file mode 100644
-index 0000000000..3fc55372f5
+index 00000000000..3fc55372f53
 --- /dev/null
 +++ b/drivers/pmdomain/mediatek/mt6785-pm-domains.h
 @@ -0,0 +1,251 @@
@@ -272,7 +272,7 @@ index 0000000000..3fc55372f5
 +
 +#endif /* __SOC_MEDIATEK_MT6785_PM_DOMAINS_H */
 diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.c b/drivers/pmdomain/mediatek/mtk-pm-domains.c
-index 5f85db3fc5..1d41038763 100644
+index 6ec77ed0dd6..bddba39969b 100644
 --- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
 +++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
 @@ -19,6 +19,7 @@
@@ -283,7 +283,7 @@ index 5f85db3fc5..1d41038763 100644
  #include "mt6795-pm-domains.h"
  #include "mt6858-pm-domains.h"
  #include "mt6893-pm-domains.h"
-@@ -1287,6 +1288,10 @@ static const struct of_device_id scpsys_of_match[] = {
+@@ -1285,6 +1286,10 @@ static const struct of_device_id scpsys_of_match[] = {
  		.compatible = "mediatek,mt6735-power-controller",
  		.data = &mt6735_scpsys_data,
  	},

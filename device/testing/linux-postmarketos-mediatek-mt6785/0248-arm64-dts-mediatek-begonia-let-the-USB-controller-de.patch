@@ -1,8 +1,8 @@
-From d036a962ad34cffe84db895e993f05d10bc88209 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 17 Dec 2026 07:45:10 +0800
-Subject: [PATCH 250/250] arm64: dts: mediatek: begonia: let the USB controller
- detect chargers
+Subject: [PATCH] arm64: dts: mediatek: begonia: let the USB controller detect
+ chargers
 
 D+ and D- are not connected to the MT6360.
 

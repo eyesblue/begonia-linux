@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 19:41:27 +0200
-Subject: [PATCH 055/118] soc: mediatek: pwrap: Add support for MT6785
+Subject: [PATCH] soc: mediatek: pwrap: Add support for MT6785
 
 Add the necessary bits to support the MT6785 SoC, that is always paired
 with a MT6359 PMIC.
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 21 insertions(+)
 
 diff --git a/drivers/soc/mediatek/mtk-pmic-wrap.c b/drivers/soc/mediatek/mtk-pmic-wrap.c
-index 90677187c3..c8c2cec216 100644
+index 90677187c3b..c8c2cec2161 100644
 --- a/drivers/soc/mediatek/mtk-pmic-wrap.c
 +++ b/drivers/soc/mediatek/mtk-pmic-wrap.c
 @@ -1316,6 +1316,7 @@ enum pwrap_type {

@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 7 Jul 2025 18:15:46 +0200
-Subject: [PATCH 056/118] arm64: dts: mediatek: mt6785: Add PMIC Wrapper
- support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add PMIC Wrapper support
 
 Add the pwrap node: this is used to communicate with the PMIC(s).
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 12 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 4470683186..bb6fa67b39 100644
+index 4470683186b..bb6fa67b393 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -474,6 +474,18 @@ apmixedsys: clock-controller@1000c000 {

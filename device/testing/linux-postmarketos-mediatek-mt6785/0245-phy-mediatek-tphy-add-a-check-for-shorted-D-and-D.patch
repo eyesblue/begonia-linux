@@ -1,8 +1,7 @@
-From 61527ef8ae582e82933c91f9d3b18f7a8608fc8d Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 17 Dec 2026 07:45:07 +0800
-Subject: [PATCH 247/250] phy: mediatek: tphy: add a check for shorted D+ and
- D-
+Subject: [PATCH] phy: mediatek: tphy: add a check for shorted D+ and D-
 
 A dedicated charging port shorts D+ and D-. Let the USB controller check for
 it with the line state and the pull-up and pull-down resistors of the PHY,

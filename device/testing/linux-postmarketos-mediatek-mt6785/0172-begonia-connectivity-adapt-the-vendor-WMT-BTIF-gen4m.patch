@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 3 Dec 2026 06:05:59 +0800
-Subject: [PATCH 172/219] begonia: connectivity: adapt the vendor
- WMT/BTIF/gen4m port to Linux 7.3
+Subject: [PATCH] begonia: connectivity: adapt the vendor WMT/BTIF/gen4m port
+ to Linux 7.3
 
 Linux 7.3 changed three interfaces the forward-ported vendor drivers use:
 
@@ -37,7 +37,7 @@ in-tree drivers in v7.3.7.
  12 files changed, 72 insertions(+), 20 deletions(-)
 
 diff --git a/drivers/misc/mediatek/btif/common/mtk_btif.c b/drivers/misc/mediatek/btif/common/mtk_btif.c
-index 1fc31d32c2..ecd3701453 100644
+index 1fc31d32c22..ecd37014535 100644
 --- a/drivers/misc/mediatek/btif/common/mtk_btif.c
 +++ b/drivers/misc/mediatek/btif/common/mtk_btif.c
 @@ -845,7 +845,7 @@ static ssize_t driver_flag_set(struct device_driver *drv,
@@ -50,7 +50,7 @@ index 1fc31d32c2..ecd3701453 100644
  	p_buf = buf;
  
 diff --git a/drivers/misc/mediatek/btif/common/mtk_btif_exp.c b/drivers/misc/mediatek/btif/common/mtk_btif_exp.c
-index 1e86523ac5..8eb73daa0a 100644
+index 1e86523ac56..8eb73daa0a1 100644
 --- a/drivers/misc/mediatek/btif/common/mtk_btif_exp.c
 +++ b/drivers/misc/mediatek/btif/common/mtk_btif_exp.c
 @@ -123,8 +123,7 @@ int mtk_wcn_btif_open(char *p_owner, unsigned long *p_id)
@@ -64,7 +64,7 @@ index 1e86523ac5..8eb73daa0a 100644
  		BTIF_DBG_FUNC("owner name:%s, recorded name:%s\n",
  			       p_owner, p_new_user->u_name);
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
-index 488fbe62cd..3b0b4961e9 100644
+index 488fbe62cd1..3b0b4961e93 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
 @@ -445,7 +445,7 @@ INT32 wmt_ctrl_ul_cmd(P_DEV_WMT pWmtDev, const PUINT8 pCmdStr)
@@ -77,7 +77,7 @@ index 488fbe62cd..3b0b4961e9 100644
  	wake_up_interruptible(&pWmtDev->cmd_wq);
  #endif
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
-index 36c3971620..ba36fd2b25 100644
+index 36c3971620d..ba36fd2b254 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
 @@ -120,12 +120,15 @@ INT32 osal_strncmp(const PINT8 dst, const PINT8 src, UINT32 len)
@@ -99,7 +99,7 @@ index 36c3971620..ba36fd2b25 100644
  
  PINT8 osal_strcat(PINT8 dst, const PINT8 src)
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_alarm.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_alarm.c
-index d967683685..07b9ae57a9 100644
+index d967683685a..07b9ae57a91 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_alarm.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_alarm.c
 @@ -74,7 +74,7 @@ static void alarm_timer_handler(struct alarm *alarm,
@@ -121,7 +121,7 @@ index d967683685..07b9ae57a9 100644
  
  	pr_info("[wmt_alarm] alarm timer enabled timeout=[%d]", g_wmt_alarm.alarm_sec);
 diff --git a/drivers/misc/mediatek/connectivity/common/debug_utility/connsys_debug_utility.c b/drivers/misc/mediatek/connectivity/common/debug_utility/connsys_debug_utility.c
-index fa9b124835..863ec5cea0 100644
+index fa9b124835b..863ec5cea09 100644
 --- a/drivers/misc/mediatek/connectivity/common/debug_utility/connsys_debug_utility.c
 +++ b/drivers/misc/mediatek/connectivity/common/debug_utility/connsys_debug_utility.c
 @@ -556,7 +556,7 @@ static int connlog_set_alarm_timer(void)
@@ -143,7 +143,7 @@ index fa9b124835..863ec5cea0 100644
  
  }
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
-index de1de59a2c..8e8c63962c 100644
+index de1de59a2cf..8e8c63962cb 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
 @@ -8676,8 +8676,7 @@ uint32_t wlanCfgParseToFW(int8_t **args, int8_t *args_size,
@@ -167,7 +167,7 @@ index de1de59a2c..8e8c63962c 100644
  
  	DBGLOG(INIT, INFO, "Length = %d itemValue:",
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
-index 69ca7804c8..46e5c8df35 100644
+index 69ca7804c8e..46e5c8df35c 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
 @@ -2416,7 +2416,10 @@ int mtk_cfg80211_remain_on_channel(struct wiphy *wiphy,
@@ -243,7 +243,7 @@ index 69ca7804c8..46e5c8df35 100644
  	prGlueInfo = (struct GLUE_INFO *) wiphy_priv(wiphy);
  
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c
-index bf33cf94b1..b1196b022f 100644
+index bf33cf94b1b..b1196b022fa 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c
 @@ -2306,7 +2306,10 @@ int mtk_p2p_cfg80211_remain_on_channel(struct wiphy *wiphy,
@@ -269,7 +269,7 @@ index bf33cf94b1..b1196b022f 100644
  		prMsgTxReq = cnmMemAlloc(prGlueInfo->prAdapter,
  				RAM_TYPE_MSG,
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
-index 59a99640f3..8a5a150845 100644
+index 59a99640f36..8a5a1508453 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
 @@ -1116,22 +1116,22 @@ wext_get_name(IN struct net_device *prNetDev,
@@ -301,7 +301,7 @@ index 59a99640f3..8a5a150845 100644
  
  	pcName[pcNameSize - 1] = '\0';
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
-index 588830f1ff..044c0524a2 100644
+index 588830f1ff3..044c0524a25 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
 @@ -701,11 +701,19 @@ int mtk_cfg_resume(struct wiphy *wiphy);
@@ -341,7 +341,7 @@ index 588830f1ff..044c0524a2 100644
  int mtk_cfg_mgmt_tx(struct wiphy *wiphy,
  		    struct wireless_dev *wdev,
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_kal.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_kal.h
-index 104c412b07..813690b4c0 100644
+index 104c412b07a..813690b4c01 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_kal.h
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_kal.h
 @@ -858,7 +858,13 @@ static inline void kalCfg80211ScanDone(struct cfg80211_scan_request *request,

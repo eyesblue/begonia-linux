@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 08:34:37 +0800
-Subject: [PATCH 129/219] begonia-bt: Bluetooth HCI driver over the vendor
- WMT/STP core
+Subject: [PATCH] begonia-bt: Bluetooth HCI driver over the vendor WMT/STP core
 
 The MT6785 CONSYS Bluetooth shares the STP link on BTIF with WMT and
 Wi-Fi, so btmtkuart (which owns the UART) cannot be used while the vendor
@@ -28,7 +27,7 @@ hci_reset_dev() on a WMT whole-chip reset.
  create mode 100644 drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
 
 diff --git a/drivers/misc/mediatek/connectivity/Kconfig b/drivers/misc/mediatek/connectivity/Kconfig
-index 890c106586..8be2ffa0bc 100644
+index 890c106586f..8be2ffa0bcf 100644
 --- a/drivers/misc/mediatek/connectivity/Kconfig
 +++ b/drivers/misc/mediatek/connectivity/Kconfig
 @@ -22,3 +22,14 @@ config MTK_WLAN_GEN4M
@@ -47,7 +46,7 @@ index 890c106586..8be2ffa0bc 100644
 +	  the controller through the STP link of the vendor WMT/STP core
 +	  (wmt_drv), which also powers Bluetooth on and off.
 diff --git a/drivers/misc/mediatek/connectivity/Makefile b/drivers/misc/mediatek/connectivity/Makefile
-index 6e3a4f27f6..93af20d477 100644
+index 6e3a4f27f6b..93af20d4774 100644
 --- a/drivers/misc/mediatek/connectivity/Makefile
 +++ b/drivers/misc/mediatek/connectivity/Makefile
 @@ -7,3 +7,4 @@
@@ -57,7 +56,7 @@ index 6e3a4f27f6..93af20d477 100644
 +obj-$(CONFIG_MTK_WMT_BT) += bt/
 diff --git a/drivers/misc/mediatek/connectivity/bt/Makefile b/drivers/misc/mediatek/connectivity/bt/Makefile
 new file mode 100644
-index 0000000000..7cad348b33
+index 00000000000..7cad348b33c
 --- /dev/null
 +++ b/drivers/misc/mediatek/connectivity/bt/Makefile
 @@ -0,0 +1,12 @@
@@ -75,7 +74,7 @@ index 0000000000..7cad348b33
 +obj-$(CONFIG_MTK_WMT_BT) += btmtk_wmt.o
 diff --git a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
 new file mode 100644
-index 0000000000..5105c23439
+index 00000000000..5105c23439e
 --- /dev/null
 +++ b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
 @@ -0,0 +1,339 @@

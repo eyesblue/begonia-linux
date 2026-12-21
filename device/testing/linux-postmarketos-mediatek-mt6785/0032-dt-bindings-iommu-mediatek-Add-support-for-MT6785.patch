@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sat, 21 Jun 2025 15:35:30 +0200
-Subject: [PATCH 032/118] dt-bindings: iommu: mediatek: Add support for MT6785
+Subject: [PATCH] dt-bindings: iommu: mediatek: Add support for MT6785
 
 Add mediatek,mt6785-iommu-mm compatible and memory bindings.
 
@@ -14,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 include/dt-bindings/memory/mediatek,mt6785-memory-port.h
 
 diff --git a/Documentation/devicetree/bindings/iommu/mediatek,iommu.yaml b/Documentation/devicetree/bindings/iommu/mediatek,iommu.yaml
-index cbda221a4f..d05bf11c62 100644
+index cbda221a4fc..d05bf11c62f 100644
 --- a/Documentation/devicetree/bindings/iommu/mediatek,iommu.yaml
 +++ b/Documentation/devicetree/bindings/iommu/mediatek,iommu.yaml
 @@ -73,6 +73,7 @@ properties:
@@ -35,7 +35,7 @@ index cbda221a4f..d05bf11c62 100644
        dt-binding/memory/mt8167-larb-port.h for mt8167,
 diff --git a/include/dt-bindings/memory/mediatek,mt6785-memory-port.h b/include/dt-bindings/memory/mediatek,mt6785-memory-port.h
 new file mode 100644
-index 0000000000..9bdf9f1ed8
+index 00000000000..9bdf9f1ed8b
 --- /dev/null
 +++ b/include/dt-bindings/memory/mediatek,mt6785-memory-port.h
 @@ -0,0 +1,128 @@

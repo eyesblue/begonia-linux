@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Roman Vivchar <rva333@protonmail.com>
 Date: Tue, 17 Nov 2026 19:56:34 +0200
-Subject: [PATCH 123/219] iio: adc: mt6359-auxadc: fix scale calculation
+Subject: [PATCH] iio: adc: mt6359-auxadc: fix scale calculation
 
 IIO_CHAN_INFO_SCALE currently returns value without dividing by
 2^realbits, overflowing the integer to an invalid value.
@@ -21,7 +21,7 @@ Signed-off-by: Jonathan Cameron <jonathan.cameron@oss.qualcomm.com>
  1 file changed, 2 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/iio/adc/mt6359-auxadc.c b/drivers/iio/adc/mt6359-auxadc.c
-index 88b0e26309..7ddb2205cf 100644
+index 88b0e26309e..7ddb2205cf6 100644
 --- a/drivers/iio/adc/mt6359-auxadc.c
 +++ b/drivers/iio/adc/mt6359-auxadc.c
 @@ -770,13 +770,9 @@ static int mt6359_auxadc_read_raw(struct iio_dev *indio_dev,

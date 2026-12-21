@@ -1,8 +1,7 @@
-From 9da71c1d7e3114b8024e6489cd280e45873c9030 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 17 Dec 2026 07:45:09 +0800
-Subject: [PATCH 249/250] usb: mtu3: detect a dedicated charger for the battery
- charger
+Subject: [PATCH] usb: mtu3: detect a dedicated charger for the battery charger
 
 In device mode, when no host enumerates the port, check with the PHY whether
 D+ and D- are shorted and set the USB type of the charger. Like dwc3 does for

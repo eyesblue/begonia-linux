@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 6 Jul 2025 20:15:05 +0200
-Subject: [PATCH 060/118] wip: phy: mediatek: tphy: Support phone products
+Subject: [PATCH] wip: phy: mediatek: tphy: Support phone products
 
 Add support for phone products in the MediaTek TPHY driver by setting
 force bits on init.
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 11 insertions(+)
 
 diff --git a/drivers/phy/mediatek/phy-mtk-tphy.c b/drivers/phy/mediatek/phy-mtk-tphy.c
-index 22273a4df9..0b742a93c5 100644
+index 22273a4df9b..0b742a93c58 100644
 --- a/drivers/phy/mediatek/phy-mtk-tphy.c
 +++ b/drivers/phy/mediatek/phy-mtk-tphy.c
 @@ -111,7 +111,12 @@

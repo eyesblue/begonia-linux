@@ -1,7 +1,7 @@
-From 01163f7fff1d41b321c3f2dadb8d799bc3aa48de Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 17 Dec 2026 05:16:28 +0800
-Subject: [PATCH 245/246] power: supply: adc-battery-helper: keep the internal
+Subject: [PATCH] power: supply: adc-battery-helper: keep the internal
  resistance near the design value
 
 The internal resistance is measured from the voltage and current change

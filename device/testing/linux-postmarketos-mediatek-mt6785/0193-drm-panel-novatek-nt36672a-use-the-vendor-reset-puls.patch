@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 23:26:25 +0800
-Subject: [PATCH 193/219] drm/panel: novatek-nt36672a: use the vendor reset
- pulses for begonia
+Subject: [PATCH] drm/panel: novatek-nt36672a: use the vendor reset pulses for
+ begonia
 
 The Xiaomi vendor LCM drivers for both Redmi Note 8 Pro panels (CSOT
 and Tianma NT36672A) pulse reset low 5 ms, high 5 ms, low 1 ms and then
@@ -19,7 +19,7 @@ drivers/misc/mediatek/lcm/{csot,tianma}_fhd_nt36672a_dsi_vdo.
  1 file changed, 3 insertions(+)
 
 diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
-index 1cca5a2ec8..bcaf60600c 100644
+index 1cca5a2ec83..bcaf60600c9 100644
 --- a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
 @@ -474,9 +474,12 @@ static void begonia_nt36672a_send_deinit_cmds(struct mipi_dsi_multi_context *dsi

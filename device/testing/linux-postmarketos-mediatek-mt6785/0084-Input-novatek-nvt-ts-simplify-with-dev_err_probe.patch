@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Tue, 1 Jul 2025 12:04:42 +0200
-Subject: [PATCH 084/118] Input: novatek-nvt-ts - simplify with dev_err_probe()
+Subject: [PATCH] Input: novatek-nvt-ts - simplify with dev_err_probe()
 
 Error handling in probe can be a bit simpler with dev_err_probe().
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 11 insertions(+), 22 deletions(-)
 
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts-core.c b/drivers/input/touchscreen/novatek-nvt-ts-core.c
-index 7c5ff486aa..80df152b2f 100644
+index 7c5ff486aac..80df152b2f2 100644
 --- a/drivers/input/touchscreen/novatek-nvt-ts-core.c
 +++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
 @@ -135,10 +135,8 @@ int nvt_ts_probe(struct device *dev, int irq, struct regmap *regmap,

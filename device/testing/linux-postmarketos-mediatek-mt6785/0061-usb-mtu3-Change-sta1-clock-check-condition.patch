@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Jiaqin Wang <jiaqin.wang@mediatek.com>
 Date: Fri, 29 Jan 2021 00:05:23 +0800
-Subject: [PATCH 061/118] usb: mtu3: Change sta1 clock check condition
+Subject: [PATCH] usb: mtu3: Change sta1 clock check condition
 
 Do not check sta1 clock if we don't support speed greater than high.
 
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 12 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
-index e50e32c27a..3d128126ba 100644
+index e50e32c27a4..3d128126ba2 100644
 --- a/drivers/usb/mtu3/mtu3_plat.c
 +++ b/drivers/usb/mtu3/mtu3_plat.c
 @@ -29,11 +29,14 @@ int ssusb_check_clocks(struct ssusb_mtk *ssusb, u32 ex_clks)

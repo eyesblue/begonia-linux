@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Thu, 19 Jun 2025 21:19:31 +0200
-Subject: [PATCH 029/118] dt-bindings: memory-controllers: mediatek,smi-larb:
- Add support for MT6785
+Subject: [PATCH] dt-bindings: memory-controllers: mediatek,smi-larb: Add
+ support for MT6785
 
 Add mediatek,mt6785-smi-larb compatible.
 
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 3 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/memory-controllers/mediatek,smi-larb.yaml b/Documentation/devicetree/bindings/memory-controllers/mediatek,smi-larb.yaml
-index 9a5dafd7c0..d4b0d77637 100644
+index 9a5dafd7c07..d4b0d776379 100644
 --- a/Documentation/devicetree/bindings/memory-controllers/mediatek,smi-larb.yaml
 +++ b/Documentation/devicetree/bindings/memory-controllers/mediatek,smi-larb.yaml
 @@ -20,6 +20,7 @@ properties:

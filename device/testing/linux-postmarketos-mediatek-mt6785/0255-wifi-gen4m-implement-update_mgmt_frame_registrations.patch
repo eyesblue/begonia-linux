@@ -1,4 +1,4 @@
-From 18a41f17da0e67ba1e4dd8a94b5eea011f166f24 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 18 Dec 2026 21:49:32 +0800
 Subject: [PATCH] wifi: gen4m: implement update_mgmt_frame_registrations

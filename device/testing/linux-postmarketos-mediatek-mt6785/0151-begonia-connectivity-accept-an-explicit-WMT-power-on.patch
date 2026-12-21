@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 22:39:15 +0800
-Subject: [PATCH 151/219] begonia: connectivity: accept an explicit WMT
- power-on when WMT is on
+Subject: [PATCH] begonia: connectivity: accept an explicit WMT power-on when
+ WMT is on
 
 mtk_wcn_wmt_func_ctrl() queues a separate WMT power-on before a Wi-Fi
 function-on when it sees WMT not yet FUNC_ON. When Bluetooth is being
@@ -21,7 +21,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 11 insertions(+)
 
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
-index 12edb8a647..3157331597 100644
+index 12edb8a647f..31573315970 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
 @@ -1144,6 +1144,17 @@ static INT32 opfunc_pwr_on(P_WMT_OP pWmtOp)

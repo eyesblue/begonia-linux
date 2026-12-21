@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Tue, 1 Jul 2025 15:42:39 +0200
-Subject: [PATCH 080/118] drm/panel: novatek-nt36672a: Prepare for other
- variants
+Subject: [PATCH] drm/panel: novatek-nt36672a: Prepare for other variants
 
 Add reset sequence to support different variants of the panel.
 Add new compatible that better describes supported variant.
@@ -15,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 41 insertions(+), 16 deletions(-)
 
 diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
-index 464d9ce47d..9d862d20cf 100644
+index 464d9ce47d8..9d862d20cfc 100644
 --- a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
 @@ -40,6 +40,11 @@ static unsigned long const nt36672a_regulator_enable_loads[] = {

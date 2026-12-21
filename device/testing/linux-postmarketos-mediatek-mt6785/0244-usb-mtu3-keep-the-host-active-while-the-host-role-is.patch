@@ -1,8 +1,8 @@
-From 3d00737b2dcda9b4ad0b47b95c47c001e97bd4e9 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 17 Dec 2026 06:03:24 +0800
-Subject: [PATCH 246/246] usb: mtu3: keep the host active while the host role
- is requested
+Subject: [PATCH] usb: mtu3: keep the host active while the host role is
+ requested
 
 With runtime PM allowed by user space, xHCI and the SSUSB are suspended
 while no device is attached, and on MT6785 a new connection does not wake

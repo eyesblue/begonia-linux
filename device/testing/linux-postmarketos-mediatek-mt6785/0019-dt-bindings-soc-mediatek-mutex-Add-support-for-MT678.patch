@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 28 Apr 2025 01:29:00 +0200
-Subject: [PATCH 019/118] dt-bindings: soc: mediatek: mutex: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: soc: mediatek: mutex: Add support for MT6785
 
 Add mediatek,mt6785-mutex compatible.
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/soc/mediatek/mediatek,mutex.yaml b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mutex.yaml
-index 1ba086ad74..694687491c 100644
+index 1ba086ad749..694687491c5 100644
 --- a/Documentation/devicetree/bindings/soc/mediatek/mediatek,mutex.yaml
 +++ b/Documentation/devicetree/bindings/soc/mediatek/mediatek,mutex.yaml
 @@ -29,6 +29,7 @@ properties:

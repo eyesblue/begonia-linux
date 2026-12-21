@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Thu, 26 Jun 2025 13:11:53 +0200
-Subject: [PATCH 083/118] Input: novatek-nvt-ts - convert to regmap API
+Subject: [PATCH] Input: novatek-nvt-ts - convert to regmap API
 
 In preparation for SPI support, convert the Novatek NVT touchscreen
 driver to use the regmap API.
@@ -20,7 +20,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 drivers/input/touchscreen/novatek-nvt-ts.h
 
 diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
-index 9b9ae8ac3f..8b11f87d7d 100644
+index 9b9ae8ac3f7..8b11f87d7d5 100644
 --- a/drivers/input/touchscreen/Kconfig
 +++ b/drivers/input/touchscreen/Kconfig
 @@ -691,15 +691,23 @@ config TOUCHSCREEN_MTOUCH
@@ -52,7 +52,7 @@ index 9b9ae8ac3f..8b11f87d7d 100644
  config TOUCHSCREEN_IMAGIS
  	tristate "Imagis touchscreen support"
 diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
-index bfd9de8338..25d7d736a3 100644
+index bfd9de83389..25d7d736a3f 100644
 --- a/drivers/input/touchscreen/Makefile
 +++ b/drivers/input/touchscreen/Makefile
 @@ -68,7 +68,8 @@ obj-$(CONFIG_TOUCHSCREEN_MIGOR)		+= migor_ts.o
@@ -69,7 +69,7 @@ diff --git a/drivers/input/touchscreen/novatek-nvt-ts.c b/drivers/input/touchscr
 similarity index 59%
 rename from drivers/input/touchscreen/novatek-nvt-ts.c
 rename to drivers/input/touchscreen/novatek-nvt-ts-core.c
-index fa718a99e2..7c5ff486aa 100644
+index fa718a99e2b..7c5ff486aac 100644
 --- a/drivers/input/touchscreen/novatek-nvt-ts.c
 +++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
 @@ -1,44 +1,19 @@
@@ -343,7 +343,7 @@ index fa718a99e2..7c5ff486aa 100644
  MODULE_LICENSE("GPL");
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts-i2c.c b/drivers/input/touchscreen/novatek-nvt-ts-i2c.c
 new file mode 100644
-index 0000000000..ec6ed3468b
+index 00000000000..ec6ed3468bc
 --- /dev/null
 +++ b/drivers/input/touchscreen/novatek-nvt-ts-i2c.c
 @@ -0,0 +1,66 @@
@@ -415,7 +415,7 @@ index 0000000000..ec6ed3468b
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts.h b/drivers/input/touchscreen/novatek-nvt-ts.h
 new file mode 100644
-index 0000000000..bde2f2158d
+index 00000000000..bde2f2158db
 --- /dev/null
 +++ b/drivers/input/touchscreen/novatek-nvt-ts.h
 @@ -0,0 +1,54 @@

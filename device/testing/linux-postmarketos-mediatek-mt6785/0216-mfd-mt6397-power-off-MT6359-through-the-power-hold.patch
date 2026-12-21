@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Sun, 6 Dec 2026 13:19:11 +0800
-Subject: [PATCH 216/219] mfd: mt6397: power off MT6359 through the power hold
+Subject: [PATCH] mfd: mt6397: power off MT6359 through the power hold
 
 On MT6359 platforms with upstream TF-A, PSCI SYSTEM_OFF clears the PMIC
 power hold (PPCCTL0 0xa08 bit 0) from firmware (plat/mediatek
@@ -35,7 +35,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 40 insertions(+)
 
 diff --git a/drivers/mfd/mt6397-core.c b/drivers/mfd/mt6397-core.c
-index 6109af2855..db367f18f5 100644
+index 6109af28551..db367f18f59 100644
 --- a/drivers/mfd/mt6397-core.c
 +++ b/drivers/mfd/mt6397-core.c
 @@ -4,12 +4,14 @@
@@ -125,7 +125,7 @@ index 6109af2855..db367f18f5 100644
  	if (pmic->irq <= 0)
  		return pmic->irq;
 diff --git a/include/linux/mfd/mt6359/registers.h b/include/linux/mfd/mt6359/registers.h
-index 2a4394a27b..830a1ae227 100644
+index 2a4394a27b1..830a1ae2276 100644
 --- a/include/linux/mfd/mt6359/registers.h
 +++ b/include/linux/mfd/mt6359/registers.h
 @@ -75,6 +75,7 @@

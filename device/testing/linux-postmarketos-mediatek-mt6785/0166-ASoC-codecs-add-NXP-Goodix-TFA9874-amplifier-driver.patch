@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 2 Dec 2026 10:49:40 +0800
-Subject: [PATCH 166/219] ASoC: codecs: add NXP/Goodix TFA9874 amplifier driver
+Subject: [PATCH] ASoC: codecs: add NXP/Goodix TFA9874 amplifier driver
 
 The TFA9874 (TFA2 family) is not handled by tfa989x (TFA1 only). On the
 Redmi Note 8 Pro the vendor tfa98xx.cnt container has no CoolFlux patch
@@ -33,7 +33,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 sound/soc/codecs/tfa9874.c
 
 diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
-index ba59dabeec..d24b4faaa3 100644
+index ba59dabeecc..d24b4faaa3e 100644
 --- a/sound/soc/codecs/Kconfig
 +++ b/sound/soc/codecs/Kconfig
 @@ -2321,6 +2321,15 @@ config SND_SOC_TDA7419
@@ -53,7 +53,7 @@ index ba59dabeec..d24b4faaa3 100644
  	tristate "NXP Semiconductors TFA9879 amplifier"
  	depends on I2C
 diff --git a/sound/soc/codecs/Makefile b/sound/soc/codecs/Makefile
-index 3826f9e4fc..36a30ecf85 100644
+index 3826f9e4fce..36a30ecf852 100644
 --- a/sound/soc/codecs/Makefile
 +++ b/sound/soc/codecs/Makefile
 @@ -334,6 +334,7 @@ snd-soc-tas2781-comlib-i2c-y := tas2781-comlib-i2c.o
@@ -74,7 +74,7 @@ index 3826f9e4fc..36a30ecf85 100644
  obj-$(CONFIG_SND_SOC_TLV320ADC3XXX)	+= snd-soc-tlv320adc3xxx.o
 diff --git a/sound/soc/codecs/tfa9874.c b/sound/soc/codecs/tfa9874.c
 new file mode 100644
-index 0000000000..bc9b56140e
+index 00000000000..bc9b56140ec
 --- /dev/null
 +++ b/sound/soc/codecs/tfa9874.c
 @@ -0,0 +1,488 @@

@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 7 Jul 2025 13:05:00 +0200
-Subject: [PATCH 039/118] arm64: dts: mediatek: mt6785: Add i2c controllers
- support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add i2c controllers support
 
 Add all i2c controller nodes but keep them in disabled state as usage is
 board-dependant.
@@ -14,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 130 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index ac9e20d188..54ad695a96 100644
+index ac9e20d188d..54ad695a967 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -523,6 +523,136 @@ uart1: serial@11003000 {

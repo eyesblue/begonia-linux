@@ -1,7 +1,7 @@
-From d8c31c6408162c49f9433b998d678e8c2b63be39 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: masterxq <masterxq@users.noreply.github.com>
 Date: Mon, 23 Nov 2026 19:05:52 +0100
-Subject: [PATCH 226/231] media: v4l2-vp9: add the quantizer lookup tables
+Subject: [PATCH] media: v4l2-vp9: add the quantizer lookup tables
 
 Add dc_qlookup and ac_qlookup of section 8.6.1 of the VP9 specification
 for 8, 10 and 12 bits. Decoders that program the quantizer step sizes of
@@ -17,7 +17,7 @@ The values are those of vp9/common/vp9_quant_common.c of libvpx
  2 files changed, 185 insertions(+)
 
 diff --git a/drivers/media/v4l2-core/v4l2-vp9.c b/drivers/media/v4l2-core/v4l2-vp9.c
-index 859589f1fd..78c2d28256 100644
+index 859589f1fd3..78c2d28256d 100644
 --- a/drivers/media/v4l2-core/v4l2-vp9.c
 +++ b/drivers/media/v4l2-core/v4l2-vp9.c
 @@ -1104,6 +1104,189 @@ const struct v4l2_vp9_frame_context v4l2_vp9_default_probs = {
@@ -211,7 +211,7 @@ index 859589f1fd..78c2d28256 100644
  {
  #define DIV_INV(d)	((u32)(((1ULL << 32) + ((d) - 1)) / (d)))
 diff --git a/include/media/v4l2-vp9.h b/include/media/v4l2-vp9.h
-index 05478ad6d4..bf8a1fd503 100644
+index 05478ad6d4a..bf8a1fd5036 100644
 --- a/include/media/v4l2-vp9.h
 +++ b/include/media/v4l2-vp9.h
 @@ -147,6 +147,8 @@ extern const u8 v4l2_vp9_kf_y_mode_prob[10][10][9]; /* Section 10.4 of the spec

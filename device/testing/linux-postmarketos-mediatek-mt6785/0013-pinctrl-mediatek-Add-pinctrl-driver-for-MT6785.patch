@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 27 Apr 2025 19:58:04 +0200
-Subject: [PATCH 013/118] pinctrl: mediatek: Add pinctrl driver for MT6785
+Subject: [PATCH] pinctrl: mediatek: Add pinctrl driver for MT6785
 
 Add support for the MediaTek MT6785 SoC's GPIO/pinmux controller.
 
@@ -17,7 +17,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 drivers/pinctrl/mediatek/pinctrl-mtk-mt6785.h
 
 diff --git a/drivers/pinctrl/mediatek/Kconfig b/drivers/pinctrl/mediatek/Kconfig
-index 912d782fb6..37a9d1e629 100644
+index 912d782fb6a..37a9d1e6298 100644
 --- a/drivers/pinctrl/mediatek/Kconfig
 +++ b/drivers/pinctrl/mediatek/Kconfig
 @@ -159,6 +159,13 @@ config PINCTRL_MT6779
@@ -35,7 +35,7 @@ index 912d782fb6..37a9d1e629 100644
  	tristate "MediaTek MT6795 pin control"
  	depends on OF
 diff --git a/drivers/pinctrl/mediatek/Makefile b/drivers/pinctrl/mediatek/Makefile
-index 9982866359..966b5f7a14 100644
+index 9982866359a..966b5f7a14e 100644
 --- a/drivers/pinctrl/mediatek/Makefile
 +++ b/drivers/pinctrl/mediatek/Makefile
 @@ -21,6 +21,7 @@ obj-$(CONFIG_PINCTRL_MT8127)		+= pinctrl-mt8127.o
@@ -48,7 +48,7 @@ index 9982866359..966b5f7a14 100644
  obj-$(CONFIG_PINCTRL_MT6858)		+= pinctrl-mt6858.o
 diff --git a/drivers/pinctrl/mediatek/pinctrl-mt6785.c b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
 new file mode 100644
-index 0000000000..f8ea466658
+index 00000000000..f8ea4666589
 --- /dev/null
 +++ b/drivers/pinctrl/mediatek/pinctrl-mt6785.c
 @@ -0,0 +1,998 @@
@@ -1052,7 +1052,7 @@ index 0000000000..f8ea466658
 +MODULE_DESCRIPTION("MediaTek MT6785 Pinctrl Driver");
 diff --git a/drivers/pinctrl/mediatek/pinctrl-mtk-mt6785.h b/drivers/pinctrl/mediatek/pinctrl-mtk-mt6785.h
 new file mode 100644
-index 0000000000..39f9ceb7fb
+index 00000000000..39f9ceb7fb2
 --- /dev/null
 +++ b/drivers/pinctrl/mediatek/pinctrl-mtk-mt6785.h
 @@ -0,0 +1,2077 @@

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 23:24:29 +0800
-Subject: [PATCH 190/219] mmc: mtk-sd: do not warn about command timeouts while
- probing a slot
+Subject: [PATCH] mmc: mtk-sd: do not warn about command timeouts while probing
+ a slot
 
 When the card-detect line reports a card, the core probes the slot
 with CMD8, CMD55 and others at 400, 300, 200 and 100 kHz. If nothing
@@ -25,7 +25,7 @@ sdhci logs initialisation timeouts at debug level only.
  1 file changed, 13 insertions(+)
 
 diff --git a/drivers/mmc/host/mtk-sd.c b/drivers/mmc/host/mtk-sd.c
-index c9c6367553..848b7c61f3 100644
+index c9c63675538..848b7c61f3f 100644
 --- a/drivers/mmc/host/mtk-sd.c
 +++ b/drivers/mmc/host/mtk-sd.c
 @@ -1298,6 +1298,19 @@ static void msdc_recheck_sdio_irq(struct msdc_host *host)

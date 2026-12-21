@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Mon, 7 Dec 2026 09:00:15 +0800
-Subject: [PATCH 219/219] begonia: wifi: gen4m: build on Linux 7.4
+Subject: [PATCH] begonia: wifi: gen4m: build on Linux 7.4
 
 Linux 7.4 changed two interfaces the vendor gen4m driver uses:
 
@@ -26,7 +26,7 @@ key type signature; net/core/dev_ioctl.c and net/wireless/wext-core.c
  4 files changed, 49 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
-index 46e5c8df35..0929c5339f 100644
+index 46e5c8df35c..0929c5339fd 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
 @@ -6543,11 +6543,19 @@ int mtk_cfg_add_key(struct wiphy *wiphy,
@@ -92,7 +92,7 @@ index 46e5c8df35..0929c5339f 100644
  	(void)link_id;	/* single-link device */
  #endif
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
-index 673b2e78c2..da29ba8231 100644
+index 673b2e78c2b..da29ba82315 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
 @@ -2264,7 +2264,9 @@ static const struct net_device_ops wlan_netdev_ops = {
@@ -106,7 +106,7 @@ index 673b2e78c2..da29ba8231 100644
  	.ndo_init = wlanInit,
  	.ndo_uninit = wlanUninit,
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c
-index caa60cc3af..36efded58c 100644
+index caa60cc3aff..36efded58cd 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c
 @@ -587,7 +587,9 @@ const struct net_device_ops p2p_netdev_ops = {
@@ -120,7 +120,7 @@ index caa60cc3af..36efded58c 100644
  	/* .ndo_select_queue       = p2pSelectQueue, */
  	.ndo_select_queue = wlanSelectQueue,
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
-index 044c0524a2..565f112663 100644
+index 044c0524a25..565f1126635 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
 @@ -534,7 +534,12 @@ int mtk_cfg_add_key(struct wiphy *wiphy,

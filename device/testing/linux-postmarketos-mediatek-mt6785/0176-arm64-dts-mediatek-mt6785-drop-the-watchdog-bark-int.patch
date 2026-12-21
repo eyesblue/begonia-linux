@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 3 Dec 2026 15:21:35 +0800
-Subject: [PATCH 176/219] arm64: dts: mediatek: mt6785: drop the watchdog bark
+Subject: [PATCH] arm64: dts: mediatek: mt6785: drop the watchdog bark
  interrupt
 
 The bark interrupt of the MT6785 TOPRGU (GIC_SPI 72) is taken by the
@@ -24,7 +24,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 8a6ae514f8..701b0c876f 100644
+index 8a6ae514f81..701b0c876f1 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -1044,7 +1044,11 @@ power-domain@MT6785_POWER_DOMAIN_VENC {

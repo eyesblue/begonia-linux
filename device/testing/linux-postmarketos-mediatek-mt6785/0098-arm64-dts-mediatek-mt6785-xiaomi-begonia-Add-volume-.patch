@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sat, 12 Jul 2025 18:09:49 +0200
-Subject: [PATCH 098/118] arm64: dts: mediatek: mt6785-xiaomi-begonia: Add
- volume keys
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: Add volume keys
 
 Add gpio keys node with volume up and down keys.
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 34 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts
-index 81045676c6..d12617f10a 100644
+index 81045676c6c..d12617f10a6 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts
 @@ -4,6 +4,8 @@

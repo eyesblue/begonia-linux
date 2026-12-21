@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 9 Dec 2026 00:08:20 +0800
-Subject: [PATCH 223/224] connectivity: wmt: skip the UTC time sync when the
- connsys log path is not built
+Subject: [PATCH] connectivity: wmt: skip the UTC time sync when the connsys
+ log path is not built
 
 opfunc_utc_time_sync() only sends the WMT UTC sync command when
 CONFIG_MTK_CONNSYS_DEDICATED_LOG_PATH is set; the time is used to
@@ -24,7 +24,7 @@ Signed-off-by: begonia-dev <dev@redmi-nura>
  1 file changed, 12 insertions(+)
 
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
-index 2ef8e9f048..8930af0da0 100644
+index 2ef8e9f0488..8930af0da0a 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
 @@ -2040,6 +2040,18 @@ INT32 wmt_lib_utc_time_sync(VOID)

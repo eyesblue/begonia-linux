@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 19:46:57 +0200
-Subject: [PATCH 054/118] dt-bindings: soc: mediatek: pwrap: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: soc: mediatek: pwrap: Add support for MT6785
 
 Add mediatek,mt6785-pwrap compatible.
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/soc/mediatek/mediatek,pwrap.yaml b/Documentation/devicetree/bindings/soc/mediatek/mediatek,pwrap.yaml
-index 79b755858b..6851c528e8 100644
+index 79b755858ba..6851c528e8b 100644
 --- a/Documentation/devicetree/bindings/soc/mediatek/mediatek,pwrap.yaml
 +++ b/Documentation/devicetree/bindings/soc/mediatek/mediatek,pwrap.yaml
 @@ -33,6 +33,7 @@ properties:

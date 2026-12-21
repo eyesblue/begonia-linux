@@ -1,8 +1,8 @@
-From 073304dcb31b5bedef509e4e4321938bcc8be5df Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: masterxq <masterxq@users.noreply.github.com>
 Date: Tue, 24 Nov 2026 00:13:56 +0100
-Subject: [PATCH 229/231] media: mediatek: vcodec: decoder: add MT6785 MPEG-2,
- MPEG-4, VP8 and VP9
+Subject: [PATCH] media: mediatek: vcodec: decoder: add MT6785 MPEG-2, MPEG-4,
+ VP8 and VP9
 
 Program the MPEG-2 decoder of MT6785 from the stateless MPEG-2 controls.
 
@@ -31,7 +31,7 @@ driver parses the headers itself and programs the decoder for each VOP.
  create mode 100644 drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_vp9_req_direct_if.c
 
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/Makefile b/drivers/media/platform/mediatek/vcodec/decoder/Makefile
-index 59e96c05c5..15c8b1a0dc 100644
+index 59e96c05c5c..15c8b1a0dc5 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/Makefile
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/Makefile
 @@ -12,9 +12,13 @@ mtk-vcodec-dec-y := vdec/vdec_h264_if.o \
@@ -50,7 +50,7 @@ index 59e96c05c5..15c8b1a0dc 100644
  		vdec_vpu_if.o \
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_mpeg2_req_direct_if.c b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_mpeg2_req_direct_if.c
 new file mode 100644
-index 0000000000..eee82a1316
+index 00000000000..eee82a13164
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_mpeg2_req_direct_if.c
 @@ -0,0 +1,665 @@
@@ -721,7 +721,7 @@ index 0000000000..eee82a1316
 +};
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_mpeg4_direct_if.c b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_mpeg4_direct_if.c
 new file mode 100644
-index 0000000000..8cc1f4fad6
+index 00000000000..8cc1f4fad6a
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_mpeg4_direct_if.c
 @@ -0,0 +1,1629 @@
@@ -2356,7 +2356,7 @@ index 0000000000..8cc1f4fad6
 +};
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_vp8_req_direct_if.c b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_vp8_req_direct_if.c
 new file mode 100644
-index 0000000000..622b495791
+index 00000000000..622b495791b
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_vp8_req_direct_if.c
 @@ -0,0 +1,1116 @@
@@ -3478,7 +3478,7 @@ index 0000000000..622b495791
 +};
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_vp9_req_direct_if.c b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_vp9_req_direct_if.c
 new file mode 100644
-index 0000000000..b2e7d4d7f0
+index 00000000000..b2e7d4d7f05
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_vp9_req_direct_if.c
 @@ -0,0 +1,1775 @@
@@ -5258,7 +5258,7 @@ index 0000000000..b2e7d4d7f0
 +	.deinit		= vdec_vp9_direct_deinit,
 +};
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.c b/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.c
-index 33422dcbd2..867e150cb1 100644
+index 33422dcbd27..867e150cb19 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.c
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.c
 @@ -37,7 +37,10 @@ int vdec_if_init(struct mtk_vcodec_dec_ctx *ctx, unsigned int fourcc)
@@ -5311,7 +5311,7 @@ index 33422dcbd2..867e150cb1 100644
  		return -EINVAL;
  	}
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.h b/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.h
-index 82bd4ac0e9..7896ed0ef9 100644
+index 82bd4ac0e94..7896ed0ef95 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.h
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.h
 @@ -55,11 +55,15 @@ struct vdec_fb_node {

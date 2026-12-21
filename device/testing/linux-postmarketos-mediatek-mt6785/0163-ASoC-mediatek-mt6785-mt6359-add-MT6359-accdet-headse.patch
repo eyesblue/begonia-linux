@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 2 Dec 2026 10:40:02 +0800
-Subject: [PATCH 163/219] ASoC: mediatek: mt6785-mt6359: add MT6359 accdet
- headset jack
+Subject: [PATCH] ASoC: mediatek: mt6785-mt6359: add MT6359 accdet headset jack
 
 Hook the MT6359 accdet up the same way as mt8188-mt6359: the common
 soundcard probe already resolves the "mediatek,accdet" phandle, the
@@ -20,7 +19,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 38 insertions(+), 2 deletions(-)
 
 diff --git a/sound/soc/mediatek/Kconfig b/sound/soc/mediatek/Kconfig
-index c5cc7e322f..3e84ed63d0 100644
+index c5cc7e322fe..3e84ed63d08 100644
 --- a/sound/soc/mediatek/Kconfig
 +++ b/sound/soc/mediatek/Kconfig
 @@ -325,6 +325,7 @@ config SND_SOC_MT8192
@@ -32,7 +31,7 @@ index c5cc7e322f..3e84ed63d0 100644
  	help
  	  This adds the ASoC machine driver for MediaTek MT6785 boards that
 diff --git a/sound/soc/mediatek/mt8192/mt6785-mt6359.c b/sound/soc/mediatek/mt8192/mt6785-mt6359.c
-index 0e30103cd4..de67a55b2a 100644
+index 0e30103cd45..de67a55b2af 100644
 --- a/sound/soc/mediatek/mt8192/mt6785-mt6359.c
 +++ b/sound/soc/mediatek/mt8192/mt6785-mt6359.c
 @@ -17,10 +17,12 @@

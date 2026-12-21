@@ -1,8 +1,8 @@
-From 17dc4560d2af47793088331662c3531e712648ca Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 17 Dec 2026 22:06:53 +0800
-Subject: [PATCH 253/254] misc: mediatek: connectivity: do not report normal
- states as errors
+Subject: [PATCH] misc: mediatek: connectivity: do not report normal states as
+ errors
 
 The BTIF clock pointers were printed as errors. WMT and STP warned about the
 chip version, a nested wake lock, STP power saving before STP is up, closing

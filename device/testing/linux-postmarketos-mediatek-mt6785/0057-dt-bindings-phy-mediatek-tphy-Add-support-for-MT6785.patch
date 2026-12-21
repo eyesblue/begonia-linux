@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 17:08:53 +0200
-Subject: [PATCH 057/118] dt-bindings: phy: mediatek: tphy: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: phy: mediatek: tphy: Add support for MT6785
 
 Add mediatek,mt6785-tphy compatible with mediatek,generic-tphy-v2
 fallback.
@@ -17,7 +16,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 diff --git a/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml b/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
 old mode 100644
 new mode 100755
-index 8b240cfd53..6817256d96
+index 8b240cfd537..6817256d965
 --- a/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
 +++ b/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
 @@ -78,6 +78,7 @@ properties:

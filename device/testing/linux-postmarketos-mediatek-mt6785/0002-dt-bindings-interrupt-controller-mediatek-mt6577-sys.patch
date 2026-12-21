@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 17:04:37 +0200
-Subject: [PATCH 002/118] dt-bindings: interrupt-controller:
- mediatek,mt6577-sysirq: Add support for MT6785
+Subject: [PATCH] dt-bindings: interrupt-controller: mediatek,mt6577-sysirq:
+ Add support for MT6785
 
 Add mediatek,mt6785-sysirq compatible with mediatek,mt6577-sysirq fallback.
 
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/interrupt-controller/mediatek,mt6577-sysirq.yaml b/Documentation/devicetree/bindings/interrupt-controller/mediatek,mt6577-sysirq.yaml
-index b94fc3cec1..ae523df953 100644
+index b94fc3cec17..ae523df9539 100644
 --- a/Documentation/devicetree/bindings/interrupt-controller/mediatek,mt6577-sysirq.yaml
 +++ b/Documentation/devicetree/bindings/interrupt-controller/mediatek,mt6577-sysirq.yaml
 @@ -29,6 +29,7 @@ properties:

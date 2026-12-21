@@ -1,8 +1,7 @@
-From 6b8dab8da3d6dab65c9433ee52a1b5652a3a7f8c Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 16 Dec 2026 17:56:22 +0800
-Subject: [PATCH 239/242] power: supply: core: read the alert temperature
- charge limits
+Subject: [PATCH] power: supply: core: read the alert temperature charge limits
 
 struct power_supply_battery_info already has the charge current and
 voltage to use outside the alert-celsius range (ab8500 fills them from
@@ -39,10 +38,10 @@ index 9575ee1491b..4c9c7c8a107 100644
    # as VDROP in:
    # https://patentimages.storage.googleapis.com/6c/f5/17/c1d901c220f6a9/US20150032394A1.pdf
 diff --git a/drivers/power/supply/power_supply_core.c b/drivers/power/supply/power_supply_core.c
-index 1cc203f2780..8d7be2d7f9c 100644
+index 8196d23af53..f927bcb31f4 100644
 --- a/drivers/power/supply/power_supply_core.c
 +++ b/drivers/power/supply/power_supply_core.c
-@@ -869,6 +869,14 @@ int power_supply_get_battery_info(struct power_supply *psy,
+@@ -875,6 +875,14 @@ int power_supply_get_battery_info(struct power_supply *psy,
  		info->temp_min = min_max[0];
  		info->temp_max = min_max[1];
  	}

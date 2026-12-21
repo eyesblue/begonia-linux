@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 28 Apr 2025 01:47:51 +0200
-Subject: [PATCH 078/118] thermal/drivers/mediatek/lvts_thermal: Add MT6785
- support
+Subject: [PATCH] thermal/drivers/mediatek/lvts_thermal: Add MT6785 support
 
 Various values extracted from the downstream kernel driver.
 
@@ -16,7 +15,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 diff --git a/drivers/thermal/mediatek/lvts_thermal.c b/drivers/thermal/mediatek/lvts_thermal.c
 old mode 100644
 new mode 100755
-index 350fffd3e5..5458972e59
+index 350fffd3e5a..5458972e59e
 --- a/drivers/thermal/mediatek/lvts_thermal.c
 +++ b/drivers/thermal/mediatek/lvts_thermal.c
 @@ -1630,6 +1630,53 @@ static const u32 mt7988_init_cmds[] = {

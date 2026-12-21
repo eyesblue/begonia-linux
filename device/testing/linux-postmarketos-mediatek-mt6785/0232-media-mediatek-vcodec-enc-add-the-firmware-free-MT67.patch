@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: masterxq <masterxq@users.noreply.github.com>
 Date: Mon, 23 Nov 2026 16:06:04 +0100
-Subject: [PATCH 233/237] media: mediatek: vcodec: enc: add the firmware-free
- MT6785 encoders
+Subject: [PATCH] media: mediatek: vcodec: enc: add the firmware-free MT6785
+ encoders
 
 On MT6785 the video encoder is programmed through its registers by the
 host; no coprocessor is involved. Add a platform data flag for such

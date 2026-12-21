@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 6 Jul 2025 20:05:42 +0200
-Subject: [PATCH 008/118] dt-bindings: reset: mediatek: Add support for MT6785
+Subject: [PATCH] dt-bindings: reset: mediatek: Add support for MT6785
 
 Add compatibles and bindings for all reset controllers found in MT6785 SoC.
 
@@ -14,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 
 diff --git a/include/dt-bindings/reset/mediatek,mt6785-resets.h b/include/dt-bindings/reset/mediatek,mt6785-resets.h
 new file mode 100644
-index 0000000000..512c675cb9
+index 00000000000..512c675cb95
 --- /dev/null
 +++ b/include/dt-bindings/reset/mediatek,mt6785-resets.h
 @@ -0,0 +1,31 @@

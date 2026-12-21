@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 17:05:39 +0200
-Subject: [PATCH 044/118] dt-bindings: pwm: mediatek,pwm-disp: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: pwm: mediatek,pwm-disp: Add support for MT6785
 
 Add mediatek,mt6785-disp-pwm compatible with mediatek,mt8183-disp-pwm
 fallback.
@@ -17,7 +16,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 diff --git a/Documentation/devicetree/bindings/pwm/mediatek,pwm-disp.yaml b/Documentation/devicetree/bindings/pwm/mediatek,pwm-disp.yaml
 old mode 100644
 new mode 100755
-index 68ef304143..44a7717d47
+index 68ef3041432..44a7717d47e
 --- a/Documentation/devicetree/bindings/pwm/mediatek,pwm-disp.yaml
 +++ b/Documentation/devicetree/bindings/pwm/mediatek,pwm-disp.yaml
 @@ -27,6 +27,7 @@ properties:

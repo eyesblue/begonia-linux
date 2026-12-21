@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Tue, 1 Jul 2025 13:32:04 +0200
-Subject: [PATCH 086/118] Input: novatek-nvt-ts - add support for SPI
+Subject: [PATCH] Input: novatek-nvt-ts - add support for SPI
 
 Add support for nt36672a connected to SPI.
 It requires firmware to function as it doesn't have persistent memory.
@@ -16,7 +16,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 drivers/input/touchscreen/novatek-nvt-ts-spi.c
 
 diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
-index 8b11f87d7d..6788aa1575 100644
+index 8b11f87d7d5..6788aa15755 100644
 --- a/drivers/input/touchscreen/Kconfig
 +++ b/drivers/input/touchscreen/Kconfig
 @@ -709,6 +709,20 @@ config TOUCHSCREEN_NOVATEK_NVT_TS_I2C
@@ -41,7 +41,7 @@ index 8b11f87d7d..6788aa1575 100644
  	tristate "Imagis touchscreen support"
  	depends on I2C
 diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
-index 25d7d736a3..13ccce18e6 100644
+index 25d7d736a3f..13ccce18e6d 100644
 --- a/drivers/input/touchscreen/Makefile
 +++ b/drivers/input/touchscreen/Makefile
 @@ -70,6 +70,7 @@ obj-$(CONFIG_TOUCHSCREEN_MSG2638)	+= msg2638.o
@@ -54,7 +54,7 @@ index 25d7d736a3..13ccce18e6 100644
  obj-$(CONFIG_TOUCHSCREEN_IPAQ_MICRO)	+= ipaq-micro-ts.o
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts-spi.c b/drivers/input/touchscreen/novatek-nvt-ts-spi.c
 new file mode 100644
-index 0000000000..9fd6558f01
+index 00000000000..9fd6558f018
 --- /dev/null
 +++ b/drivers/input/touchscreen/novatek-nvt-ts-spi.c
 @@ -0,0 +1,438 @@

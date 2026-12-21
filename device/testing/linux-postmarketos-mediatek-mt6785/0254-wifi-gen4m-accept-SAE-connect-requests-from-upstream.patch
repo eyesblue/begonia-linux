@@ -1,4 +1,4 @@
-From 35ff1c2c72afa249e4e3e0026760c4a01bcf5500 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 18 Dec 2026 21:10:14 +0800
 Subject: [PATCH] wifi: gen4m: accept SAE connect requests from upstream

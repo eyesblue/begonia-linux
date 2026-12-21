@@ -1,8 +1,8 @@
-From 4caa2df7a33db0081b0bb650a3c4d45f30606225 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 16 Dec 2026 17:56:25 +0800
-Subject: [PATCH 241/242] arm64: dts: mediatek: begonia: 9 V USB PD and charge
- limits by temperature
+Subject: [PATCH] arm64: dts: mediatek: begonia: 9 V USB PD and charge limits
+ by temperature
 
 Request up to 9 V 2 A and raise the charge current to 2.5 A, which 5 V 2 A
 cannot supply. The vendor kernel uses that current when the MT6360 charges

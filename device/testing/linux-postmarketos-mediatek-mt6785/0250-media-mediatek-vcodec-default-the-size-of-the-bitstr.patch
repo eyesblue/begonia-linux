@@ -1,8 +1,8 @@
-From fb054582002b08c09649ce5fad0501a3f59771c6 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 17 Dec 2026 22:06:51 +0800
-Subject: [PATCH 252/254] media: mediatek: vcodec: default the size of the
- bitstream buffers
+Subject: [PATCH] media: mediatek: vcodec: default the size of the bitstream
+ buffers
 
 VIDIOC_TRY_FMT on the OUTPUT queue failed with -EINVAL when sizeimage was 0,
 and VIDIOC_S_FMT stored the 0. Drivers should adjust the format and not

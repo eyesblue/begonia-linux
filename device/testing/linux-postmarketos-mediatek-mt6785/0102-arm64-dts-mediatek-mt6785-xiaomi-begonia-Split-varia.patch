@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 17 Jun 2026 15:33:16 +0200
-Subject: [PATCH 102/118] arm64: dts: mediatek: mt6785-xiaomi-begonia: Split
- variants
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: Split variants
 
 Split the Xiaomi Begonia board file into a shared one and CSOT/Tianma leaf files.
 Replace the monolithic DTB target with one DTB per panel variant.
@@ -20,7 +19,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts
 
 diff --git a/arch/arm64/boot/dts/mediatek/Makefile b/arch/arm64/boot/dts/mediatek/Makefile
-index 0523b04ae5..2b24a6e0c7 100644
+index 0523b04ae58..2b24a6e0c7a 100644
 --- a/arch/arm64/boot/dts/mediatek/Makefile
 +++ b/arch/arm64/boot/dts/mediatek/Makefile
 @@ -2,7 +2,8 @@
@@ -37,7 +36,7 @@ diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts b/arch/arm64
 similarity index 97%
 rename from arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts
 rename to arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 64c15caa63..03298c2525 100644
+index 64c15caa639..03298c25251 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -3,7 +3,6 @@
@@ -59,7 +58,7 @@ index 64c15caa63..03298c2525 100644
  	vibrator {
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts
 new file mode 100644
-index 0000000000..0267f50d2c
+index 00000000000..0267f50d2c2
 --- /dev/null
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts
 @@ -0,0 +1,13 @@
@@ -78,7 +77,7 @@ index 0000000000..0267f50d2c
 +};
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts
 new file mode 100644
-index 0000000000..5dcd8437d5
+index 00000000000..5dcd8437d54
 --- /dev/null
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts
 @@ -0,0 +1,13 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 28 Apr 2025 01:03:54 +0200
-Subject: [PATCH 007/118] dt-bindings: clock: mediatek: Add support for MT6785
+Subject: [PATCH] dt-bindings: clock: mediatek: Add support for MT6785
 
 Add compatibles and bindings for all clock controllers found in MT6785 SoC.
 
@@ -19,7 +19,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 include/dt-bindings/clock/mediatek,mt6785-clk.h
 
 diff --git a/Documentation/devicetree/bindings/arm/mediatek/mediatek,audsys.yaml b/Documentation/devicetree/bindings/arm/mediatek/mediatek,audsys.yaml
-index 5ede7d2774..d93493034e 100644
+index 5ede7d27748..d93493034e5 100644
 --- a/Documentation/devicetree/bindings/arm/mediatek/mediatek,audsys.yaml
 +++ b/Documentation/devicetree/bindings/arm/mediatek/mediatek,audsys.yaml
 @@ -20,6 +20,7 @@ properties:
@@ -31,7 +31,7 @@ index 5ede7d2774..d93493034e 100644
                - mediatek,mt8167-audsys
                - mediatek,mt8173-audsys
 diff --git a/Documentation/devicetree/bindings/clock/mediatek,apmixedsys.yaml b/Documentation/devicetree/bindings/clock/mediatek,apmixedsys.yaml
-index 438723d253..1251b07fb7 100644
+index 438723d2532..1251b07fb7e 100644
 --- a/Documentation/devicetree/bindings/clock/mediatek,apmixedsys.yaml
 +++ b/Documentation/devicetree/bindings/clock/mediatek,apmixedsys.yaml
 @@ -37,6 +37,7 @@ properties:
@@ -43,7 +43,7 @@ index 438723d253..1251b07fb7 100644
                - mediatek,mt7629-apmixedsys
                - mediatek,mt8167-apmixedsys
 diff --git a/Documentation/devicetree/bindings/clock/mediatek,infracfg.yaml b/Documentation/devicetree/bindings/clock/mediatek,infracfg.yaml
-index d1d30700d9..bc8adf2c85 100644
+index d1d30700d9b..bc8adf2c85d 100644
 --- a/Documentation/devicetree/bindings/clock/mediatek,infracfg.yaml
 +++ b/Documentation/devicetree/bindings/clock/mediatek,infracfg.yaml
 @@ -27,6 +27,7 @@ properties:
@@ -63,7 +63,7 @@ index d1d30700d9..bc8adf2c85 100644
            - mediatek,mt7622-infracfg
            - mediatek,mt7986-infracfg
 diff --git a/Documentation/devicetree/bindings/clock/mediatek,pericfg.yaml b/Documentation/devicetree/bindings/clock/mediatek,pericfg.yaml
-index f0c8df4d10..211cd503ad 100644
+index f0c8df4d10c..211cd503ad9 100644
 --- a/Documentation/devicetree/bindings/clock/mediatek,pericfg.yaml
 +++ b/Documentation/devicetree/bindings/clock/mediatek,pericfg.yaml
 @@ -22,6 +22,7 @@ properties:
@@ -75,7 +75,7 @@ index f0c8df4d10..211cd503ad 100644
                - mediatek,mt7622-pericfg
                - mediatek,mt7629-pericfg
 diff --git a/Documentation/devicetree/bindings/clock/mediatek,syscon.yaml b/Documentation/devicetree/bindings/clock/mediatek,syscon.yaml
-index a52f90bfc9..c11ba2c313 100644
+index a52f90bfc9f..c11ba2c3133 100644
 --- a/Documentation/devicetree/bindings/clock/mediatek,syscon.yaml
 +++ b/Documentation/devicetree/bindings/clock/mediatek,syscon.yaml
 @@ -42,6 +42,17 @@ properties:
@@ -107,7 +107,7 @@ index a52f90bfc9..c11ba2c313 100644
    - compatible
    - '#clock-cells'
 diff --git a/Documentation/devicetree/bindings/clock/mediatek,topckgen.yaml b/Documentation/devicetree/bindings/clock/mediatek,topckgen.yaml
-index 6594d491e2..2d95d84795 100644
+index 6594d491e21..2d95d84795a 100644
 --- a/Documentation/devicetree/bindings/clock/mediatek,topckgen.yaml
 +++ b/Documentation/devicetree/bindings/clock/mediatek,topckgen.yaml
 @@ -34,6 +34,7 @@ properties:
@@ -120,7 +120,7 @@ index 6594d491e2..2d95d84795 100644
                - mediatek,mt7981-topckgen
 diff --git a/include/dt-bindings/clock/mediatek,mt6785-clk.h b/include/dt-bindings/clock/mediatek,mt6785-clk.h
 new file mode 100644
-index 0000000000..a9b849d6c4
+index 00000000000..a9b849d6c46
 --- /dev/null
 +++ b/include/dt-bindings/clock/mediatek,mt6785-clk.h
 @@ -0,0 +1,434 @@

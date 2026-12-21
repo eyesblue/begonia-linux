@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 17:07:52 +0200
-Subject: [PATCH 059/118] dt-bindings: usb: mtu3: Add support for MT6785
+Subject: [PATCH] dt-bindings: usb: mtu3: Add support for MT6785
 
 Add mediatek,mt6785-mtu3 compatible with mediatek,mtu3 fallback.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml b/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml
-index d148e938d6..4da8594660 100644
+index d148e938d64..4da85946608 100644
 --- a/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml
 +++ b/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml
 @@ -22,6 +22,7 @@ properties:

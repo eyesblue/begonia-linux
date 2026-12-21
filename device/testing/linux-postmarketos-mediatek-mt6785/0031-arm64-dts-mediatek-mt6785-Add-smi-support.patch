@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 7 Jul 2025 00:26:42 +0200
-Subject: [PATCH 031/118] arm64: dts: mediatek: mt6785: Add smi support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add smi support
 
 Adding smi in the MT6785 dts will allow to add larbs, used by iommu.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 16 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index fcb40a975c..bd4b84cf94 100644
+index fcb40a975c8..bd4b84cf942 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -362,6 +362,7 @@ power-domain@MT6785_POWER_DOMAIN_AUDIO {

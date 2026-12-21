@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 9 Dec 2026 00:08:23 +0800
-Subject: [PATCH 224/224] scsi: ufs: mediatek: do not enable inline crypto on
- MT6785
+Subject: [PATCH] scsi: ufs: mediatek: do not enable inline crypto on MT6785
 
 On MT6785 the crypto enable SiP call (MTK_SIP_UFS_CONTROL, 0x82000276,
 UFS_MTK_SIP_CRYPTO_CTRL) returns -2 at every boot:
@@ -27,7 +26,7 @@ Signed-off-by: begonia-dev <dev@redmi-nura>
  2 files changed, 10 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
-index a7dfb7c47d..027b7b1f10 100644
+index a7dfb7c47d4..027b7b1f105 100644
 --- a/drivers/ufs/host/ufs-mediatek.c
 +++ b/drivers/ufs/host/ufs-mediatek.c
 @@ -50,6 +50,13 @@ static const struct ufs_dev_quirk ufs_mtk_dev_fixups[] = {
@@ -55,7 +54,7 @@ index a7dfb7c47d..027b7b1f10 100644
  	/* Enable WriteBooster */
  	hba->caps |= UFSHCD_CAP_WB_EN;
 diff --git a/drivers/ufs/host/ufs-mediatek.h b/drivers/ufs/host/ufs-mediatek.h
-index 7cceb4cddd..3941b9c268 100644
+index 7cceb4cddd2..3941b9c2689 100644
 --- a/drivers/ufs/host/ufs-mediatek.h
 +++ b/drivers/ufs/host/ufs-mediatek.h
 @@ -187,6 +187,7 @@ enum ufs_mtk_ref_clk_ctrl_mode {

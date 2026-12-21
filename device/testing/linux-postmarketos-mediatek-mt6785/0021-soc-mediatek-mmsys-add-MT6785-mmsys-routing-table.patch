@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sat, 21 Jun 2025 23:47:08 +0200
-Subject: [PATCH 021/118] soc: mediatek: mmsys: add MT6785 mmsys routing table
+Subject: [PATCH] soc: mediatek: mmsys: add MT6785 mmsys routing table
 
 Add new routing table for MT6785.
 
@@ -15,7 +15,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 
 diff --git a/drivers/soc/mediatek/mt6785-mmsys.h b/drivers/soc/mediatek/mt6785-mmsys.h
 new file mode 100644
-index 0000000000..ca1ceac18a
+index 00000000000..ca1ceac18a0
 --- /dev/null
 +++ b/drivers/soc/mediatek/mt6785-mmsys.h
 @@ -0,0 +1,200 @@
@@ -220,7 +220,7 @@ index 0000000000..ca1ceac18a
 +#endif /* __SOC_MEDIATEK_MT6785_MMSYS_H */
 +
 diff --git a/drivers/soc/mediatek/mtk-mmsys.c b/drivers/soc/mediatek/mtk-mmsys.c
-index bfcd938308..e72b2aa2cb 100644
+index bfcd9383085..e72b2aa2cb4 100644
 --- a/drivers/soc/mediatek/mtk-mmsys.c
 +++ b/drivers/soc/mediatek/mtk-mmsys.c
 @@ -14,6 +14,7 @@

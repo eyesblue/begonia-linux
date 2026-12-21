@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Sat, 5 Dec 2026 07:48:00 +0800
-Subject: [PATCH 210/219] ASoC: mediatek: mt6359-accdet: make headset key
- detection work
+Subject: [PATCH] ASoC: mediatek: mt6359-accdet: make headset key detection
+ work
 
 Headset key presses were never reported:
 
@@ -41,7 +41,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  3 files changed, 34 insertions(+), 3 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 1825e0b064..3c54991b84 100644
+index 1825e0b064c..3c54991b84e 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -1162,6 +1162,8 @@ accdet: accdet {
@@ -54,7 +54,7 @@ index 1825e0b064..3c54991b84 100644
  
  	keys {
 diff --git a/sound/soc/codecs/mt6359-accdet.c b/sound/soc/codecs/mt6359-accdet.c
-index 6f2374b7b1..9220f08ffa 100644
+index 6f2374b7b1d..9220f08ffa3 100644
 --- a/sound/soc/codecs/mt6359-accdet.c
 +++ b/sound/soc/codecs/mt6359-accdet.c
 @@ -20,6 +20,7 @@
@@ -126,7 +126,7 @@ index 6f2374b7b1..9220f08ffa 100644
  MODULE_LICENSE("GPL v2");
 +MODULE_IMPORT_NS("IIO_CONSUMER");
 diff --git a/sound/soc/codecs/mt6359-accdet.h b/sound/soc/codecs/mt6359-accdet.h
-index 78ada3a5bf..d97f2493de 100644
+index 78ada3a5bfa..d97f2493de7 100644
 --- a/sound/soc/codecs/mt6359-accdet.h
 +++ b/sound/soc/codecs/mt6359-accdet.h
 @@ -116,6 +116,7 @@ struct mt6359_accdet {

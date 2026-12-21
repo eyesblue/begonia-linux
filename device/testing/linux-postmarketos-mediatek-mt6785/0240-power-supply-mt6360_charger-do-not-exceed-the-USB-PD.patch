@@ -1,8 +1,8 @@
-From 13aeb0a4e9f77293b80365c864a403f92346ec74 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 16 Dec 2026 18:00:19 +0800
-Subject: [PATCH 242/242] power: supply: mt6360_charger: do not exceed the USB
- PD contract current
+Subject: [PATCH] power: supply: mt6360_charger: do not exceed the USB PD
+ contract current
 
 The input current limit was the higher of the BC1.2 and the Type-C port
 manager limit. With a PD contract only the negotiated current is allowed,

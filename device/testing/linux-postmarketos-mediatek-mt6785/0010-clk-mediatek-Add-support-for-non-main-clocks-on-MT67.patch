@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 28 Apr 2025 01:10:04 +0200
-Subject: [PATCH 010/118] clk: mediatek: Add support for non-main clocks on
- MT6785
+Subject: [PATCH] clk: mediatek: Add support for non-main clocks on MT6785
 
 This commit adds support for various subsystem clocks on the MT6785
 platform, including AI Processing Unit, Audio, Camera, Image,
@@ -38,7 +37,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 drivers/clk/mediatek/clk-mt6785-venc.c
 
 diff --git a/drivers/clk/mediatek/Kconfig b/drivers/clk/mediatek/Kconfig
-index 7a6820acb1..ff972f4a9c 100644
+index 7a6820acb1c..ff972f4a9c0 100644
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -311,6 +311,69 @@ config COMMON_CLK_MT6785
@@ -112,7 +111,7 @@ index 7a6820acb1..ff972f4a9c 100644
  	tristate "Clock driver for MediaTek MT6795"
  	depends on ARCH_MEDIATEK || COMPILE_TEST
 diff --git a/drivers/clk/mediatek/Makefile b/drivers/clk/mediatek/Makefile
-index 0f8c611672..2342e8d7c1 100644
+index 0f8c611672f..2342e8d7c11 100644
 --- a/drivers/clk/mediatek/Makefile
 +++ b/drivers/clk/mediatek/Makefile
 @@ -24,6 +24,15 @@ obj-$(CONFIG_COMMON_CLK_MT6779_VENCSYS) += clk-mt6779-venc.o
@@ -133,7 +132,7 @@ index 0f8c611672..2342e8d7c1 100644
  obj-$(CONFIG_COMMON_CLK_MT6795_MFGCFG) += clk-mt6795-mfg.o
 diff --git a/drivers/clk/mediatek/clk-mt6785-apu.c b/drivers/clk/mediatek/clk-mt6785-apu.c
 new file mode 100644
-index 0000000000..71505667b0
+index 00000000000..71505667b00
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-apu.c
 @@ -0,0 +1,92 @@
@@ -231,7 +230,7 @@ index 0000000000..71505667b0
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-aud.c b/drivers/clk/mediatek/clk-mt6785-aud.c
 new file mode 100644
-index 0000000000..b195ed1981
+index 00000000000..b195ed19811
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-aud.c
 @@ -0,0 +1,108 @@
@@ -345,7 +344,7 @@ index 0000000000..b195ed1981
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-cam.c b/drivers/clk/mediatek/clk-mt6785-cam.c
 new file mode 100644
-index 0000000000..3e360c43ff
+index 00000000000..3e360c43ff2
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-cam.c
 @@ -0,0 +1,57 @@
@@ -408,7 +407,7 @@ index 0000000000..3e360c43ff
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-img.c b/drivers/clk/mediatek/clk-mt6785-img.c
 new file mode 100644
-index 0000000000..33de8ae6ae
+index 00000000000..33de8ae6ae1
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-img.c
 @@ -0,0 +1,57 @@
@@ -471,7 +470,7 @@ index 0000000000..33de8ae6ae
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-mcu.c b/drivers/clk/mediatek/clk-mt6785-mcu.c
 new file mode 100644
-index 0000000000..3bc829894b
+index 00000000000..3bc829894b7
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-mcu.c
 @@ -0,0 +1,60 @@
@@ -537,7 +536,7 @@ index 0000000000..3bc829894b
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-mfg.c b/drivers/clk/mediatek/clk-mt6785-mfg.c
 new file mode 100644
-index 0000000000..52479a9586
+index 00000000000..52479a95865
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-mfg.c
 @@ -0,0 +1,49 @@
@@ -592,7 +591,7 @@ index 0000000000..52479a9586
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-mm.c b/drivers/clk/mediatek/clk-mt6785-mm.c
 new file mode 100644
-index 0000000000..0bb33cd2c3
+index 00000000000..0bb33cd2c39
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-mm.c
 @@ -0,0 +1,107 @@
@@ -705,7 +704,7 @@ index 0000000000..0bb33cd2c3
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-vdec.c b/drivers/clk/mediatek/clk-mt6785-vdec.c
 new file mode 100644
-index 0000000000..c11af8deb2
+index 00000000000..c11af8deb27
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-vdec.c
 @@ -0,0 +1,59 @@
@@ -770,7 +769,7 @@ index 0000000000..c11af8deb2
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/mediatek/clk-mt6785-venc.c b/drivers/clk/mediatek/clk-mt6785-venc.c
 new file mode 100644
-index 0000000000..675ba8e8dc
+index 00000000000..675ba8e8dc0
 --- /dev/null
 +++ b/drivers/clk/mediatek/clk-mt6785-venc.c
 @@ -0,0 +1,51 @@

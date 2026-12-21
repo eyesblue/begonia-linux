@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Tue, 1 Jul 2025 13:22:34 +0200
-Subject: [PATCH 085/118] Input: novatek-nvt-ts - add support for firmware
- upload
+Subject: [PATCH] Input: novatek-nvt-ts - add support for firmware upload
 
 In preparation for SPI support, add support for uploading firmware.
 This is not implemented for I2C as chips like this have persistent memory
@@ -17,7 +16,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  3 files changed, 89 insertions(+), 7 deletions(-)
 
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts-core.c b/drivers/input/touchscreen/novatek-nvt-ts-core.c
-index 80df152b2f..9023e06fa8 100644
+index 80df152b2f2..9023e06fa8b 100644
 --- a/drivers/input/touchscreen/novatek-nvt-ts-core.c
 +++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
 @@ -75,20 +75,50 @@ static irqreturn_t nvt_ts_irq(int irq, void *dev_id)
@@ -118,7 +117,7 @@ index 80df152b2f..9023e06fa8 100644
  	msleep(100);
  	error = regmap_raw_read(data->regmap, NVT_TS_PARAMETERS_START,
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts-i2c.c b/drivers/input/touchscreen/novatek-nvt-ts-i2c.c
-index ec6ed3468b..0534d3e56c 100644
+index ec6ed3468bc..0534d3e56cc 100644
 --- a/drivers/input/touchscreen/novatek-nvt-ts-i2c.c
 +++ b/drivers/input/touchscreen/novatek-nvt-ts-i2c.c
 @@ -25,7 +25,8 @@ static int nvt_ts_i2c_probe(struct i2c_client *i2c)
@@ -132,7 +131,7 @@ index ec6ed3468b..0534d3e56c 100644
  
  static const struct nvt_ts_chip_data nvt_nt11205_ts_data = {
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts.h b/drivers/input/touchscreen/novatek-nvt-ts.h
-index bde2f2158d..4fb2f96ca4 100644
+index bde2f2158db..4fb2f96ca4b 100644
 --- a/drivers/input/touchscreen/novatek-nvt-ts.h
 +++ b/drivers/input/touchscreen/novatek-nvt-ts.h
 @@ -2,6 +2,7 @@

@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sat, 12 Jul 2025 18:07:25 +0200
-Subject: [PATCH 097/118] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable
- vibrator
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable vibrator
 
 Add vibrator support using mt6359_vibr_ldo_reg regulator.
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 7 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts
-index 9b66c3e3e2..81045676c6 100644
+index 9b66c3e3e2a..81045676c6c 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia.dts
 @@ -11,6 +11,13 @@ / {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 28 Apr 2025 01:22:33 +0200
-Subject: [PATCH 020/118] soc: mediatek: Add mutex support for MT6785
+Subject: [PATCH] soc: mediatek: Add mutex support for MT6785
 
 Reuse the majority of MT8183_MUTEX_MOD_DISP_* definitions to minimize
 duplication.
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 26 insertions(+)
 
 diff --git a/drivers/soc/mediatek/mtk-mutex.c b/drivers/soc/mediatek/mtk-mutex.c
-index 6d4e475cb9..593914f44f 100644
+index 6d4e475cb92..593914f44f3 100644
 --- a/drivers/soc/mediatek/mtk-mutex.c
 +++ b/drivers/soc/mediatek/mtk-mutex.c
 @@ -295,6 +295,8 @@

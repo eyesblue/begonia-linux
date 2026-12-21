@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 17:01:03 +0200
-Subject: [PATCH 040/118] spi: dt-bindings: mediatek,spi-mt65xx: Add MT6785
- support
+Subject: [PATCH] spi: dt-bindings: mediatek,spi-mt65xx: Add MT6785 support
 
 Add mediatek,mt6785-spi compatible with mediatek,mt6765-spi fallback.
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/spi/mediatek,spi-mt65xx.yaml b/Documentation/devicetree/bindings/spi/mediatek,spi-mt65xx.yaml
-index 3bf3eb1f87..6e88789766 100644
+index 3bf3eb1f872..6e887897669 100644
 --- a/Documentation/devicetree/bindings/spi/mediatek,spi-mt65xx.yaml
 +++ b/Documentation/devicetree/bindings/spi/mediatek,spi-mt65xx.yaml
 @@ -27,6 +27,7 @@ properties:

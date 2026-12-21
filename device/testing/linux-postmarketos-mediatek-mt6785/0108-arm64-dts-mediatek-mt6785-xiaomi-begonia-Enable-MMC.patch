@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Thu, 17 Jul 2025 15:57:46 +0200
-Subject: [PATCH 108/118] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable
- MMC
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable MMC
 
 Enable MMC1 for external storage support.
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 50 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 9df7ca060a..f0743ae8b9 100644
+index 9df7ca060a3..f0743ae8b99 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -366,6 +366,29 @@ &mipi_tx0 {

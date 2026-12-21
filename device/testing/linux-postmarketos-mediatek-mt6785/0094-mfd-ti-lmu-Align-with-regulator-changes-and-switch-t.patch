@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 24 Aug 2025 13:04:12 +0200
-Subject: [PATCH 094/118] mfd: ti-lmu: Align with regulator changes and switch
- to PLATFORM_DEVID_AUTO
+Subject: [PATCH] mfd: ti-lmu: Align with regulator changes and switch to
+ PLATFORM_DEVID_AUTO
 
 Regulator driver now registers all chip regulators, reflect that here.
 
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 13 insertions(+), 20 deletions(-)
 
 diff --git a/drivers/mfd/ti-lmu.c b/drivers/mfd/ti-lmu.c
-index 67af02c3f0..30a77dbb0a 100644
+index 67af02c3f0a..30a77dbb0aa 100644
 --- a/drivers/mfd/ti-lmu.c
 +++ b/drivers/mfd/ti-lmu.c
 @@ -57,36 +57,29 @@ static void ti_lmu_disable_hw(void *data)

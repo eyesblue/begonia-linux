@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 24 Aug 2025 12:40:50 +0200
-Subject: [PATCH 092/118] regulator: lm363x: Handle all chip regulators at once
+Subject: [PATCH] regulator: lm363x: Handle all chip regulators at once
 
 Split lm363x_regulator_desc to per chip descriptions and register all chip
 regulators.
@@ -17,7 +17,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 85 insertions(+), 50 deletions(-)
 
 diff --git a/drivers/regulator/lm363x-regulator.c b/drivers/regulator/lm363x-regulator.c
-index 7531b2c37f..4fcdc65c14 100644
+index 7531b2c37f9..4fcdc65c144 100644
 --- a/drivers/regulator/lm363x-regulator.c
 +++ b/drivers/regulator/lm363x-regulator.c
 @@ -43,6 +43,12 @@

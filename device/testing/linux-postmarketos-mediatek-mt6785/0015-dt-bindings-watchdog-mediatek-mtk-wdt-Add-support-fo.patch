@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 16:50:52 +0200
-Subject: [PATCH 015/118] dt-bindings: watchdog: mediatek,mtk-wdt: Add support
- for MT6785
+Subject: [PATCH] dt-bindings: watchdog: mediatek,mtk-wdt: Add support for
+ MT6785
 
 Add mediatek,mt6785-wdt compatible.
 
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/watchdog/mediatek,mtk-wdt.yaml b/Documentation/devicetree/bindings/watchdog/mediatek,mtk-wdt.yaml
-index f9b725592c..2a13f35748 100644
+index f9b725592c2..2a13f35748a 100644
 --- a/Documentation/devicetree/bindings/watchdog/mediatek,mtk-wdt.yaml
 +++ b/Documentation/devicetree/bindings/watchdog/mediatek,mtk-wdt.yaml
 @@ -23,6 +23,7 @@ properties:

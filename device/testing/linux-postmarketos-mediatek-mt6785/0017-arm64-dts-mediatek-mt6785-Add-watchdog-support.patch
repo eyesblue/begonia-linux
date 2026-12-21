@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 6 Jul 2025 23:25:21 +0200
-Subject: [PATCH 017/118] arm64: dts: mediatek: mt6785: Add watchdog support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add watchdog support
 
 Add watchdog node as default enabled to avoid timeouts.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 7 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index fe0e88d6c1..a234a5efae 100644
+index fe0e88d6c11..a234a5efae1 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -340,6 +340,13 @@ pio: pinctrl@10005000 {

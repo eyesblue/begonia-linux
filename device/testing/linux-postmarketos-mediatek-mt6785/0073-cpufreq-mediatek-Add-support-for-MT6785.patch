@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 22 Jun 2025 23:00:49 +0200
-Subject: [PATCH 073/118] cpufreq: mediatek: Add support for MT6785
+Subject: [PATCH] cpufreq: mediatek: Add support for MT6785
 
 Add compatible string to mediatek-cpufreq driver and cpufreq-dt-platdev
 blocklist.
@@ -14,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  2 files changed, 2 insertions(+)
 
 diff --git a/drivers/cpufreq/cpufreq-dt-platdev.c b/drivers/cpufreq/cpufreq-dt-platdev.c
-index bce4c87573..6d7b240c74 100644
+index bce4c87573a..6d7b240c748 100644
 --- a/drivers/cpufreq/cpufreq-dt-platdev.c
 +++ b/drivers/cpufreq/cpufreq-dt-platdev.c
 @@ -134,6 +134,7 @@ static const struct of_device_id blocklist[] __initconst = {
@@ -26,7 +26,7 @@ index bce4c87573..6d7b240c74 100644
  	{ .compatible = "mediatek,mt7623", },
  	{ .compatible = "mediatek,mt8167", },
 diff --git a/drivers/cpufreq/mediatek-cpufreq.c b/drivers/cpufreq/mediatek-cpufreq.c
-index b3d059a2e4..a3de1716a3 100644
+index b3d059a2e42..a3de1716a3c 100644
 --- a/drivers/cpufreq/mediatek-cpufreq.c
 +++ b/drivers/cpufreq/mediatek-cpufreq.c
 @@ -749,6 +749,7 @@ static const struct mtk_cpufreq_platform_data mt8516_platform_data = {

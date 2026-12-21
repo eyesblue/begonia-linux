@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 28 Apr 2025 01:57:38 +0200
-Subject: [PATCH 067/118] dt-bindings: gpu: mali-bifrost: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: gpu: mali-bifrost: Add support for MT6785
 
 Add mediatek,mt6785-mali compatible with arm,mali-bifrost fallback and set
 power domain count to 4.
@@ -14,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 20 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/gpu/arm,mali-bifrost.yaml b/Documentation/devicetree/bindings/gpu/arm,mali-bifrost.yaml
-index ece2b637cd..312c9884ba 100644
+index ece2b637cd4..312c9884ba4 100644
 --- a/Documentation/devicetree/bindings/gpu/arm,mali-bifrost.yaml
 +++ b/Documentation/devicetree/bindings/gpu/arm,mali-bifrost.yaml
 @@ -19,6 +19,7 @@ properties:

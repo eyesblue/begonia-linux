@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 23:28:52 +0800
-Subject: [PATCH 198/219] iio: imu: bmi160: add runtime power management
+Subject: [PATCH] iio: imu: bmi160: add runtime power management
 
 The driver puts the accelerometer and gyroscope in normal mode at probe
 and leaves them there until the device is removed; the gyroscope alone
@@ -29,7 +29,7 @@ bmc150-accel-core.c.
  1 file changed, 114 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/iio/imu/bmi160/bmi160_core.c b/drivers/iio/imu/bmi160/bmi160_core.c
-index 1e73a7f1f0..c0230750a9 100644
+index 1e73a7f1f01..c0230750a9e 100644
 --- a/drivers/iio/imu/bmi160/bmi160_core.c
 +++ b/drivers/iio/imu/bmi160/bmi160_core.c
 @@ -13,6 +13,7 @@

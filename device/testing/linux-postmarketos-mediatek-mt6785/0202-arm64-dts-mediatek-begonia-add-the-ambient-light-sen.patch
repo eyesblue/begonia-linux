@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Sat, 5 Dec 2026 06:42:06 +0800
-Subject: [PATCH 202/219] arm64: dts: mediatek: begonia: add the ambient light
- sensor
+Subject: [PATCH] arm64: dts: mediatek: begonia: add the ambient light sensor
 
 The ambient light sensor is a separate chip at 0x39 on the sensor I2C
 bus, not the ALS part of the STK3332 proximity sensor at 0x47, which
@@ -22,7 +21,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 5 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 3c21175d54..d6bd4fbc44 100644
+index 3c21175d545..d6bd4fbc442 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -407,6 +407,11 @@ magnetometer@c {

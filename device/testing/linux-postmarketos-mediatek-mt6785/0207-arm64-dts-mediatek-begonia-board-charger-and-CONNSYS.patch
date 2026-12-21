@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Sat, 5 Dec 2026 07:38:33 +0800
-Subject: [PATCH 207/219] arm64: dts: mediatek: begonia: board, charger and
- CONNSYS temperatures
+Subject: [PATCH] arm64: dts: mediatek: begonia: board, charger and CONNSYS
+ temperatures
 
 Add the temperature sensors that the vendor kernel monitors:
 - three NCP15WF104 (100k) board NTCs on the SoC AUXADC channels 0-2,
@@ -26,7 +26,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 114 insertions(+), 1 deletion(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index d6bd4fbc44..363866a4e6 100644
+index d6bd4fbc442..363866a4e62 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -98,6 +98,46 @@ battery: battery {

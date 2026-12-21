@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 14:11:44 +0800
-Subject: [PATCH 137/219] pmdomain: mediatek: mt6785: keep the CONN domain
- default off
+Subject: [PATCH] pmdomain: mediatek: mt6785: keep the CONN domain default off
 
 Like the CONN domains of MT6893, MT8189, MT8192, MT8196 and MT8365, mark
 MT6785 CONN as MTK_SCPD_KEEP_DEFAULT_OFF. It is powered on demand by the
@@ -20,7 +19,7 @@ first power off.
  1 file changed, 1 insertion(+)
 
 diff --git a/drivers/pmdomain/mediatek/mt6785-pm-domains.h b/drivers/pmdomain/mediatek/mt6785-pm-domains.h
-index 3fc55372f5..42e75da384 100644
+index 3fc55372f53..42e75da3842 100644
 --- a/drivers/pmdomain/mediatek/mt6785-pm-domains.h
 +++ b/drivers/pmdomain/mediatek/mt6785-pm-domains.h
 @@ -92,6 +92,7 @@ static const struct scpsys_domain_data scpsys_domain_data_mt6785[] = {

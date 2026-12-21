@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Thu, 10 Jul 2025 16:37:54 +0200
-Subject: [PATCH 088/118] leds: lm36274: Convert to backlight driver
+Subject: [PATCH] leds: lm36274: Convert to backlight driver
 
 LM36274 should be backlight driver as that is its only purpose.
 
@@ -17,7 +17,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  rename drivers/{leds/leds-lm36274.c => video/backlight/lm36274_bl.c} (70%)
 
 diff --git a/drivers/leds/Kconfig b/drivers/leds/Kconfig
-index 7ec2c8d785..8dc1fd6f61 100644
+index 7ec2c8d7854..8dc1fd6f610 100644
 --- a/drivers/leds/Kconfig
 +++ b/drivers/leds/Kconfig
 @@ -982,14 +982,6 @@ config LEDS_LM3697
@@ -36,7 +36,7 @@ index 7ec2c8d785..8dc1fd6f61 100644
  	tristate "LED Support for STMicroelectronics LED1202 I2C chips"
  	depends on LEDS_CLASS
 diff --git a/drivers/leds/Makefile b/drivers/leds/Makefile
-index 4d4b089156..9559e7dd66 100644
+index 4d4b089156e..9559e7dd66b 100644
 --- a/drivers/leds/Makefile
 +++ b/drivers/leds/Makefile
 @@ -43,7 +43,6 @@ obj-$(CONFIG_LEDS_LM3530)		+= leds-lm3530.o
@@ -48,7 +48,7 @@ index 4d4b089156..9559e7dd66 100644
  obj-$(CONFIG_LEDS_LM3692X)		+= leds-lm3692x.o
  obj-$(CONFIG_LEDS_LM3697)		+= leds-lm3697.o
 diff --git a/drivers/video/backlight/Kconfig b/drivers/video/backlight/Kconfig
-index dbf4ca23a9..4b0b954274 100644
+index dbf4ca23a9b..4b0b954274e 100644
 --- a/drivers/video/backlight/Kconfig
 +++ b/drivers/video/backlight/Kconfig
 @@ -419,6 +419,14 @@ config BACKLIGHT_LM3509
@@ -67,7 +67,7 @@ index dbf4ca23a9..4b0b954274 100644
  	tristate "Backlight Driver for LM3630A"
  	depends on I2C && PWM
 diff --git a/drivers/video/backlight/Makefile b/drivers/video/backlight/Makefile
-index 34469711c6..b317bb96f7 100644
+index 34469711c6c..b317bb96f7b 100644
 --- a/drivers/video/backlight/Makefile
 +++ b/drivers/video/backlight/Makefile
 @@ -41,6 +41,7 @@ obj-$(CONFIG_BACKLIGHT_KTD2801)		+= ktd2801-backlight.o
@@ -82,7 +82,7 @@ diff --git a/drivers/leds/leds-lm36274.c b/drivers/video/backlight/lm36274_bl.c
 similarity index 70%
 rename from drivers/leds/leds-lm36274.c
 rename to drivers/video/backlight/lm36274_bl.c
-index 7f6463f061..bc8e5f132e 100644
+index 7f6463f0611..bc8e5f132e9 100644
 --- a/drivers/leds/leds-lm36274.c
 +++ b/drivers/video/backlight/lm36274_bl.c
 @@ -1,11 +1,11 @@

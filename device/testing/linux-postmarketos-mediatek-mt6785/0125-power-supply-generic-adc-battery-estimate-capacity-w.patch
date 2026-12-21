@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 07:36:58 +0800
-Subject: [PATCH 125/219] power: supply: generic-adc-battery: estimate capacity
- with adc-battery-helper
+Subject: [PATCH] power: supply: generic-adc-battery: estimate capacity with
+ adc-battery-helper
 
 Battery voltage alone says little about the remaining capacity, but many
 PMICs expose both battery voltage and current through IIO. When both the
@@ -27,7 +27,7 @@ imx6ull-uti260b, has just that) keep the existing behaviour.
  2 files changed, 88 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
-index ee7dc5f261..977c4a7f6c 100644
+index ee7dc5f2617..977c4a7f6c9 100644
 --- a/drivers/power/supply/Kconfig
 +++ b/drivers/power/supply/Kconfig
 @@ -41,6 +41,7 @@ config ADC_BATTERY_HELPER
@@ -39,7 +39,7 @@ index ee7dc5f261..977c4a7f6c 100644
  	  Say Y here to enable support for the generic battery driver
  	  which uses IIO framework to read adc.
 diff --git a/drivers/power/supply/generic-adc-battery.c b/drivers/power/supply/generic-adc-battery.c
-index bf92e2c05a..3037251eac 100644
+index bf92e2c05ad..3037251eace 100644
 --- a/drivers/power/supply/generic-adc-battery.c
 +++ b/drivers/power/supply/generic-adc-battery.c
 @@ -20,6 +20,8 @@

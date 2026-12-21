@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 7 Jul 2025 13:10:08 +0200
-Subject: [PATCH 041/118] arm64: dts: mediatek: mt6785: Add spi controllers
- support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add spi controllers support
 
 Add all spi controller nodes but keep them in disabled state as usage is
 board-dependant.
@@ -14,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 96 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 54ad695a96..0b0b203837 100644
+index 54ad695a967..0b0b2038375 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -575,6 +575,18 @@ i2c2: i2c@11009000 {

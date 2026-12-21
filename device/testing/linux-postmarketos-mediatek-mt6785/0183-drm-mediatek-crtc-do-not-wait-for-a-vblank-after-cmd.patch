@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 22:24:45 +0800
-Subject: [PATCH 183/219] drm/mediatek: crtc: do not wait for a vblank after
- cmdq disabled the planes
+Subject: [PATCH] drm/mediatek: crtc: do not wait for a vblank after cmdq
+ disabled the planes
 
 On MT6785 (Redmi Note 8 Pro, NT36672A in DSI video mode), every DPMS
 off logs "vblank wait timed out on crtc 0" with a WARN from
@@ -35,10 +35,10 @@ yet; this only removes the redundant wait.
  1 file changed, 17 insertions(+), 7 deletions(-)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_crtc.c b/drivers/gpu/drm/mediatek/mtk_crtc.c
-index 1941222a97..36181756da 100644
+index 4ec74da6638..6eb56b0ee56 100644
 --- a/drivers/gpu/drm/mediatek/mtk_crtc.c
 +++ b/drivers/gpu/drm/mediatek/mtk_crtc.c
-@@ -825,14 +825,24 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
+@@ -824,14 +824,24 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
  
  	mtk_crtc_update_config(mtk_crtc, false);
  #if IS_REACHABLE(CONFIG_MTK_CMDQ)

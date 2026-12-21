@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 23:28:16 +0800
-Subject: [PATCH 199/219] arm64: dts: mediatek: mt6785: add PSCI CPU idle
- states
+Subject: [PATCH] arm64: dts: mediatek: mt6785: add PSCI CPU idle states
 
 MT6785 has no idle states in its DT, so cpuidle is not used at all
 (current_driver "none") and idle CPUs only execute WFI.
@@ -35,7 +34,7 @@ drivers/misc/mediatek/base/power/{cpuidle_v3,mcdi}.
  1 file changed, 52 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index e4f27d6d46..10d63e5938 100644
+index e4f27d6d462..10d63e59386 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -368,6 +368,7 @@ cpu0: cpu@0 {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 07:35:38 +0800
-Subject: [PATCH 124/219] iio: adc: mt6359-auxadc: fix MT6359 battery impedance
+Subject: [PATCH] iio: adc: mt6359-auxadc: fix MT6359 battery impedance
  readings
 
 The MT6359 impedance (PTIM) battery voltage register carries a status
@@ -25,7 +25,7 @@ no equivalent of the VBAT mask or the IBAT handling yet.
  1 file changed, 33 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/iio/adc/mt6359-auxadc.c b/drivers/iio/adc/mt6359-auxadc.c
-index 7ddb2205cf..703b369213 100644
+index 7ddb2205cf6..703b3692133 100644
 --- a/drivers/iio/adc/mt6359-auxadc.c
 +++ b/drivers/iio/adc/mt6359-auxadc.c
 @@ -45,6 +45,16 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 13:32:56 +0200
-Subject: [PATCH 074/118] arm64: dts: mediatek: mt6785: Add CPUFreq support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add CPUFreq support
 
 Add clocks to CPUs and an OPP table for CPUFreq support.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 234 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 24aa11cacd..ae0316b77f 100644
+index 24aa11cacd2..ae0316b77fe 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -119,6 +119,208 @@ cci_opp_15: opp-1400000000 {

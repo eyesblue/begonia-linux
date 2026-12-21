@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: masterxq <masterxq@users.noreply.github.com>
 Date: Sat, 5 Dec 2026 16:00:56 +0100
-Subject: [PATCH 235/237] media: mediatek: vcodec: enc: bound the picture size
- in the rate control
+Subject: [PATCH] media: mediatek: vcodec: enc: bound the picture size in the
+ rate control
 
 The rate control chose the QP of a picture for a bit target only, which
 does not bound the size of a single picture: while the content stays

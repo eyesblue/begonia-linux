@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 20:48:25 +0800
-Subject: [PATCH 182/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: throttle
- on battery temperature
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: throttle on
+ battery temperature
 
 The battery sits right behind the SoC, so in normal use (browser, remote
 desktop) it heats up to 45-48 degC while the LVTS zones only throttle at
@@ -22,7 +22,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 28 insertions(+), 2 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 5a5ece16ea..73d3091a6e 100644
+index 5a5ece16eaf..73d3091a6e1 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -1245,12 +1245,23 @@ &wifi {

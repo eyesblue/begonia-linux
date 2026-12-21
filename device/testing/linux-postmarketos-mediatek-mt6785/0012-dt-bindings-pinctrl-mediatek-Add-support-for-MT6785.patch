@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 27 Apr 2025 19:53:28 +0200
-Subject: [PATCH 012/118] dt-bindings: pinctrl: mediatek: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: pinctrl: mediatek: Add support for MT6785
 
 Add devicetree and pinfunc bindings for MediaTek MT6785 SoC.
 
@@ -17,7 +16,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 
 diff --git a/Documentation/devicetree/bindings/pinctrl/mediatek,mt6785-pinctrl.yaml b/Documentation/devicetree/bindings/pinctrl/mediatek,mt6785-pinctrl.yaml
 new file mode 100644
-index 0000000000..858ba3f998
+index 00000000000..858ba3f998a
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/pinctrl/mediatek,mt6785-pinctrl.yaml
 @@ -0,0 +1,179 @@
@@ -202,7 +201,7 @@ index 0000000000..858ba3f998
 +    };
 diff --git a/include/dt-bindings/pinctrl/mediatek,mt6785-pinfunc.h b/include/dt-bindings/pinctrl/mediatek,mt6785-pinfunc.h
 new file mode 100644
-index 0000000000..522a5ac2e8
+index 00000000000..522a5ac2e86
 --- /dev/null
 +++ b/include/dt-bindings/pinctrl/mediatek,mt6785-pinfunc.h
 @@ -0,0 +1,1228 @@
