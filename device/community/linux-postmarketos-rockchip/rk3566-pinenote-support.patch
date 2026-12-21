@@ -14401,3 +14401,35 @@ index a417a7f8bbc1..5159f60e6f87 100755
 -- 
 2.56.0
 
+diff --git a/drivers/gpu/drm/rockchip/rockchip_ebc.h.orig b/drivers/gpu/drm/rockchip/rockchip_ebc.h
+index 785c7eb..3551fce 100644
+--- a/drivers/gpu/drm/rockchip/rockchip_ebc.h.orig
++++ b/drivers/gpu/drm/rockchip/rockchip_ebc.h
+@@ -30,6 +30,26 @@
+ 
+ #define EBC_NUM_SUPPLIES		3
+ 
++ /*
++  * In the kernel, u64/s64 are [un]signed long long, not [un]signed long.
++  * So by redefining these macros to the former, we can force gcc-stdint.h
++  * to define uint64_t / in64_t in a compatible manner.
++  */
++
++#ifdef __INT64_TYPE__
++#undef __INT64_TYPE__
++#define __INT64_TYPE__		long long
++#endif
++
++#ifdef __UINT64_TYPE__
++#undef __UINT64_TYPE__
++#define __UINT64_TYPE__		unsigned long long
++#endif
++
++#ifdef CONFIG_CC_IS_CLANG
++#pragma clang diagnostic ignored "-Wincompatible-pointer-types"
++#endif
++
+ /*
+  * @lower_temp: Lower temperature limit for this waveform
+  * @upper_temp: Upper temperature limit for this waveform
+
