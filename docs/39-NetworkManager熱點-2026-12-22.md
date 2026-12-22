@@ -154,3 +154,16 @@ HTTPS 200；關熱點後監聽撤除。
   - begonia 套件庫由 device 套件自動設定（`/usr/lib/apk/repositories.d/90-begonia.list`）。
   - 熱點：第 11 頻道，DNS 監聽 10.42.0.1 隨熱點開關。
   - Wi-Fi 一般連線正常，重開第二次開機正常；journal 只有 AUDIO.md 已記錄的 pipewire-pulse 訊息。
+
+## 從 v0.1.3 線上升級到 v0.2.0（2026-12-23）
+
+刷回 v0.1.3 CSOT（kernel 7.4_rc5-r7、device 7-r36；測試映像只多放 ssh 金鑰與免密碼 sudo），
+照發布說明執行 `sudo apk update && sudo apk upgrade`，套件來自已發布的 GitHub Pages 套件庫：
+
+- 結束碼 0；kernel 升到 7.4-r4、device 升到 7-r41，新的 `device-xiaomi-begonia-systemd` 由 `install_if` 自動裝上。
+- `/boot/boot.img` 與 `boot` 分割區內容一致；重開後 `uname -r` 為 7.4.0，系統 `running`，
+  沒有失敗的服務，journal 沒有錯誤，Wi-Fi 自動連上，熱點可正常開關。
+- `/etc/begonia-release` 仍是 v0.1.3：這個檔由 `build-images.sh` 寫入，記錄當初刷入的映像版本，不隨 `apk upgrade` 改變。
+  查目前版本請看 `apk info -v | grep begonia` 與 `uname -r`。
+- 會留下 `/etc/fstab.apk-new`（pmOS 新版不再用 fstab 掛載 `/` 與 `/boot`）；保留舊的 `/etc/fstab` 可正常開機，不必處理。
+- 升級前，v0.1.3 剛刷完時 Mac 上一直沒有出現 USB 網路介面（NCM 已列舉，但介面沒有 BSD 名稱），重插 USB 線後恢復。原因未查明。
