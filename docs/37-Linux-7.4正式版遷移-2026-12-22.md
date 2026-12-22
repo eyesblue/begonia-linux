@@ -104,7 +104,21 @@ DT 也沒宣告 DP alt mode，這種連接本來就不會載入。r18 基準那�
 （-6 dB，喇叭音量 90%），同時 `parecord` 錄 `HiFi__Mic1__source`（63%）。每 0.5 秒分析：播放前後 RMS 約 2、1 kHz 成分 0；
 播放的 4 秒內 RMS 約 468、1 kHz 振幅約 660（RMS×√2，幾乎全是測試音），時間長度吻合。喇叭→麥克風路徑正常。
 注意：預設輸出是 TailRemote 的 `remote` 虛擬喇叭，要指定 Speaker sink 才會從手機喇叭出聲。
-尚待：耳機孔、充電器與 OTG 熱插拔。
+USB 插拔（維護者操作，手機上 `plugwatch` 暫時單元每秒記錄 typec 角色、power_supply 與 dmesg）：
+
+| 時間（UTC） | 動作 | 結果 |
+|---|---|---|
+| 01:23:05 | 拔 Mac | partner 消失，mt6360-chg 0／Discharging |
+| 01:23:15 | 接帶供電的 hub（LAN＋滑鼠） | 角色換成 host＋sink，充電中；hub、`cdc_ether` 網卡、之後插的 Logitech 滑鼠都列舉成功 |
+| 01:24:18～20 | 拔 hub | 斷開時短暫重新列舉一次（拔線過程接觸不穩），之後全部移除，回到 Discharging |
+| 01:24:31～39 | 接 OTG 轉接頭＋隨身碟 | 角色換成 host＋source（手機供電），Sony 32 GB 隨身碟（054c:06b1）列舉為 sdd，vfat |
+
+隨身碟讀寫：掛載後在新目錄寫入 256 MB 隨機檔，`sync` 後卸載、清快取、重新掛載讀回，sha256 相同
+（寫 16.0 MB/s、讀 36.6 MB/s）；測試目錄已刪除，原有檔案未動，dmesg 沒有 I/O 錯誤或 reset。
+手動 `mount` 時中文檔名顯示成「?」：`CONFIG_FAT_DEFAULT_IOCHARSET="iso8859-1"`、`FAT_DEFAULT_UTF8` 未開，
+和 pmOS 的 linux-postmarketos-mainline／lts 相同；加 `-o utf8` 就正常，桌面的 udisks 自動掛載本來就帶 utf8。維持上游設定不改。
+
+尚待：耳機孔；單獨的牆插充電器（PD／5 V）；OTG 拔除與插回 Mac。
 
 ## 手機清理
 
