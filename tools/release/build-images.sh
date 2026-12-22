@@ -49,6 +49,11 @@ for panel in csot tianma; do
 	# Release the loop device of the previous install; otherwise mkfs on
 	# /dev/installp2 fails with "No such device or address".
 	$pmb shutdown
+	# Start from empty chroots: pmbootstrap reuses chroot_rootfs, so the
+	# kernel subpackage of the previous panel would stay installed (v0.2.0
+	# rebuild, 2026-12-22: both csot and tianma ended up in each image).
+	# Built packages and the apk cache are kept.
+	$pmb -y zap
 	# --no-sparse: the image is changed below and made sparse afterwards
 	# (deviceinfo_flash_sparse would otherwise give an Android sparse
 	# image that cannot be loop-mounted).
