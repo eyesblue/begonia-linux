@@ -1,0 +1,73 @@
+From df639a7588211744ad3268084dba0655cfa1a009 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <dev@redmi-nura>
+Date: Tue, 22 Dec 2026 19:09:17 +0800
+Subject: [PATCH] wifi: gen4m: use cfg80211's world rules as the default
+ regulatory domain
+
+Until a country is set, gen4m applies its local default_regdom_ww,
+which allows channels 1..14 and all of 5 GHz without NO_IR and with a
+0 dBm limit.  Channels 12/13 and 5 GHz were thus offered for AP mode,
+and NetworkManager, which skips NO_IR channels when it picks a hotspot
+channel, could start a hotspot on channel 13 (2472 MHz) that clients
+restricted to channels 1..11, such as US devices, never see.
+
+Use the same rules as cfg80211's world_regdom: channels 1..11 usable,
+12..14 and 5 GHz NO_IR (passive scan only), DFS where the world
+domain requires it, 20 dBm EIRP.  Country-specific rules still come
+from the local table when a country is set.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../connectivity/wlan/gen4m/mgmt/rlm_domain.c | 33 ++++++++++++++-----
+ 1 file changed, 24 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rlm_domain.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rlm_domain.c
+index 0d1b9187323..4f03bbb8f3d 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rlm_domain.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rlm_domain.c
+@@ -265,18 +265,33 @@ struct mtk_regd_control g_mtk_regd_control = {
+ };
+ 
+ #if (CFG_SUPPORT_SINGLE_SKU_LOCAL_DB == 1)
++/* Same rules as cfg80211's world_regdom (net/wireless/reg.c): only
++ * channels 1..11 may initiate radiation until a country is known.
++ */
+ const struct ieee80211_regdomain default_regdom_ww = {
+-	.n_reg_rules = 4,
++	.n_reg_rules = 7,
+ 	.alpha2 = "99",
+ 	.reg_rules = {
+-	/* channels 1..13 */
+-	REG_RULE_LIGHT(2412-10, 2472+10, 40, 0),
+-	/* channels 14 */
+-	REG_RULE_LIGHT(2484-10, 2484+10, 20, 0),
+-	/* channel 36..64 */
+-	REG_RULE_LIGHT(5150-10, 5350+10, 80, 0),
+-	/* channel 100..165 */
+-	REG_RULE_LIGHT(5470-10, 5850+10, 80, 0),
++	/* channels 1..11 */
++	REG_RULE(2412-10, 2462+10, 40, 6, 20, 0),
++	/* channels 12..13 */
++	REG_RULE(2467-10, 2472+10, 20, 6, 20,
++		 NL80211_RRF_NO_IR | NL80211_RRF_AUTO_BW),
++	/* channel 14 */
++	REG_RULE(2484-10, 2484+10, 20, 6, 20,
++		 NL80211_RRF_NO_IR | NL80211_RRF_NO_OFDM),
++	/* channel 36..48 */
++	REG_RULE(5180-10, 5240+10, 80, 6, 20,
++		 NL80211_RRF_NO_IR | NL80211_RRF_AUTO_BW),
++	/* channel 52..64 */
++	REG_RULE(5260-10, 5320+10, 80, 6, 20,
++		 NL80211_RRF_NO_IR | NL80211_RRF_AUTO_BW |
++		 NL80211_RRF_DFS),
++	/* channel 100..144 */
++	REG_RULE(5500-10, 5720+10, 160, 6, 20,
++		 NL80211_RRF_NO_IR | NL80211_RRF_DFS),
++	/* channel 149..165 */
++	REG_RULE(5745-10, 5825+10, 80, 6, 20, NL80211_RRF_NO_IR),
+ 	}
+ };
+ #endif
+-- 
+2.43.0
+
