@@ -79,3 +79,27 @@ begonia 上的驗證：
   （DNS 都是 10.42.0.1），resolved 會回「Configured DNS server loops back to us」，所有查詢立刻失敗。
   resolved 以 freebind 一直監聽這個位址，熱點沒開也一樣。已回報 z01r 那邊改做法，
   begonia 暫不採用，測試用設定已移除。
+
+### 第二版：NM dispatcher（z01r device-asus-z01r 14-r81）
+
+做法：`/usr/lib/NetworkManager/dispatcher.d/` 的腳本在 shared 連線 up／down 時，
+寫入或刪除 `/run/systemd/resolved.conf.d/…`（`DNSStubListenerExtra=<熱點位址>`），
+再 `try-restart systemd-resolved`；dnsmasq 設定（`port=0`）不變。只放在 `-systemd` 子套件。
+
+begonia 驗證（第 6 頻道，ZenFone r81 當客戶端）：
+
+- 開熱點：dispatcher 記錄「listeners: 10.42.0.1」，resolved 監聽 10.42.0.1:53，dnsmasq「DNS disabled」。
+- 關熱點：記錄「listeners: none」，/run 下的設定刪除，10.42.0.1:53 不再有監聽，所以本機當客戶端時不會出現迴圈。
+- ZenFone 當客戶端沒有再出現「loops back」。網域名稱解析會失敗（DNSSEC failed-auxiliary），
+  原因是 begonia 開熱點時沒有上游網路；有上游時的完整流程由 z01r 在 ZenFone 上驗證過，
+  begonia 要等有 OTG 或 USB 網路時再測。
+- 測試用檔案已移除，等決定放進 device 套件後再裝。
+
+## 另一個問題：熱點可能開在第 12／13 頻道
+
+begonia 的法規地區是 `00`（world）。核心規則中 2457–2482 MHz 是 PASSIVE-SCAN（不可主動發射），
+但 `iw phy` 顯示 gen4m 回報的第 12、13 頻道沒有 no-IR 旗標，最大功率顯示 0 dBm，
+看起來驅動的 `mtk_reg_notify` 把頻道旗標清空後，沒有正確套用核心的法規資料。
+NetworkManager 依 SSID 從可用頻道中選擇，SSID「BG-HS-test」會選到 2472 MHz（第 13 頻道），
+US 地區的裝置（例如 ZenFone）就掃描不到。5 GHz 同樣缺少 no-IR 旗標。
+暫時的繞法是開熱點時指定 `band bg channel 6`。修法（修驅動的法規處理，或設定國家碼）待決定。
