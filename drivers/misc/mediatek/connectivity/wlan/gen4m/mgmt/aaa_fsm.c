@@ -479,8 +479,12 @@ bow_proc:
 			ASSERT(!(u2StatusCode == STATUS_CODE_SUCCESSFUL));
 		}
 
+		/* SAE runs in hostapd.  In WPA2/WPA3 transition mode the
+		 * BSS-wide AKM is not SAE, so also check the frame itself.
+		 */
 		if (prBssInfo->u4RsnSelectedAKMSuite ==
-			RSN_AKM_SUITE_SAE) {
+			RSN_AKM_SUITE_SAE ||
+		    prAuthFrame->u2AuthAlgNum == AUTH_ALGORITHM_NUM_SAE) {
 			kalP2PIndicateRxMgmtFrame(
 				prAdapter->prGlueInfo,
 				prSwRfb,
