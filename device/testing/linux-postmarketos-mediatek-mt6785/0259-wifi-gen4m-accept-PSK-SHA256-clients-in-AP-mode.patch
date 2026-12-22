@@ -1,0 +1,34 @@
+From ca3ef349eedbfffc06ae35580f2c6bd684eb5c98 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <dev@redmi-nura>
+Date: Tue, 22 Dec 2026 14:16:34 +0800
+Subject: [PATCH 259/259] wifi: gen4m: accept PSK-SHA256 clients in AP mode
+
+rsnParserCheckForRSNCCMPPSK() rejects every AKM but PSK and SAE with
+status 43 (invalid AKMP).  hostapd and wpa_supplicant (NetworkManager
+hotspots use "WPA-PSK WPA-PSK-SHA256 SAE") advertise PSK-SHA256, and
+clients that prefer it, such as wpa_supplicant with PMF, could not
+join.  The same function already records PSK-SHA256 for PMF (fgSha256)
+a few lines later, and the 4-way handshake runs in hostapd or
+wpa_supplicant, so accept it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
+index c3d64fec49d..595a06c6d65 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
+@@ -1907,6 +1907,8 @@ void rsnParserCheckForRSNCCMPPSK(struct ADAPTER *prAdapter,
+ 
+ 		if ((rRsnIe.u4AuthKeyMgtSuiteCount != 1)
+ 			|| ((rRsnIe.au4AuthKeyMgtSuite[0] != RSN_AKM_SUITE_PSK)
++			&& (rRsnIe.au4AuthKeyMgtSuite[0] !=
++			    RSN_AKM_SUITE_PSK_SHA256)
+ #if CFG_SUPPORT_SOFTAP_WPA3
+ 			&& (rRsnIe.au4AuthKeyMgtSuite[0] != RSN_AKM_SUITE_SAE)
+ #endif
+-- 
+2.43.0
+

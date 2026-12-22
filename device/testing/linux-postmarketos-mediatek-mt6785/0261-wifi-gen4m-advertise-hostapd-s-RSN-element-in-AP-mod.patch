@@ -1,0 +1,35 @@
+From 9754ec66f0ca758d0dee18b1269ae7efcef636e5 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <dev@redmi-nura>
+Date: Tue, 22 Dec 2026 14:55:40 +0800
+Subject: [PATCH 261/261] wifi: gen4m: advertise hostapd's RSN element in AP
+ mode
+
+With PMF, the driver rebuilt the beacon and probe response RSN element
+from the single AKM it selected, while hostapd sent EAPOL-Key message
+3/4 with its full RSN element.  A NetworkManager hotspot (PSK,
+PSK-SHA256 and SAE) thus beaconed only PSK-SHA256, and clients
+disconnected with "IE in 3/4 msg does not match" (reason 17).  The
+driver already has the ReuseRSNIE switch, which copies the element
+hostapd passes in start_ap, as mac80211 drivers do; default it to on.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
+index 8e8c63962cb..3b1abb27ba7 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
+@@ -7711,7 +7711,7 @@ void wlanInitFeatureOption(IN struct ADAPTER *prAdapter)
+ 
+ 	prWifiVar->fgReuseRSNIE = (uint32_t) wlanCfgGetUint32(
+ 			prAdapter, "ReuseRSNIE",
+-			FEATURE_DISABLED);
++			FEATURE_ENABLED);
+ 
+ #if CFG_MTK_MCIF_WIFI_SUPPORT
+ 	wlanCfgSetUint32(prAdapter, "MddpSupport", FEATURE_ENABLED);
+-- 
+2.43.0
+

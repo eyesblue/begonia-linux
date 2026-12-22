@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4
-pkgrel=2
+pkgrel=3
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -304,6 +304,11 @@ source="
 	0255-wifi-gen4m-implement-update_mgmt_frame_registrations.patch
 	0256-wifi-gen4m-do-not-reuse-a-stale-PMKID-after-external.patch
 	0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch
+	0258-wifi-gen4m-register-only-p2p0-at-probe-so-wlan0-can-.patch
+	0259-wifi-gen4m-accept-PSK-SHA256-clients-in-AP-mode.patch
+	0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch
+	0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
+	0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -597,4 +602,9 @@ a2501faca79851bab1c7dda024f05dd35edf5cdd72499b9b202921d09b47255d2aa82b2cb82f8972
 caf846e985144e0896d799e5f7585bea097e5150745b2d3f39f935c842723a92dc1dc9e31ac372c3c20f4680e93c07450fea4db68558c9c83b40b2811d9b979a  0255-wifi-gen4m-implement-update_mgmt_frame_registrations.patch
 250fbef1e81f8d1bbb780a0bc6cb444f95e87333f8731fdfec8f03bbe957ece264b72476950abcf0b9ad8466ef61618c4e66fe3fe5e9e3ec9358474afc9a8a8e  0256-wifi-gen4m-do-not-reuse-a-stale-PMKID-after-external.patch
 6f001ad9edf9b57793331fe63805c834ff60af5eb2a86c0e470607e9c794ad604e9f317bbcf4f739ccb2ae08845a9e8063ef6e7baf11976b05533c20ad5b070b  0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch
+632e2eda5c22c036dabb15feb7e2d11b58bc83f464273f7e92e4ccdce46f22e5a8d6f3c2eb0e7e7fcb9567413359961ea14dca3415b83ad9dc3eeac1f319be46  0258-wifi-gen4m-register-only-p2p0-at-probe-so-wlan0-can-.patch
+dcbc32b2e4cd28a2a570de7f43aa43def221cbeb9ca02ab32f59e5fc97a174889119ca3a7f4b54ec2d376ec16286f9814a0dddedd58facc4871c774f4e1c9bfd  0259-wifi-gen4m-accept-PSK-SHA256-clients-in-AP-mode.patch
+026b9c50a510bd37cc864144e2a2fe8fbe272ede2069e32450527de8dd354b68dffc83842ed04395c534541db6070f1b2193630785ee03259082665b31dd7e97  0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch
+f5fdc46da2caf81fca348453e0f49be8d0ff4abc08c6afde1e5f735db6b17e7b2848c91c7d39a273a9ffc9f84bc16d6b751f1cca8273e925f61bcbe35488fb2a  0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
+199eeb613d0c333dba3aea8c315e27d647ede68768bc1579a8a31bc34b37020eda6f80782b8f5d46c6b3901fb8f68b4ccc61a4f0774046f62debfb2d6414d4af  0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
 "
