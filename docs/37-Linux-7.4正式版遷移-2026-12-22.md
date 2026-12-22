@@ -126,7 +126,10 @@ USB 插拔（維護者操作，手機上 `plugwatch` 暫時單元每秒記錄 ty
 9 V PD（01:31:51，重接帶 PD 充電的 OTG hub）：hub 提供 5／9／12／15／20 V，手機以 host＋sink 角色協商到 **9 V 2 A**
 （sink-pdos 上限，docs/34），同時當 USB host；電池 89%、31 °C、充電電流約 0.35 A（接近充飽）。
 
-尚待：耳機孔。
+耳機孔：插上後 `Headset Jack` 為 on，PipeWire 自動切到 `HiFi (Headphones, Headset)`；從 Headphones sink 播 440 Hz 2.5 秒＋880 Hz 2.5 秒
+（音量 40%，測完還原 68%），維護者確認左右兩邊都有聲音、順序正確。
+
+**在場測試全部完成**：影片播放、聲音（TailRemote 與實體喇叭）、電源鍵、hub／OTG／充電器／Mac 插拔、9 V PD、耳機孔都通過。
 
 ## 手機清理
 
