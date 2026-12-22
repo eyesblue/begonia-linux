@@ -1,8 +1,16 @@
+# Forked from Alpine (aports master, unchanged apart from versioning) to
+# build against the xorg-server 21.1 of pmaports extra-repos/systemd:
+# Alpine builds it for Xorg 26.1 (input ABI 26, video ABI 28), which Xorg
+# 21.1 refuses to load, so touch and keyboard stop working in Xorg.
+# Same recipe as the ZenFone 5Z port.  Drop when pmOS ships Xorg 26.x.
 # Contributor: Sören Tempel <soeren+alpine@soeren-tempel.net>
 # Maintainer: Natanael Copa <ncopa@alpinelinux.org>
 pkgname=xf86-input-libinput
-pkgver=1.5.0
-pkgrel=90
+_pkgver=1.5.0
+# begonia: the 9999 prefix keeps this fork above the Alpine package, as in
+# the pmaports forks (extra-repos/systemd).
+pkgver=9999$_pkgver
+pkgrel=0
 pkgdesc="X.Org input driver based on libinput"
 url="https://xorg.freedesktop.org"
 arch="all"
@@ -10,7 +18,8 @@ license="MIT"
 depends_dev="libinput-dev xorg-server-dev"
 makedepends="$depends_dev eudev-dev xorgproto"
 subpackages="$pkgname-dev $pkgname-doc"
-source="https://www.x.org/releases/individual/driver/xf86-input-libinput-$pkgver.tar.xz"
+source="https://www.x.org/releases/individual/driver/xf86-input-libinput-$_pkgver.tar.xz"
+builddir="$srcdir/$pkgname-$_pkgver"
 
 build() {
 	./configure \
