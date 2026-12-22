@@ -83,7 +83,7 @@ Redmi Note 8 Pro（begonia，MT6785）跑 Nura（postmarketOS 改名）edge，�
 - **v0.1.3 的 CSOT 映像已實機刷測**（2026-12-13）。
 
 - **Tianma 面板**：驅動與 dts 已做，但沒有實機驗證；也還不能從系統內判斷面板型號（目前做法：先刷 CSOT，黑屏再換 Tianma）。
-- **kernel 跟上 7.4 正式版**：目前是 7.4-rc5；正式版出來後 rebase，流程見 [KERNEL-MIGRATION.md](KERNEL-MIGRATION.md)。
+- **kernel 跟上 7.4 正式版**：2026-12-22 已完成（7.4-r1，未發布），見 [docs/37](../37-Linux-7.4正式版遷移-2026-12-22.md)。
 - **上游化**：自寫補丁中可送上游的（dts、面板驅動、充電相關）尚未送出。
 - **關機充電、相機、指紋、數據機**等：見 [NOT-SUPPORTED.md](NOT-SUPPORTED.md) 的原因與評估。
 - **影片硬體解碼**（v0.1.2 起）：kernel 解碼器＋`temp/libva-v4l2_request`＋`temp/mesa`（Panfrost MTK tiled 修正）＋`device-xiaomi-begonia-mpv`；完整紀錄 [docs/31](../31-影片硬體解碼上機-2026-12-11.md)。兩個 fork 要隨 Alpine 更新重編（見 [RELEASE.md](../RELEASE.md)）；Firefox、GStreamer 的限制見 NS-11。Chromium 的綠畫面由 libva r3 修正（pmaports 分支 `begonia-libva-export`，未發布；YouTube 要擋 AV1）。
@@ -132,6 +132,12 @@ boot 備份 `local/backups/boot-7.4rc5-r13-d38-pre-r14-20261218.img`。
 - 還沒做：預製映像刷測、低電量快充與長時間放電。
 - 已知特性：充到 4.35 V 截止，換算表在此只到約 93%，回報 Full 時直接跳 100%（docs/34）；可在整合 7.4 正式版時調整換算表，未決定。
 - 回到升級前：`local/backups/boot-7.4rc5-r13-pre-upgradetest-20261217.img`。
+
+**手機目前是 kernel 7.4-r1＋device 7-r40**（2026-12-22，未發布；pmaports `begonia-charge` `614666b012`，已合併官方 main `521c93e14c`）：
+- kernel 分支：VM `~/nura/eval/wt-venc` 的 `begonia-7.4.0`（rc5 版本備份在 `begonia-7.4-charge-rc5-backup`）；匯出的補丁 0001～0256 在 VM `~/nura/export/linux-7.4.0`。
+- 已 `apk upgrade` 官方套件 100 個（systemd 263、postmarketos-base 97、boot-deploy 0.25.0-r3 等）；samba 留下 `/etc/samba/smb.conf.apk-new`（預設範本），使用者的 smb.conf 不受影響，不要拿它覆蓋。
+- 自動回歸、重開 20 輪：見 docs/37。待維護者在場測：影音播放、喇叭／耳機、電源鍵關／開螢幕、充電器與 OTG 熱插拔。
+- 回退：能開機時，用 `apk add --allow-untrusted` 裝回 VM 上的 `linux-postmarketos-mediatek-mt6785-7.4_rc5-r18.apk`（會自動刷 boot，Image 與模組一致，ENV-13）。開不了機時，用 fastboot 刷 `local/backups/boot-7.4rc5-r18-d38-pre-740-20261221.img`，但手機上只剩 7.4.0 的模組，開機後要立刻裝回 r18 套件。校正分割區備份：`local/backups/calib-20261221/`。
 
 **維護者自用、不在本 repo 的設定**：遠端桌面等個人設定記在 `local/`（不進 git），交接說明在 `local/HANDOFF-personal-2026-12-16.md`。這些不進 pmaports、不寫進發布文件。
 

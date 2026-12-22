@@ -14,7 +14,7 @@
 | Linux 6.16.4 | 🚫 已取代 | 6.16.4-r3 | 2026-11-30 |
 | `pmbootstrap kconfig check` | ✅ 通過 | 7.4_rc5-r3 | 2026-12-08 19:06 |
 | Rust binder（Waydroid 用） | ✅ 7.4_rc5-r7 起（r6 以前 mmap 一律 EINVAL，見 KMIG-19） | 7.4 `ANDROID_BINDER_IPC_RUST=y`＋補丁 0232 | 2026-12-12 |
-| 7.4 正式版（7.4.0） | ❌ 尚未遷移 | — | — |
+| 7.4 正式版（7.4.0） | ✅ 7.4-r1（實機回歸通過，未發布；docs/37） | rebase `begonia-7.4.0`，256 補丁 | 2026-12-22 |
 
 ## 硬體與驅動
 
@@ -311,7 +311,7 @@
 | 補丁／套件 | kernel 7.4_rc5-r0 config |
 | 上游查證 | pmaports `kconfigcheck.toml`（`>=7.4_rc1` aarch64 waydroid／rust 類別要求 `ANDROID_BINDER_IPC_RUST=y`）、pmOS `linux-postmarketos-mainline` 7.4_rc4 |
 | 驗證 | 回歸表 binder 項為 binderfs（Rust）；`kconfig check` 的 `category:waydroid category:rust` 通過。2026-12-12 實測 Waydroid：r6 的 binder mmap 一律 EINVAL（`CONFIG_SCHEDSTATS=n` 時 bindgen 把 `task_struct` 的 `mm` 放錯位置，Rust-for-Linux issue 1269）；r7 cherry-pick 上游 `db75368a8696`「rust: bindgen: Preserve sched_statistics alignment」（補丁 0232）後 Waydroid 正常。 |
-| 狀態 | 已解決（7.4_rc5-r7，未發布；7.4 正式版 rebase 時確認上游是否已收入，收入就拿掉 0232） |
+| 狀態 | 已解決（7.4_rc5-r7）；7.4 正式版已收入上游 `db75368a8696`，7.4-r0 起拿掉 0232（docs/37） |
 | 原始紀錄 | [docs/29](../29-Linux7.4上機測試-2026-12-07.md) 第二節、[docs/32](../32-Plasma-Mobile與Waydroid-2026-12-12.md) |
 
 ### KMIG-20 7.4 `olddefconfig` 後消失的其他 17 個選項
@@ -405,11 +405,10 @@
 ## 未解決與待確認
 
 - kernel 7.4_rc5-r3 的實機驗證（kconfig 9 項、`MODULE_SIG`）尚未記錄；nftables 防火牆是否實際生效未確認。
-- 7.4.0 正式版尚未遷移；7.4 是否 LTS 未確認。
+- 7.4.0 正式版已遷移（7.4-r1，docs/37）；7.4 是否 LTS 未確認。
 - 7.3 套件未同步 0220～0222（KMIG-13）。
 - 7.4 上未重跑開機畫面交接 100 輪（docs/20 方法）。
 - 7.4 的 `mtk_wdt` 合併後未專門測 panic 重置保留 DRAM；`rtc-mt6397` 合併後的 fastboot 旗標文件未單獨記錄。
-- 0232（Rust binder 修正）是上游 `rust-fixes` 的 backport，v7.4-rc6 尚未收入；rebase 到新版時檢查。
 - 所有補丁都未送上游（KMIG-25）。
 
 ## 接手提示
