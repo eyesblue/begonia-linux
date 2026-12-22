@@ -58,3 +58,24 @@ does not match」，0262 前「RSNXE mismatch」與「did not use H2E」，0260 
 - 手機設定畫面（Phosh／Plasma）的熱點開關。
 - 長時間穩定度、休眠喚醒後的熱點。
 - 已交給 ZenFone（sdm845）那邊的對話接手測試。
+
+## 熱點 DNS（2026-12-22 晚，未定案）
+
+ZenFone（z01r）那邊發現：NM 熱點的 dnsmasq 2.93 轉送到 resolved stub（127.0.0.53）時，
+上游對 DS／DNSKEY／RRSIG 回 REFUSED，dnsmasq 走 UDP 就不回覆客戶端。客戶端若用
+systemd-resolved 且 DNSSEC=allow-downgrade（pmOS 預設），所有查詢都會逾時。
+上游方面沒有找到 pmOS、NM、dnsmasq 對應的修正，只有相關回報 Ubuntu LP#1920781。
+
+z01r 的修法是兩個設定檔：`resolved.conf.d` 加 `DNSStubListenerExtra=10.42.0.1`，
+`dnsmasq-shared.d` 加 `port=0` 與 `dhcp-option=option:dns-server,0.0.0.0`，讓 resolved 直接回答熱點客戶端。
+
+begonia 上的驗證：
+
+- 熱點端：套用後 dnsmasq 顯示「DNS disabled」，10.42.0.1:53 改由 resolved 監聽，
+  DHCP 正常，A 查詢 3 ms 回應，防火牆（`51_hotspot.nft` 已放行 wlan* 的 53／67 埠）不用改。
+- 無法驗證的部分：begonia 開熱點時沒有其他上游網路（`ap0` 已移除，又沒接 USB 或 OTG 網路），
+  所以「上游回 REFUSED 能否立刻轉回」在 begonia 上測不到。
+- **發現副作用**：裝了 `DNSStubListenerExtra=10.42.0.1` 的裝置，連任何 NM 熱點當客戶端時
+  （DNS 都是 10.42.0.1），resolved 會回「Configured DNS server loops back to us」，所有查詢立刻失敗。
+  resolved 以 freebind 一直監聽這個位址，熱點沒開也一樣。已回報 z01r 那邊改做法，
+  begonia 暫不採用，測試用設定已移除。
