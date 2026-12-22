@@ -1,0 +1,174 @@
+From 5c43e0c49bfba7f281ff9df36c1f6af0e0f09bca Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Tue, 22 Dec 2026 14:05:37 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: fix two gen4m kCFI type
+ mismatches (7.4-r2)
+
+0257: the AP SA Query timer was armed with rsnApStartSaQueryTimer() cast
+to PFN_MGMT_TIMEOUT_FUNC (one argument more), and the OID_PNP_SET_POWER
+handler was called through PFN_OID_HANDLER_FUNC_REQ while taking
+GLUE_INFO *.  With CONFIG_CFI=y both indirect calls trap.
+
+Verified on the built module: r1 rsnApStartSaQueryTimer kcfi 0x8da5ed5f
+vs timer call site 0x632d05cd; r2 wrapper 0x632d05cd.  OID handler r1
+0x57f23725, r2 0x07d42c80 = call site.  The two
+-Wcast-function-type-strict warnings are gone, no new warnings.
+
+Upstream: gen4m is not in mainline; no fix found in MediaTek sources
+reachable online (not confirmed for newer MediaTek releases).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ix-two-kCFI-function-type-mismatches.patch | 112 ++++++++++++++++++
+ .../APKBUILD                                  |   4 +-
+ 2 files changed, 115 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch
+new file mode 100644
+index 0000000000..bf4c864854
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch
+@@ -0,0 +1,112 @@
++From 084d54d95ef5dfa8a2721797171b229c8a853575 Mon Sep 17 00:00:00 2001
++From: Eyes Blue <dev@redmi-nura>
++Date: Tue, 22 Dec 2026 13:05:19 +0800
++Subject: [PATCH] wifi: gen4m: fix two kCFI function type mismatches
++
++The kernel is built with CONFIG_CFI=y (not permissive), so an indirect
++call through a function pointer of a different type traps.  The clang
++warning -Wcast-function-type-strict lists 31 such casts in gen4m; two
++of them are called through the wrong type:
++
++- rsnApStartSaQuery() arms the SA Query timer with
++  rsnApStartSaQueryTimer(ADAPTER *, STA_RECORD *, unsigned long) cast
++  to PFN_MGMT_TIMEOUT_FUNC (ADAPTER *, unsigned long).  In AP mode with
++  PMF (every WPA3 hotspot), a client that sends a new association
++  request while still associated starts the SA Query, and the timer
++  callback traps.  Arm the timer with a wrapper of the right type; the
++  timer parameter is the STA record, as the old call passed it.
++
++- OID_PNP_SET_POWER is an ENUM_OID_GLUE_EXTENSION entry, called directly
++  through PFN_OID_HANDLER_FUNC_REQ (void *, ...), while its handler took
++  GLUE_INFO *.  Give the handler the table type.  It is only reachable
++  through the private wext ioctl and does nothing besides its asserts.
++
++The other casts in the OID table (ENUM_OID_DRIVER_CORE) are cast back
++to PFN_OID_HANDLER_FUNC before the call and match the handlers; the
++other timer callbacks have the PFN_MGMT_TIMEOUT_FUNC type.
++
++Searched: no fix found in mainline (gen4m is not upstream) or in the
++MediaTek gen4m/mt7668 sources reachable online; not confirmed whether
++newer MediaTek releases changed these.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../mediatek/connectivity/wlan/gen4m/mgmt/rsn.c    | 14 +++++++++++++-
++ .../wlan/gen4m/os/linux/gl_wext_priv.c             | 10 ++++------
++ 2 files changed, 17 insertions(+), 7 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
++index b265f17daab..c3d64fec49d 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
++@@ -3205,6 +3205,18 @@ void rsnApStartSaQueryTimer(IN struct ADAPTER *prAdapter,
++ 
++ }
++ 
+++/*
+++ * Timer callback with the PFN_MGMT_TIMEOUT_FUNC signature.  The timer used to
+++ * be armed with rsnApStartSaQueryTimer() cast to that type, which has an extra
+++ * STA_RECORD argument; with kCFI the indirect call through the mismatched type
+++ * traps.  The timer parameter is the STA record, as before.
+++ */
+++static void rsnApSaQueryTimeout(IN struct ADAPTER *prAdapter,
+++				IN unsigned long ulParamPtr)
+++{
+++	rsnApStartSaQueryTimer(prAdapter, (struct STA_RECORD *)ulParamPtr, 0);
+++}
+++
++ /*----------------------------------------------------------------------------*/
++ /*!
++  *
++@@ -3225,7 +3237,7 @@ void rsnApStartSaQuery(IN struct ADAPTER *prAdapter,
++ 				  &prStaRec->rPmfCfg.rSAQueryTimer);
++ 		cnmTimerInitTimer(prAdapter,
++ 			  &prStaRec->rPmfCfg.rSAQueryTimer,
++-			  (PFN_MGMT_TIMEOUT_FUNC)rsnApStartSaQueryTimer,
+++			  rsnApSaQueryTimeout,
++ 			  (unsigned long) prStaRec);
++ 
++ 		if (prStaRec->rPmfCfg.u4SAQueryCount == 0)
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext_priv.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext_priv.c
++index a7bd735b53c..c2db4ec10b5 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext_priv.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext_priv.c
++@@ -147,8 +147,7 @@ reqExtSetConfiguration(IN struct GLUE_INFO *prGlueInfo,
++ #endif
++ 
++ static uint32_t
++-reqExtSetAcpiDevicePowerState(IN struct GLUE_INFO
++-			      *prGlueInfo,
+++reqExtSetAcpiDevicePowerState(IN void *pvGlueInfo,
++ 			      IN void *pvSetBuffer, IN uint32_t u4SetBufferLen,
++ 			      OUT uint32_t *pu4SetInfoLen);
++ 
++@@ -218,7 +217,7 @@ static struct WLAN_REQ_ENTRY arWlanOidReqTable[] = {
++ 		TRUE, FALSE, ENUM_OID_GLUE_EXTENSION,
++ 		sizeof(enum PARAM_DEVICE_POWER_STATE),
++ 		NULL,
++-		(PFN_OID_HANDLER_FUNC_REQ) reqExtSetAcpiDevicePowerState
+++		reqExtSetAcpiDevicePowerState
++ 	}
++ 	,
++ 
++@@ -2775,14 +2774,13 @@ reqExtSetConfiguration(IN struct GLUE_INFO *prGlueInfo,
++  */
++ /*----------------------------------------------------------------------------*/
++ static uint32_t
++-reqExtSetAcpiDevicePowerState(IN struct GLUE_INFO
++-			      *prGlueInfo,
+++reqExtSetAcpiDevicePowerState(IN void *pvGlueInfo,
++ 			      IN void *pvSetBuffer, IN uint32_t u4SetBufferLen,
++ 			      OUT uint32_t *pu4SetInfoLen)
++ {
++ 	uint32_t rStatus = WLAN_STATUS_SUCCESS;
++ 
++-	ASSERT(prGlueInfo);
+++	ASSERT(pvGlueInfo);
++ 	ASSERT(pvSetBuffer);
++ 	ASSERT(pu4SetInfoLen);
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 9f4705d4fc..e27cbdd20a 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4
+-pkgrel=1
++pkgrel=2
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -303,6 +303,7 @@ source="
+ 	0254-wifi-gen4m-accept-SAE-connect-requests-from-upstream.patch
+ 	0255-wifi-gen4m-implement-update_mgmt_frame_registrations.patch
+ 	0256-wifi-gen4m-do-not-reuse-a-stale-PMKID-after-external.patch
++	0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -595,4 +596,5 @@ a2501faca79851bab1c7dda024f05dd35edf5cdd72499b9b202921d09b47255d2aa82b2cb82f8972
+ 74351831d66ac60bcd043e36b77160ae6b2cfd10133fb182b451f539c0202521b8c0192b9d3ec564c40aadbc9b3abc002783d4060eb592c54071a3d07092222a  0254-wifi-gen4m-accept-SAE-connect-requests-from-upstream.patch
+ caf846e985144e0896d799e5f7585bea097e5150745b2d3f39f935c842723a92dc1dc9e31ac372c3c20f4680e93c07450fea4db68558c9c83b40b2811d9b979a  0255-wifi-gen4m-implement-update_mgmt_frame_registrations.patch
+ 250fbef1e81f8d1bbb780a0bc6cb444f95e87333f8731fdfec8f03bbe957ece264b72476950abcf0b9ad8466ef61618c4e66fe3fe5e9e3ec9358474afc9a8a8e  0256-wifi-gen4m-do-not-reuse-a-stale-PMKID-after-external.patch
++6f001ad9edf9b57793331fe63805c834ff60af5eb2a86c0e470607e9c794ad604e9f317bbcf4f739ccb2ae08845a9e8063ef6e7baf11976b05533c20ad5b070b  0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch
+ "
+-- 
+2.43.0
+
