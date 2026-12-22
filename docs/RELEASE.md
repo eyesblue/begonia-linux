@@ -45,6 +45,15 @@ git commit                               # 訊息寫明：改了什麼、查過�
 
 先備份手機 `boot` 分割區到 `local/backups/`，再用 `apk add` 安裝新套件、重開驗證。驗證結果寫進 `docs/` 的紀錄。
 
+#### 介面相容性檢查（每次發布前必做）
+
+apk 只檢查套件名稱與 `so:` 相依，看不出外掛 ABI（2026-12-22 Xorg 21.1 與 Alpine 重編的 xf86 驅動不相容就是這樣漏掉的，見 [docs/38](38-驅動與系統介面全面檢查-2026-12-22.md)）。發布前：
+
+1. 取 pmOS systemd、pmOS、Alpine main／community／testing 與本次 begonia 套件庫的 `aarch64/APKINDEX.tar.gz`，各解到一個子目錄（Alpine 的目錄名以 `alpine-` 開頭），執行 `tools/release/check-fork-abi.py <目錄>`。
+2. 列出的每個落後 fork：比對共用函式庫匯出的符號（`llvm-readelf --dyn-syms`）；有外掛 ABI 的，讀外掛宣告的版本（Xorg 用 `tools/release/xorg-module-abi.py`）。
+3. 有改 kernel 時：比對這次與上次建置的編譯警告（去掉行號），不得新增 `-Wcast-function-type-strict`（我們開了 kCFI）；原廠模組引用的符號要對照上游標頭差異。
+4. 結果與結論寫進該版的 `docs/` 紀錄；有不相容就先修，或在發布說明列為已知問題。
+
 ### 3. 匯出補丁與同步配方（Mac）
 
 ```sh
