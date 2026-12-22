@@ -1,0 +1,352 @@
+From 652b172bbc35e7944c30748ceeb065e9d11ad675 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Tue, 22 Dec 2026 16:31:58 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: make NetworkManager
+ hotspots work (7.4-r3)
+
+gen4m patches 0258-0262: register only p2p0 at probe so wlan0 can
+switch to AP mode, accept PSK-SHA256 clients, hand SAE authentication
+to wpa_supplicant/hostapd in WPA2/WPA3 transition mode, and advertise
+the RSN and RSNXE elements that wpa_supplicant/hostapd configure.
+
+Upstream sources searched: mainline Linux has no gen4m driver;
+mainline cfg80211 drivers switch one netdev between station and AP,
+and mac80211 drivers advertise hostapd's beacon elements verbatim,
+which these patches follow.  pmaports has no other gen4m device, and
+mt6785-mainline has no hotspot handling.
+
+Tested on begonia with a ZenFone 5Z client: nmcli dev wifi hotspot
+on wlan0, WPA3-SAE and WPA2-PSK clients connect, get DHCP and ping;
+wlan0 returns to station mode afterwards; no CFI reports.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...ter-only-p2p0-at-probe-so-wlan0-can-.patch | 41 ++++++++
+ ...accept-PSK-SHA256-clients-in-AP-mode.patch | 34 +++++++
+ ...SAE-authentication-to-hostapd-in-tra.patch | 41 ++++++++
+ ...tise-hostapd-s-RSN-element-in-AP-mod.patch | 35 +++++++
+ ...advertise-hostapd-s-RSNXE-in-AP-mode.patch | 97 +++++++++++++++++++
+ .../APKBUILD                                  | 12 ++-
+ 6 files changed, 259 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0258-wifi-gen4m-register-only-p2p0-at-probe-so-wlan0-can-.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0259-wifi-gen4m-accept-PSK-SHA256-clients-in-AP-mode.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0258-wifi-gen4m-register-only-p2p0-at-probe-so-wlan0-can-.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0258-wifi-gen4m-register-only-p2p0-at-probe-so-wlan0-can-.patch
+new file mode 100644
+index 0000000000..0a388cd799
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0258-wifi-gen4m-register-only-p2p0-at-probe-so-wlan0-can-.patch
+@@ -0,0 +1,41 @@
++From 964c26a23ec47c5856e05c658f1ddc0987ad1911 Mon Sep 17 00:00:00 2001
++From: Eyes Blue <dev@redmi-nura>
++Date: Tue, 22 Dec 2026 14:16:33 +0800
++Subject: [PATCH 258/259] wifi: gen4m: register only p2p0 at probe so wlan0 can
++ become an AP
++
++The begonia build started gen4m in RUNNING_P2P_AP_MODE (3), which
++registers p2p0 and ap0 at probe.  That takes both P2P-like slots
++(KAL_P2P_NUM is 2), so mtk_cfg80211_change_iface() refuses to turn
++wlan0 into an AP ("resource invalid", -EFAULT), and NetworkManager's
++hotspot, which switches the Wi-Fi device to AP mode as on any other
++Linux driver, fails with "Failed to start AP functionality".
++
++ap0 is the Android SoftAP netdev; nothing on Linux starts it, and
++NetworkManager keeps it unmanaged on begonia (managing it made NM try
++to join networks through it).  Start in RUNNING_P2P_MODE (0), the
++gen4m default when CFG_DRIVER_INITIAL_RUNNING_MODE is unset: only p2p0
++is registered, and wlan0 keeps a free slot for STA <-> AP switching
++through cfg80211.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile b/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile
++index 4a4550a08d6..cfd4e683ec6 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile
++@@ -30,7 +30,7 @@ ccflags-y += -DWLAN_INCLUDE_PROC
++ ccflags-y += -DCFG_SUPPORT_AGPS_ASSIST=0
++ ccflags-y += -DCFG_SUPPORT_TSF_USING_BOOTTIME=1
++ ccflags-y += -DARP_MONITER_ENABLE=1
++-ccflags-y += -DCFG_DRIVER_INITIAL_RUNNING_MODE=3
+++ccflags-y += -DCFG_DRIVER_INITIAL_RUNNING_MODE=0
++ ccflags-y += -DDBG=0
++ 
++ # CONNAC1 => CONNAC2X off, 11AX off, TWT off
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0259-wifi-gen4m-accept-PSK-SHA256-clients-in-AP-mode.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0259-wifi-gen4m-accept-PSK-SHA256-clients-in-AP-mode.patch
+new file mode 100644
+index 0000000000..0a5cdb9181
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0259-wifi-gen4m-accept-PSK-SHA256-clients-in-AP-mode.patch
+@@ -0,0 +1,34 @@
++From ca3ef349eedbfffc06ae35580f2c6bd684eb5c98 Mon Sep 17 00:00:00 2001
++From: Eyes Blue <dev@redmi-nura>
++Date: Tue, 22 Dec 2026 14:16:34 +0800
++Subject: [PATCH 259/259] wifi: gen4m: accept PSK-SHA256 clients in AP mode
++
++rsnParserCheckForRSNCCMPPSK() rejects every AKM but PSK and SAE with
++status 43 (invalid AKMP).  hostapd and wpa_supplicant (NetworkManager
++hotspots use "WPA-PSK WPA-PSK-SHA256 SAE") advertise PSK-SHA256, and
++clients that prefer it, such as wpa_supplicant with PMF, could not
++join.  The same function already records PSK-SHA256 for PMF (fgSha256)
++a few lines later, and the 4-way handshake runs in hostapd or
++wpa_supplicant, so accept it.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c | 2 ++
++ 1 file changed, 2 insertions(+)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
++index c3d64fec49d..595a06c6d65 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
++@@ -1907,6 +1907,8 @@ void rsnParserCheckForRSNCCMPPSK(struct ADAPTER *prAdapter,
++ 
++ 		if ((rRsnIe.u4AuthKeyMgtSuiteCount != 1)
++ 			|| ((rRsnIe.au4AuthKeyMgtSuite[0] != RSN_AKM_SUITE_PSK)
+++			&& (rRsnIe.au4AuthKeyMgtSuite[0] !=
+++			    RSN_AKM_SUITE_PSK_SHA256)
++ #if CFG_SUPPORT_SOFTAP_WPA3
++ 			&& (rRsnIe.au4AuthKeyMgtSuite[0] != RSN_AKM_SUITE_SAE)
++ #endif
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch
+new file mode 100644
+index 0000000000..73ea7f27b6
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch
+@@ -0,0 +1,41 @@
++From 4c52aac26ec1db57785efc37476141962ae854d0 Mon Sep 17 00:00:00 2001
++From: Eyes Blue <dev@redmi-nura>
++Date: Tue, 22 Dec 2026 14:55:39 +0800
++Subject: [PATCH 260/261] wifi: gen4m: hand SAE authentication to hostapd in
++ transition mode
++
++In AP mode the driver forwards authentication frames to hostapd only
++when the BSS-wide AKM is SAE.  With a WPA2/WPA3 transition network
++(hostapd "WPA-PSK WPA-PSK-SHA256 SAE", which NetworkManager hotspots
++use) the BSS AKM is PSK or PSK-SHA256, so the driver answered a
++client's SAE commit itself with an Open System style sequence-2 frame.
++The client took it as an SAE confirm, hostapd never saw the exchange,
++and the connection timed out.  Also forward when the frame itself uses
++the SAE algorithm.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c    | 6 +++++-
++ 1 file changed, 5 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c
++index 549d9452447..0c131015fcb 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c
++@@ -479,8 +479,12 @@ void aaaFsmRunEventRxAuth(IN struct ADAPTER *prAdapter,
++ 			ASSERT(!(u2StatusCode == STATUS_CODE_SUCCESSFUL));
++ 		}
++ 
+++		/* SAE runs in hostapd.  In WPA2/WPA3 transition mode the
+++		 * BSS-wide AKM is not SAE, so also check the frame itself.
+++		 */
++ 		if (prBssInfo->u4RsnSelectedAKMSuite ==
++-			RSN_AKM_SUITE_SAE) {
+++			RSN_AKM_SUITE_SAE ||
+++		    prAuthFrame->u2AuthAlgNum == AUTH_ALGORITHM_NUM_SAE) {
++ 			kalP2PIndicateRxMgmtFrame(
++ 				prAdapter->prGlueInfo,
++ 				prSwRfb,
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
+new file mode 100644
+index 0000000000..fe0650ec1a
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
+@@ -0,0 +1,35 @@
++From 9754ec66f0ca758d0dee18b1269ae7efcef636e5 Mon Sep 17 00:00:00 2001
++From: Eyes Blue <dev@redmi-nura>
++Date: Tue, 22 Dec 2026 14:55:40 +0800
++Subject: [PATCH 261/261] wifi: gen4m: advertise hostapd's RSN element in AP
++ mode
++
++With PMF, the driver rebuilt the beacon and probe response RSN element
++from the single AKM it selected, while hostapd sent EAPOL-Key message
++3/4 with its full RSN element.  A NetworkManager hotspot (PSK,
++PSK-SHA256 and SAE) thus beaconed only PSK-SHA256, and clients
++disconnected with "IE in 3/4 msg does not match" (reason 17).  The
++driver already has the ReuseRSNIE switch, which copies the element
++hostapd passes in start_ap, as mac80211 drivers do; default it to on.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
++index 8e8c63962cb..3b1abb27ba7 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
++@@ -7711,7 +7711,7 @@ void wlanInitFeatureOption(IN struct ADAPTER *prAdapter)
++ 
++ 	prWifiVar->fgReuseRSNIE = (uint32_t) wlanCfgGetUint32(
++ 			prAdapter, "ReuseRSNIE",
++-			FEATURE_DISABLED);
+++			FEATURE_ENABLED);
++ 
++ #if CFG_MTK_MCIF_WIFI_SUPPORT
++ 	wlanCfgSetUint32(prAdapter, "MddpSupport", FEATURE_ENABLED);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
+new file mode 100644
+index 0000000000..3035cb5bc9
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
+@@ -0,0 +1,97 @@
++From 5647f43bb9fba42060a26ca3483d3910aff0867f Mon Sep 17 00:00:00 2001
++From: Eyes Blue <dev@redmi-nura>
++Date: Tue, 22 Dec 2026 15:43:26 +0800
++Subject: [PATCH] wifi: gen4m: advertise hostapd's RSNXE in AP mode
++
++hostapd and wpa_supplicant's AP mode send the RSN Extension element
++(SAE hash-to-element support) in EAPOL-Key message 3/4, but the driver
++builds beacons and probe responses itself and drops every element it
++does not parse, RSNXE included.  WPA2 clients then disconnected with
++"RSNXE mismatch between Beacon/ProbeResp and EAPOL-Key msg 3/4"
++(reason 17), and SAE clients, not seeing H2E advertised, used
++hunting-and-pecking, which hostapd rejects as a downgrade ("indicates
++support for SAE H2E, but did not use it").
++
++Keep the RSNXE from the beacon hostapd passes in start_ap and emit it
++right after the reused RSN element, within that element's existing
++frame-length budget.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../connectivity/wlan/gen4m/include/nic/p2p.h      |  4 ++++
++ .../connectivity/wlan/gen4m/mgmt/p2p_func.c        | 11 +++++++++++
++ .../mediatek/connectivity/wlan/gen4m/mgmt/rsn.c    | 14 ++++++++++++++
++ 3 files changed, 29 insertions(+)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/p2p.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/p2p.h
++index b6ab98acfb4..a740e7af54e 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/p2p.h
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/p2p.h
++@@ -376,6 +376,10 @@ struct P2P_SPECIFIC_BSS_INFO {
++ 
++ 	uint16_t u2RsnIeLen;
++ 	uint8_t aucRsnIeBuffer[ELEM_HDR_LEN + ELEM_MAX_LEN_RSN];
+++
+++	/* RSN Extension element (244) from hostapd, sent with the RSN IE */
+++	uint16_t u2RsnxeIeLen;
+++	uint8_t aucRsnxeIeBuffer[ELEM_HDR_LEN + 8];
++ };
++ 
++ struct P2P_QUEUED_ACTION_FRAME {
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c
++index ff5cfecaed0..fafc0db5693 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c
++@@ -3730,6 +3730,7 @@ p2pFuncParseBeaconContent(IN struct ADAPTER *prAdapter,
++ 		prP2pSpecificBssInfo->u2AttributeLen = 0;
++ 		prP2pSpecificBssInfo->u2WpaIeLen = 0;
++ 		prP2pSpecificBssInfo->u2RsnIeLen = 0;
+++		prP2pSpecificBssInfo->u2RsnxeIeLen = 0;
++ 
++ 		ASSERT_BREAK(pucIEInfo != NULL);
++ 
++@@ -4183,6 +4184,16 @@ p2pFuncParseBeaconContent(IN struct ADAPTER *prAdapter,
++ 						PHY_TYPE_SET_802_11AX;
++ 				break;
++ #endif
+++			case 244:	/* RSN Extension (RSNXE) */
+++				if (IE_SIZE(pucIE) <= sizeof(
+++				    prP2pSpecificBssInfo->aucRsnxeIeBuffer)) {
+++					kalMemCopy(prP2pSpecificBssInfo
+++						->aucRsnxeIeBuffer,
+++						pucIE, IE_SIZE(pucIE));
+++					prP2pSpecificBssInfo->u2RsnxeIeLen =
+++						IE_SIZE(pucIE);
+++				}
+++				break;
++ 			default:
++ 				DBGLOG(P2P, TRACE,
++ 					"Unprocessed element ID:%d\n",
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
++index 595a06c6d65..f35e74cd46b 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
++@@ -1460,6 +1460,20 @@ uint32_t _addRSNIE_impl(IN struct ADAPTER *prAdapter,
++ 			prP2pSpecBssInfo->u2RsnIeLen);
++ 		prMsduInfo->u2FrameLength += prP2pSpecBssInfo->u2RsnIeLen;
++ 
+++		/* hostapd puts RSNXE in EAPOL-Key 3/4 too; the beacon and
+++		 * probe response must carry it, within the RSN IE budget.
+++		 */
+++		if (prP2pSpecBssInfo->u2RsnxeIeLen &&
+++		    prP2pSpecBssInfo->u2RsnIeLen +
+++		    prP2pSpecBssInfo->u2RsnxeIeLen <=
+++		    ELEM_HDR_LEN + ELEM_MAX_LEN_RSN) {
+++			kalMemCopy(pucBuffer + prP2pSpecBssInfo->u2RsnIeLen,
+++				prP2pSpecBssInfo->aucRsnxeIeBuffer,
+++				prP2pSpecBssInfo->u2RsnxeIeLen);
+++			prMsduInfo->u2FrameLength +=
+++				prP2pSpecBssInfo->u2RsnxeIeLen;
+++		}
+++
++ 		DBGLOG(RSN, INFO,
++ 			"Keep supplicant RSN IE content w/o update\n");
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index e27cbdd20a..c3f5521984 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4
+-pkgrel=2
++pkgrel=3
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -304,6 +304,11 @@ source="
+ 	0255-wifi-gen4m-implement-update_mgmt_frame_registrations.patch
+ 	0256-wifi-gen4m-do-not-reuse-a-stale-PMKID-after-external.patch
+ 	0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch
++	0258-wifi-gen4m-register-only-p2p0-at-probe-so-wlan0-can-.patch
++	0259-wifi-gen4m-accept-PSK-SHA256-clients-in-AP-mode.patch
++	0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch
++	0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
++	0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -597,4 +602,9 @@ a2501faca79851bab1c7dda024f05dd35edf5cdd72499b9b202921d09b47255d2aa82b2cb82f8972
+ caf846e985144e0896d799e5f7585bea097e5150745b2d3f39f935c842723a92dc1dc9e31ac372c3c20f4680e93c07450fea4db68558c9c83b40b2811d9b979a  0255-wifi-gen4m-implement-update_mgmt_frame_registrations.patch
+ 250fbef1e81f8d1bbb780a0bc6cb444f95e87333f8731fdfec8f03bbe957ece264b72476950abcf0b9ad8466ef61618c4e66fe3fe5e9e3ec9358474afc9a8a8e  0256-wifi-gen4m-do-not-reuse-a-stale-PMKID-after-external.patch
+ 6f001ad9edf9b57793331fe63805c834ff60af5eb2a86c0e470607e9c794ad604e9f317bbcf4f739ccb2ae08845a9e8063ef6e7baf11976b05533c20ad5b070b  0257-wifi-gen4m-fix-two-kCFI-function-type-mismatches.patch
++632e2eda5c22c036dabb15feb7e2d11b58bc83f464273f7e92e4ccdce46f22e5a8d6f3c2eb0e7e7fcb9567413359961ea14dca3415b83ad9dc3eeac1f319be46  0258-wifi-gen4m-register-only-p2p0-at-probe-so-wlan0-can-.patch
++dcbc32b2e4cd28a2a570de7f43aa43def221cbeb9ca02ab32f59e5fc97a174889119ca3a7f4b54ec2d376ec16286f9814a0dddedd58facc4871c774f4e1c9bfd  0259-wifi-gen4m-accept-PSK-SHA256-clients-in-AP-mode.patch
++026b9c50a510bd37cc864144e2a2fe8fbe272ede2069e32450527de8dd354b68dffc83842ed04395c534541db6070f1b2193630785ee03259082665b31dd7e97  0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch
++f5fdc46da2caf81fca348453e0f49be8d0ff4abc08c6afde1e5f735db6b17e7b2848c91c7d39a273a9ffc9f84bc16d6b751f1cca8273e925f61bcbe35488fb2a  0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
++199eeb613d0c333dba3aea8c315e27d647ede68768bc1579a8a31bc34b37020eda6f80782b8f5d46c6b3901fb8f68b4ccc61a4f0774046f62debfb2d6414d4af  0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
+ "
+-- 
+2.43.0
+
