@@ -1,0 +1,97 @@
+From 5647f43bb9fba42060a26ca3483d3910aff0867f Mon Sep 17 00:00:00 2001
+From: Eyes Blue <dev@redmi-nura>
+Date: Tue, 22 Dec 2026 15:43:26 +0800
+Subject: [PATCH] wifi: gen4m: advertise hostapd's RSNXE in AP mode
+
+hostapd and wpa_supplicant's AP mode send the RSN Extension element
+(SAE hash-to-element support) in EAPOL-Key message 3/4, but the driver
+builds beacons and probe responses itself and drops every element it
+does not parse, RSNXE included.  WPA2 clients then disconnected with
+"RSNXE mismatch between Beacon/ProbeResp and EAPOL-Key msg 3/4"
+(reason 17), and SAE clients, not seeing H2E advertised, used
+hunting-and-pecking, which hostapd rejects as a downgrade ("indicates
+support for SAE H2E, but did not use it").
+
+Keep the RSNXE from the beacon hostapd passes in start_ap and emit it
+right after the reused RSN element, within that element's existing
+frame-length budget.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../connectivity/wlan/gen4m/include/nic/p2p.h      |  4 ++++
+ .../connectivity/wlan/gen4m/mgmt/p2p_func.c        | 11 +++++++++++
+ .../mediatek/connectivity/wlan/gen4m/mgmt/rsn.c    | 14 ++++++++++++++
+ 3 files changed, 29 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/p2p.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/p2p.h
+index b6ab98acfb4..a740e7af54e 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/p2p.h
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/p2p.h
+@@ -376,6 +376,10 @@ struct P2P_SPECIFIC_BSS_INFO {
+ 
+ 	uint16_t u2RsnIeLen;
+ 	uint8_t aucRsnIeBuffer[ELEM_HDR_LEN + ELEM_MAX_LEN_RSN];
++
++	/* RSN Extension element (244) from hostapd, sent with the RSN IE */
++	uint16_t u2RsnxeIeLen;
++	uint8_t aucRsnxeIeBuffer[ELEM_HDR_LEN + 8];
+ };
+ 
+ struct P2P_QUEUED_ACTION_FRAME {
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c
+index ff5cfecaed0..fafc0db5693 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c
+@@ -3730,6 +3730,7 @@ p2pFuncParseBeaconContent(IN struct ADAPTER *prAdapter,
+ 		prP2pSpecificBssInfo->u2AttributeLen = 0;
+ 		prP2pSpecificBssInfo->u2WpaIeLen = 0;
+ 		prP2pSpecificBssInfo->u2RsnIeLen = 0;
++		prP2pSpecificBssInfo->u2RsnxeIeLen = 0;
+ 
+ 		ASSERT_BREAK(pucIEInfo != NULL);
+ 
+@@ -4183,6 +4184,16 @@ p2pFuncParseBeaconContent(IN struct ADAPTER *prAdapter,
+ 						PHY_TYPE_SET_802_11AX;
+ 				break;
+ #endif
++			case 244:	/* RSN Extension (RSNXE) */
++				if (IE_SIZE(pucIE) <= sizeof(
++				    prP2pSpecificBssInfo->aucRsnxeIeBuffer)) {
++					kalMemCopy(prP2pSpecificBssInfo
++						->aucRsnxeIeBuffer,
++						pucIE, IE_SIZE(pucIE));
++					prP2pSpecificBssInfo->u2RsnxeIeLen =
++						IE_SIZE(pucIE);
++				}
++				break;
+ 			default:
+ 				DBGLOG(P2P, TRACE,
+ 					"Unprocessed element ID:%d\n",
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
+index 595a06c6d65..f35e74cd46b 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rsn.c
+@@ -1460,6 +1460,20 @@ uint32_t _addRSNIE_impl(IN struct ADAPTER *prAdapter,
+ 			prP2pSpecBssInfo->u2RsnIeLen);
+ 		prMsduInfo->u2FrameLength += prP2pSpecBssInfo->u2RsnIeLen;
+ 
++		/* hostapd puts RSNXE in EAPOL-Key 3/4 too; the beacon and
++		 * probe response must carry it, within the RSN IE budget.
++		 */
++		if (prP2pSpecBssInfo->u2RsnxeIeLen &&
++		    prP2pSpecBssInfo->u2RsnIeLen +
++		    prP2pSpecBssInfo->u2RsnxeIeLen <=
++		    ELEM_HDR_LEN + ELEM_MAX_LEN_RSN) {
++			kalMemCopy(pucBuffer + prP2pSpecBssInfo->u2RsnIeLen,
++				prP2pSpecBssInfo->aucRsnxeIeBuffer,
++				prP2pSpecBssInfo->u2RsnxeIeLen);
++			prMsduInfo->u2FrameLength +=
++				prP2pSpecBssInfo->u2RsnxeIeLen;
++		}
++
+ 		DBGLOG(RSN, INFO,
+ 			"Keep supplicant RSN IE content w/o update\n");
+ 
+-- 
+2.43.0
+

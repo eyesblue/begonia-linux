@@ -1,0 +1,41 @@
+From 4c52aac26ec1db57785efc37476141962ae854d0 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <dev@redmi-nura>
+Date: Tue, 22 Dec 2026 14:55:39 +0800
+Subject: [PATCH 260/261] wifi: gen4m: hand SAE authentication to hostapd in
+ transition mode
+
+In AP mode the driver forwards authentication frames to hostapd only
+when the BSS-wide AKM is SAE.  With a WPA2/WPA3 transition network
+(hostapd "WPA-PSK WPA-PSK-SHA256 SAE", which NetworkManager hotspots
+use) the BSS AKM is PSK or PSK-SHA256, so the driver answered a
+client's SAE commit itself with an Open System style sequence-2 frame.
+The client took it as an SAE confirm, hostapd never saw the exchange,
+and the connection timed out.  Also forward when the frame itself uses
+the SAE algorithm.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c    | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c
+index 549d9452447..0c131015fcb 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/aaa_fsm.c
+@@ -479,8 +479,12 @@ void aaaFsmRunEventRxAuth(IN struct ADAPTER *prAdapter,
+ 			ASSERT(!(u2StatusCode == STATUS_CODE_SUCCESSFUL));
+ 		}
+ 
++		/* SAE runs in hostapd.  In WPA2/WPA3 transition mode the
++		 * BSS-wide AKM is not SAE, so also check the frame itself.
++		 */
+ 		if (prBssInfo->u4RsnSelectedAKMSuite ==
+-			RSN_AKM_SUITE_SAE) {
++			RSN_AKM_SUITE_SAE ||
++		    prAuthFrame->u2AuthAlgNum == AUTH_ALGORITHM_NUM_SAE) {
+ 			kalP2PIndicateRxMgmtFrame(
+ 				prAdapter->prGlueInfo,
+ 				prSwRfb,
+-- 
+2.43.0
+

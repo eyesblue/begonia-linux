@@ -1,0 +1,41 @@
+From 964c26a23ec47c5856e05c658f1ddc0987ad1911 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <dev@redmi-nura>
+Date: Tue, 22 Dec 2026 14:16:33 +0800
+Subject: [PATCH 258/259] wifi: gen4m: register only p2p0 at probe so wlan0 can
+ become an AP
+
+The begonia build started gen4m in RUNNING_P2P_AP_MODE (3), which
+registers p2p0 and ap0 at probe.  That takes both P2P-like slots
+(KAL_P2P_NUM is 2), so mtk_cfg80211_change_iface() refuses to turn
+wlan0 into an AP ("resource invalid", -EFAULT), and NetworkManager's
+hotspot, which switches the Wi-Fi device to AP mode as on any other
+Linux driver, fails with "Failed to start AP functionality".
+
+ap0 is the Android SoftAP netdev; nothing on Linux starts it, and
+NetworkManager keeps it unmanaged on begonia (managing it made NM try
+to join networks through it).  Start in RUNNING_P2P_MODE (0), the
+gen4m default when CFG_DRIVER_INITIAL_RUNNING_MODE is unset: only p2p0
+is registered, and wlan0 keeps a free slot for STA <-> AP switching
+through cfg80211.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile b/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile
+index 4a4550a08d6..cfd4e683ec6 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/Makefile
+@@ -30,7 +30,7 @@ ccflags-y += -DWLAN_INCLUDE_PROC
+ ccflags-y += -DCFG_SUPPORT_AGPS_ASSIST=0
+ ccflags-y += -DCFG_SUPPORT_TSF_USING_BOOTTIME=1
+ ccflags-y += -DARP_MONITER_ENABLE=1
+-ccflags-y += -DCFG_DRIVER_INITIAL_RUNNING_MODE=3
++ccflags-y += -DCFG_DRIVER_INITIAL_RUNNING_MODE=0
+ ccflags-y += -DDBG=0
+ 
+ # CONNAC1 => CONNAC2X off, 11AX off, TWT off
+-- 
+2.43.0
+

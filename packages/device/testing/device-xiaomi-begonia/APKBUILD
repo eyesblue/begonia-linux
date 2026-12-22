@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 pkgname=device-xiaomi-begonia
 pkgdesc="Xiaomi Redmi Note 8 Pro"
 pkgver=7
-pkgrel=40
+pkgrel=41
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -29,6 +29,7 @@ subpackages="
 	$pkgname-xfce4:xfce4
 	$pkgname-buffyboard:buffyboard
 	$pkgname-mpv:mpv_conf
+	$pkgname-systemd:systemd_conf
 "
 source="
 	getty-issue-file.conf
@@ -38,6 +39,8 @@ source="
 	NetworkManager-conf.d-ethernet-mac.conf
 	NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
 	NetworkManager-conf.d-wifi-powersave.conf
+	NetworkManager-dispatcher-hotspot-dns
+	NetworkManager-dnsmasq-shared-hotspot-dns.conf
 	begonia-update-hint.sh
 	begonia-upgrade
 	pmos@local-6b0d38fc.rsa.pub
@@ -105,6 +108,12 @@ package() {
 		"$pkgdir/usr/lib/NetworkManager/conf.d/60-begonia-wifi-powersave.conf"
 	install -Dm644 "$srcdir/NetworkManager-conf.d-ethernet-mac.conf" \
 		"$pkgdir/usr/lib/NetworkManager/conf.d/60-begonia-ethernet-mac.conf"
+
+	# Hotspot DNS through systemd-resolved (moved to -systemd, docs/39)
+	install -Dm755 "$srcdir/NetworkManager-dispatcher-hotspot-dns" \
+		"$pkgdir/usr/lib/NetworkManager/dispatcher.d/50-begonia-hotspot-dns"
+	install -Dm644 "$srcdir/NetworkManager-dnsmasq-shared-hotspot-dns.conf" \
+		"$pkgdir/etc/NetworkManager/dnsmasq-shared.d/50-begonia-hotspot-dns.conf"
 	install -Dm644 "$srcdir/80-device-xiaomi-begonia.preset" \
 		-t "$pkgdir/usr/lib/systemd/system-preset/"
 
@@ -238,6 +247,18 @@ mpv_conf() {
 		"$subpkgdir"/etc/xdg/mimeapps.list
 }
 
+systemd_conf() {
+	pkgdesc="Xiaomi Redmi Note 8 Pro: systemd-only settings (hotspot DNS)"
+	install_if="$pkgname=$pkgver-r$pkgrel systemd"
+	depends="systemd-resolved"
+
+	# NetworkManager's hotspot dnsmasq does not relay an upstream REFUSED
+	# over UDP; systemd-resolved answers hotspot clients instead.  OpenRC
+	# has no resolved, so this must not reach OpenRC installs.
+	amove usr/lib/NetworkManager/dispatcher.d/50-begonia-hotspot-dns
+	amove etc/NetworkManager/dnsmasq-shared.d/50-begonia-hotspot-dns.conf
+}
+
 kernel_csot() {
 	pkgdesc="Kernel for devices with CSOT panel"
 	depends="linux-postmarketos-mediatek-mt6785"
@@ -262,6 +283,8 @@ ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5
 8f8911f145b934abb2ab0addd1febf532fa003df05010d069d24fec0c102c10bf2d602e4c83d3c28a3edd14ee43b108961f0795d5f973671299c45d1859a8329  NetworkManager-conf.d-ethernet-mac.conf
 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
 448a8ee31a5b443db5c6f18b56ec0df379deba3cc24d0b080e4c7d290712586c3e19e3a650610dcfe5d75da7f5f3c84c3fbfdf0e4750db6d3272a791f0abda62  NetworkManager-conf.d-wifi-powersave.conf
+1b58865d79dd8c8f071c6845b8710eb00f2cd4540cf35d9432e3ffbf9d55e7b5459c34eed0e0f182e275c36abf836d7e5afd0713055c25552d4853f0a83eaa5e  NetworkManager-dispatcher-hotspot-dns
+5ed06654e050024a75fdf82f6d71ad1d197ff88146310019f40f485e936197ad5d6a35f945539bdddd048dcd83fb35e4f1cae8e9006975f2384eb51fc4d5b490  NetworkManager-dnsmasq-shared-hotspot-dns.conf
 fe2fac60768d06b7f4d8df633474775b29872cdcb90ecfbb670637e9da8228e7c074ba9c3b0d8ac055231db4088a1cfb9d8397d34d01470c2e598a66be3028f8  begonia-update-hint.sh
 f00bfb70e09da4d0a606219ab1738beda086cd966ccb403825cf39553b5e602ab583a617a37d30ab247ec3fc1a4a9059ea394fc7b8852f5dbbd22e2a3f454182  begonia-upgrade
 3fdde9b0e995ad312ae41bd49a410ed9d2decd02b86a57cd79bfca17ad22012ed8c8a4870b78e754f46e8a55a15f143dab106a41c32c1c9edc1eed9538077add  pmos@local-6b0d38fc.rsa.pub
