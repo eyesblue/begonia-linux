@@ -3205,6 +3205,18 @@ void rsnApStartSaQueryTimer(IN struct ADAPTER *prAdapter,
 
 }
 
+/*
+ * Timer callback with the PFN_MGMT_TIMEOUT_FUNC signature.  The timer used to
+ * be armed with rsnApStartSaQueryTimer() cast to that type, which has an extra
+ * STA_RECORD argument; with kCFI the indirect call through the mismatched type
+ * traps.  The timer parameter is the STA record, as before.
+ */
+static void rsnApSaQueryTimeout(IN struct ADAPTER *prAdapter,
+				IN unsigned long ulParamPtr)
+{
+	rsnApStartSaQueryTimer(prAdapter, (struct STA_RECORD *)ulParamPtr, 0);
+}
+
 /*----------------------------------------------------------------------------*/
 /*!
  *
@@ -3225,7 +3237,7 @@ void rsnApStartSaQuery(IN struct ADAPTER *prAdapter,
 				  &prStaRec->rPmfCfg.rSAQueryTimer);
 		cnmTimerInitTimer(prAdapter,
 			  &prStaRec->rPmfCfg.rSAQueryTimer,
-			  (PFN_MGMT_TIMEOUT_FUNC)rsnApStartSaQueryTimer,
+			  rsnApSaQueryTimeout,
 			  (unsigned long) prStaRec);
 
 		if (prStaRec->rPmfCfg.u4SAQueryCount == 0)
