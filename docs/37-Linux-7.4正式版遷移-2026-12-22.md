@@ -100,7 +100,11 @@ DT 也沒宣告 DP alt mode，這種連接本來就不會載入。r18 基準那�
 
 維護者測試（2026-12-22，r1＋官方套件升級後）：透過 TailRemote 遠端看影片播放、聽聲音都正常（聲音走 tr-audio-bridge 的虛擬喇叭，不是手機實體喇叭）。
 電源鍵關／開螢幕正常。
-尚待：手機實體喇叭與耳機的聲音、充電器與 OTG 熱插拔。
+實體喇叭（tfa9874）以麥克風回錄驗證：`paplay -d alsa_output.platform-sound.HiFi__Speaker__sink` 播 4 秒 1 kHz 正弦波
+（-6 dB，喇叭音量 90%），同時 `parecord` 錄 `HiFi__Mic1__source`（63%）。每 0.5 秒分析：播放前後 RMS 約 2、1 kHz 成分 0；
+播放的 4 秒內 RMS 約 468、1 kHz 振幅約 660（RMS×√2，幾乎全是測試音），時間長度吻合。喇叭→麥克風路徑正常。
+注意：預設輸出是 TailRemote 的 `remote` 虛擬喇叭，要指定 Speaker sink 才會從手機喇叭出聲。
+尚待：耳機孔、充電器與 OTG 熱插拔。
 
 ## 手機清理
 
