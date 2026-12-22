@@ -136,7 +136,7 @@ boot 備份 `local/backups/boot-7.4rc5-r13-d38-pre-r14-20261218.img`。
 **手機目前是 kernel 7.4-r1＋device 7-r40**（2026-12-22，未發布；pmaports `begonia-charge` `614666b012`，已合併官方 main `521c93e14c`）：
 - kernel 分支：VM `~/nura/eval/wt-venc` 的 `begonia-7.4.0`（rc5 版本備份在 `begonia-7.4-charge-rc5-backup`）；匯出的補丁 0001～0256 在 VM `~/nura/export/linux-7.4.0`。
 - 已 `apk upgrade` 官方套件 100 個（systemd 263、postmarketos-base 97、boot-deploy 0.25.0-r3 等）；samba 留下 `/etc/samba/smb.conf.apk-new`（預設範本），使用者的 smb.conf 不受影響，不要拿它覆蓋。
-- 自動回歸、重開 20 輪：見 docs/37。維護者已確認影片播放與聲音正常；尚待：喇叭／耳機分別確認、電源鍵關／開螢幕、充電器與 OTG 熱插拔。
+- 自動回歸、重開 20 輪：見 docs/37。維護者已確認影片播放與聲音正常；電源鍵正常；尚待：喇叭／耳機分別確認、充電器與 OTG 熱插拔。
 - 回退：能開機時，用 `apk add --allow-untrusted` 裝回 VM 上的 `linux-postmarketos-mediatek-mt6785-7.4_rc5-r18.apk`（會自動刷 boot，Image 與模組一致，ENV-13）。開不了機時，用 fastboot 刷 `local/backups/boot-7.4rc5-r18-d38-pre-740-20261221.img`，但手機上只剩 7.4.0 的模組，開機後要立刻裝回 r18 套件。校正分割區備份：`local/backups/calib-20261221/`。
 
 **維護者自用、不在本 repo 的設定**：遠端桌面等個人設定記在 `local/`（不進 git），交接說明在 `local/HANDOFF-personal-2026-12-16.md`。這些不進 pmaports、不寫進發布文件。
