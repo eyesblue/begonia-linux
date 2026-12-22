@@ -8,8 +8,8 @@
 
 | 功能 | 狀態 | 相關補丁／套件 | 最後驗證 |
 | --- | --- | --- | --- |
-| 目前 kernel | ✅ 可用 | 7.4_rc5-r7（實機與發布版 v0.1.3） | 2026-12-13 |
-| 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r36（v0.1.3） | 2026-12-13 |
+| 目前 kernel | ✅ 可用 | 7.4-r4（實機與發布版 v0.2.0） | 2026-12-22 |
+| 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r41（v0.2.0） | 2026-12-22 |
 | 韌體 | ✅ 可用 | `firmware-xiaomi-begonia` 20260618-r1 | 2026-12-08（r1 內容紀錄缺漏） |
 | 其他 | ✅ 可用 | buffybox 3.6.0-r2、postmarketos-ui-buffyboard 4-r2、networkmanager r3、temp/pulseaudio 999917.0-r0（pmaports fork 版號；temp/onboard 已移除，改用 Alpine 1.4.4.6-r0） | 2026-12-11 |
 
@@ -211,6 +211,14 @@
 | 12-17 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r13（未發布） | Type-C connector 加 `self-powered`（0251），修正接著供電 hub 重開機無限斷線重連，實機重開 3 次通過；pmaports 分支 `begonia-charge` 08eb756355 | [USB-STORAGE](USB-STORAGE.md) USB-15 |
 | 12-18 | device-xiaomi-begonia | 7-r39（未發布，未建置） | agetty 指定 `--issue-file /etc/issue`，修正 login 提示隨網路事件重複（util-linux #4306）；`console-unblank-watch`／`console-power-key` 在主控台已關而面板亮著時再寫 `fb0/blank`，修正關螢幕後面板又亮起、電源鍵失效；pmaports `begonia-charge` dfe1b67400，repo 補丁 0058 | [BOOT](BOOT.md) BOOT-29、[docs/35](../35-發布前修正詳述-2026-12-18.md) |
 | 12-18 | （文件） | — | v0.1.3 之後所有修正的徵狀、原因、證據、解法彙整 | [docs/35](../35-發布前修正詳述-2026-12-18.md) |
+| 12-19 | linux-postmarketos-mediatek-mt6785 | 7.4_rc5-r15～r18（未發布） | Wi-Fi WPA3-SAE（上游 wpa_supplicant 外部 SAE、管理訊框註冊、PMKID 修正）、NVRAM 交給 gen4m | [docs/36](../36-WiFi-WPA3與上行量測-2026-12-19.md) |
+| 12-22 | linux-postmarketos-mediatek-mt6785 | 7.4-r1 | 換 Linux 7.4 正式版：256 個補丁 rebase、移除 2 個已進上游的補丁、`CONFIG_NFT_REDIR` | [docs/37](../37-Linux-7.4正式版遷移-2026-12-22.md) |
+| 12-22 | device-xiaomi-begonia | 7-r40 | 併入 r37～r39（網卡 MAC、USB 角色、console login 提示） | [docs/37](../37-Linux-7.4正式版遷移-2026-12-22.md) |
+| 12-22 | linux-postmarketos-mediatek-mt6785 | 7.4-r2 | gen4m 兩個 kCFI 函式型別不符（0257） | [docs/38](../38-驅動與系統介面全面檢查-2026-12-22.md) |
+| 12-22 | temp/xf86-input-libinput、temp/xf86-video-fbdev | 99991.5.0-r0、99990.5.0-r0 | 為 pmOS Xorg 21.1 重編（Alpine 版是 Xorg 26 ABI，Xfce 觸控失效） | [docs/38](../38-驅動與系統介面全面檢查-2026-12-22.md) |
+| 12-22 | linux-postmarketos-mediatek-mt6785 | 7.4-r3、7.4-r4 | NetworkManager 熱點（0258～0262：wlan0 轉 AP、PSK-SHA256、SAE 交給 hostapd、RSN／RSNXE）；預設法規改用 world 規則（0263） | [docs/39](../39-NetworkManager熱點-2026-12-22.md) |
+| 12-22 | device-xiaomi-begonia | 7-r41 | `-systemd` 子套件：熱點 DNS 由 systemd-resolved 回答（同 device-asus-z01r） | [docs/39](../39-NetworkManager熱點-2026-12-22.md) |
+| 12-22 | （發布） | v0.2.0 | 預製映像（kernel 7.4-r4、device 7-r41）。CSOT 刷測：rootfs 擴展到 50.2G、無失敗服務、Wi-Fi、熱點第 11 頻道、第二次開機正常 | [docs/39](../39-NetworkManager熱點-2026-12-22.md) |
 
 ## 試過但不採用的做法
 
