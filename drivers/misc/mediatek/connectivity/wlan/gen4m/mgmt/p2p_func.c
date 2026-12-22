@@ -3730,6 +3730,7 @@ p2pFuncParseBeaconContent(IN struct ADAPTER *prAdapter,
 		prP2pSpecificBssInfo->u2AttributeLen = 0;
 		prP2pSpecificBssInfo->u2WpaIeLen = 0;
 		prP2pSpecificBssInfo->u2RsnIeLen = 0;
+		prP2pSpecificBssInfo->u2RsnxeIeLen = 0;
 
 		ASSERT_BREAK(pucIEInfo != NULL);
 
@@ -4183,6 +4184,16 @@ p2pFuncParseBeaconContent(IN struct ADAPTER *prAdapter,
 						PHY_TYPE_SET_802_11AX;
 				break;
 #endif
+			case 244:	/* RSN Extension (RSNXE) */
+				if (IE_SIZE(pucIE) <= sizeof(
+				    prP2pSpecificBssInfo->aucRsnxeIeBuffer)) {
+					kalMemCopy(prP2pSpecificBssInfo
+						->aucRsnxeIeBuffer,
+						pucIE, IE_SIZE(pucIE));
+					prP2pSpecificBssInfo->u2RsnxeIeLen =
+						IE_SIZE(pucIE);
+				}
+				break;
 			default:
 				DBGLOG(P2P, TRACE,
 					"Unprocessed element ID:%d\n",

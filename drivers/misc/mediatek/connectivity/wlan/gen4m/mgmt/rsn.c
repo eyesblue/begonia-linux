@@ -1460,6 +1460,20 @@ uint32_t _addRSNIE_impl(IN struct ADAPTER *prAdapter,
 			prP2pSpecBssInfo->u2RsnIeLen);
 		prMsduInfo->u2FrameLength += prP2pSpecBssInfo->u2RsnIeLen;
 
+		/* hostapd puts RSNXE in EAPOL-Key 3/4 too; the beacon and
+		 * probe response must carry it, within the RSN IE budget.
+		 */
+		if (prP2pSpecBssInfo->u2RsnxeIeLen &&
+		    prP2pSpecBssInfo->u2RsnIeLen +
+		    prP2pSpecBssInfo->u2RsnxeIeLen <=
+		    ELEM_HDR_LEN + ELEM_MAX_LEN_RSN) {
+			kalMemCopy(pucBuffer + prP2pSpecBssInfo->u2RsnIeLen,
+				prP2pSpecBssInfo->aucRsnxeIeBuffer,
+				prP2pSpecBssInfo->u2RsnxeIeLen);
+			prMsduInfo->u2FrameLength +=
+				prP2pSpecBssInfo->u2RsnxeIeLen;
+		}
+
 		DBGLOG(RSN, INFO,
 			"Keep supplicant RSN IE content w/o update\n");
 
