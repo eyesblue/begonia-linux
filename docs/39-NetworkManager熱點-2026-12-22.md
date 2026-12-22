@@ -143,3 +143,14 @@ OpenRC 沒有 resolved，不會裝到 `port=0` 的設定。pmaports 3199a6651a�
 
 套件版實測（begonia r41、ZenFone 當客戶端、有線上游）：熱點在第 11 頻道，3 個網域名稱 0–1 秒解析，
 HTTPS 200；關熱點後監聽撤除。
+
+## v0.2.0 重建與刷測（2026-12-22 晚）
+
+- 套件庫：89 個套件（kernel 7.4-r4、device 7-r41 含 `-systemd`、xf86 9999 版本），沒有缺漏。
+- 映像：第一次建出的 CSOT 和天馬映像都同時裝了兩個 kernel 子套件（pmbootstrap 沿用上一個面板的 rootfs chroot）。
+  `build-images.sh` 改成每個面板安裝前先 `zap`，重建後各只有自己面板的子套件，檔案系統是 clean。
+- CSOT 映像照 README 刷入（先備份設定與 boot 分割區到 `local/backups/*-pre-v0.2.0b-flash-20261222-2021*`）：
+  - `/etc/begonia-release` v0.2.0、kernel 7.4.0，rootfs 擴展到 50.2G，沒有失敗的服務，沒有 CFI 或 Oops。
+  - begonia 套件庫由 device 套件自動設定（`/usr/lib/apk/repositories.d/90-begonia.list`）。
+  - 熱點：第 11 頻道，DNS 監聽 10.42.0.1 隨熱點開關。
+  - Wi-Fi 一般連線正常，重開第二次開機正常；journal 只有 AUDIO.md 已記錄的 pipewire-pulse 訊息。
