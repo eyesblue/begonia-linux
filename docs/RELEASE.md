@@ -105,7 +105,7 @@ sh ~/release-tools/build-apk-repo.sh ~/nura/pmaports ~/release/apk     # VM
 
 #### 修補過的官方套件（照 pmaports 的 fork 慣例）
 
-- **從 Alpine fork 的套件**（目前是 `temp/pulseaudio`、`temp/mesa`；`temp/libva-v4l2_request` 是 masterxq 的 fork，Alpine 沒有這個套件，也用 `9999` 前綴）：開頭註解寫 fork 原因與上游狀態，`_pkgver` 是 Alpine 版本，`pkgver=9999$_pkgver`，`pkgrel` 從 0 起算。和 pmaports `extra-repos/systemd/` 的 fork 相同。
+- **從 Alpine fork 的套件**（目前是 `temp/pulseaudio`、`temp/mesa`、`temp/xf86-input-libinput`、`temp/xf86-video-fbdev`（後兩者為 pmOS Xorg 21.1 重編，見 docs/38）；`temp/libva-v4l2_request` 是 masterxq 的 fork，Alpine 沒有這個套件，也用 `9999` 前綴）：開頭註解寫 fork 原因與上游狀態，`_pkgver` 是 Alpine 版本，`pkgver=9999$_pkgver`，`pkgrel` 從 0 起算。和 pmaports `extra-repos/systemd/` 的 fork 相同。
 - **修改 pmaports 本身的套件**（NetworkManager、buffybox、`postmarketos-ui-buffyboard`）：在 pmaports 的 pkgrel 上遞增。
 - **跟版**：每次發布前，比對 Alpine 與 pmaports 的版本（例如 `apk policy pulseaudio`、pmaports `origin/main` 的 APKBUILD）。官方有新版本或重編時，把修補重新套上、更新 `_pkgver` 或 pkgrel、重新編譯後發布；否則手機會一直停在本專案的舊版。
 - **Mesa（`temp/mesa`）**：照搬 Alpine `main/mesa` 的 APKBUILD 與補丁，加 `begonia-panfrost-mtk-detile-bifrost.patch`；pmbootstrap 不展開 `$CARCH` 的 `case`，aarch64 的 makedepends（rust、libclc 等）另列在最上層。Alpine 每次改 mesa（含 pkgrel）都要同步配方、保留補丁重編，VM 冷建置約 72 分鐘；21 個子套件全部要放進套件庫（否則使用者從 Alpine 裝其他 mesa 子套件會版本衝突）。`build-apk-repo.sh` 讀 APKBUILD 時設 `CARCH=aarch64`，才列得到 `mesa-rusticl` 等依架構的子套件。

@@ -31,6 +31,8 @@ extra-repos/systemd/networkmanager
 temp/pulseaudio
 temp/mesa
 temp/libva-v4l2_request
+temp/xf86-input-libinput
+temp/xf86-video-fbdev
 "
 
 stage="$work/chroot_native/home/pmos/apkrepo"

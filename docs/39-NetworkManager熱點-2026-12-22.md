@@ -131,5 +131,15 @@ pmaports d011a9d7f1，本 repo `pmaports-patches/linux-7.4/0066-…-7.4-r4-world
 | 套用 dispatcher 修正 | 三個網域名稱 0 秒解析，HTTPS 200 |
 | 關熱點後 | /run 設定刪除，10.42.0.1:53 不再監聽 |
 
-dispatcher 修正目前只手動裝在 begonia 上（`/usr/lib/NetworkManager/dispatcher.d/50-hotspot-dns`、
-`/etc/NetworkManager/dnsmasq-shared.d/50-hotspot-dns.conf`），還沒進 device 套件。
+### 放進套件：device-xiaomi-begonia 7-r41
+
+新增 `device-xiaomi-begonia-systemd` 子套件（`install_if="$pkgname=$pkgver-r$pkgrel systemd"`，
+與 `postmarketos-base-ui-systemd` 相同做法；相依 `systemd-resolved`），內含
+`/usr/lib/NetworkManager/dispatcher.d/50-begonia-hotspot-dns` 與
+`/etc/NetworkManager/dnsmasq-shared.d/50-begonia-hotspot-dns.conf`（內容同 z01r 版，只改名稱）。
+OpenRC 沒有 resolved，不會裝到 `port=0` 的設定。pmaports 3199a6651a，本 repo `pmaports-patches/linux-7.4/0067-…`。
+
+這屬於 pmOS 共通問題，較好的歸宿是 `postmarketos-base-ui-systemd`；送上游前先放在各裝置套件。
+
+套件版實測（begonia r41、ZenFone 當客戶端、有線上游）：熱點在第 11 頻道，3 個網域名稱 0–1 秒解析，
+HTTPS 200；關熱點後監聽撤除。
