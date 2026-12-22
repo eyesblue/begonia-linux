@@ -123,7 +123,10 @@ USB 插拔（維護者操作，手機上 `plugwatch` 暫時單元每秒記錄 ty
 
 完整紀錄：`local/logs/k740/plug-741.log`。
 
-尚待：耳機孔；PD 快充充電器（9 V，docs/34）這次沒接。
+9 V PD（01:31:51，重接帶 PD 充電的 OTG hub）：hub 提供 5／9／12／15／20 V，手機以 host＋sink 角色協商到 **9 V 2 A**
+（sink-pdos 上限，docs/34），同時當 USB host；電池 89%、31 °C、充電電流約 0.35 A（接近充飽）。
+
+尚待：耳機孔。
 
 ## 手機清理
 
