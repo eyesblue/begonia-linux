@@ -102,4 +102,34 @@ begonia 的法規地區是 `00`（world）。核心規則中 2457–2482 MHz 是
 看起來驅動的 `mtk_reg_notify` 把頻道旗標清空後，沒有正確套用核心的法規資料。
 NetworkManager 依 SSID 從可用頻道中選擇，SSID「BG-HS-test」會選到 2472 MHz（第 13 頻道），
 US 地區的裝置（例如 ZenFone）就掃描不到。5 GHz 同樣缺少 no-IR 旗標。
-暫時的繞法是開熱點時指定 `band bg channel 6`。修法（修驅動的法規處理，或設定國家碼）待決定。
+~~暫時的繞法是開熱點時指定 `band bg channel 6`。~~ 已在 7.4-r4 修正（見下節）。
+
+### 修正：kernel 7.4-r4（gen4m 0263）
+
+gen4m 啟用本地法規資料庫（`CFG_SUPPORT_SINGLE_SKU_LOCAL_DB=1`），未設國家碼時套用
+`default_regdom_ww`：1–14 頻道與整個 5 GHz 都沒有 NO-IR，功率上限 0。
+改成與核心 `net/wireless/reg.c` 的 `world_regdom` 相同的規則（1–11 可發射；12–14 與 5 GHz NO-IR；
+52–144 DFS；20 dBm）。有設定國家碼且本地表有該國時，仍用本地表的規則。
+pmaports d011a9d7f1，本 repo `pmaports-patches/linux-7.4/0066-…-7.4-r4-world-regdom.patch`。
+
+實機（begonia 接有線網路當上游，ZenFone 當客戶端）：
+
+| 項目 | 結果 |
+| --- | --- |
+| `iw phy` | 12／13 no IR，14 disabled，36／52／165 no IR（52 另有 radar detection），20 dBm |
+| 149 頻道 | 沒有 no IR：begonia 正連著家用基地台（5745 MHz），cfg80211 的 beacon hint 解除限制，與主線行為相同 |
+| SSID「BG-HS-test」開熱點 | 由第 13 頻道改為第 11 頻道，ZenFone（US）掃描得到、可連線 |
+| 一般 Wi-Fi | eyesblue 5745 MHz，433 Mbit/s，ping 閘道 2–6 ms |
+
+限制：台灣等不在 gen4m 本地表的國家，即使設定國家碼也會沿用 world 規則（5 GHz 不能開熱點）。
+
+### 熱點 DNS 完整流程（有線上游）
+
+| 情況 | ZenFone（resolved 預設 allow-downgrade）連 begonia 熱點 |
+| --- | --- |
+| 未套用修正 | github.com、dl-cdn.alpinelinux.org、tw.yahoo.com 全部逾時（40 秒），HTTPS 失敗；ping 1.1.1.1 正常 |
+| 套用 dispatcher 修正 | 三個網域名稱 0 秒解析，HTTPS 200 |
+| 關熱點後 | /run 設定刪除，10.42.0.1:53 不再監聽 |
+
+dispatcher 修正目前只手動裝在 begonia 上（`/usr/lib/NetworkManager/dispatcher.d/50-hotspot-dns`、
+`/etc/NetworkManager/dnsmasq-shared.d/50-hotspot-dns.conf`），還沒進 device 套件。

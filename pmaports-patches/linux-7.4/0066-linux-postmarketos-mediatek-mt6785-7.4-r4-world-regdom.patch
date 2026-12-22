@@ -1,0 +1,137 @@
+From d011a9d7f1dfaf6181b7098189ba274a70b2b247 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Tue, 22 Dec 2026 19:41:40 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: use world rules as gen4m
+ default regdomain (7.4-r4)
+
+gen4m 0263: the local default regulatory domain allowed channels 1..14
+and all of 5 GHz without NO_IR, so NetworkManager could put a hotspot
+on channel 13, invisible to clients limited to channels 1..11.  Use
+the rules of cfg80211's world_regdom instead.
+
+Upstream sources searched: net/wireless/reg.c world_regdom (copied);
+mainline drivers rely on it until a country is known.  pmaports has no
+other gen4m device.
+
+Tested on begonia: iw phy shows channels 12/13/14 and 5 GHz as no-IR
+(149 lifted by a beacon hint from the home AP, as upstream does); a
+hotspot with SSID "BG-HS-test" now starts on channel 11 instead of 13
+and a US-region client sees and joins it; station mode on 5745 MHz
+connects at 433 Mbit/s.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ...fg80211-s-world-rules-as-the-default.patch | 73 +++++++++++++++++++
+ .../APKBUILD                                  |  4 +-
+ 2 files changed, 76 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
+new file mode 100644
+index 0000000000..030888594a
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
+@@ -0,0 +1,73 @@
++From df639a7588211744ad3268084dba0655cfa1a009 Mon Sep 17 00:00:00 2001
++From: Eyes Blue <dev@redmi-nura>
++Date: Tue, 22 Dec 2026 19:09:17 +0800
++Subject: [PATCH] wifi: gen4m: use cfg80211's world rules as the default
++ regulatory domain
++
++Until a country is set, gen4m applies its local default_regdom_ww,
++which allows channels 1..14 and all of 5 GHz without NO_IR and with a
++0 dBm limit.  Channels 12/13 and 5 GHz were thus offered for AP mode,
++and NetworkManager, which skips NO_IR channels when it picks a hotspot
++channel, could start a hotspot on channel 13 (2472 MHz) that clients
++restricted to channels 1..11, such as US devices, never see.
++
++Use the same rules as cfg80211's world_regdom: channels 1..11 usable,
++12..14 and 5 GHz NO_IR (passive scan only), DFS where the world
++domain requires it, 20 dBm EIRP.  Country-specific rules still come
++from the local table when a country is set.
++
++Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
++---
++ .../connectivity/wlan/gen4m/mgmt/rlm_domain.c | 33 ++++++++++++++-----
++ 1 file changed, 24 insertions(+), 9 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rlm_domain.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rlm_domain.c
++index 0d1b9187323..4f03bbb8f3d 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rlm_domain.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/rlm_domain.c
++@@ -265,18 +265,33 @@ struct mtk_regd_control g_mtk_regd_control = {
++ };
++ 
++ #if (CFG_SUPPORT_SINGLE_SKU_LOCAL_DB == 1)
+++/* Same rules as cfg80211's world_regdom (net/wireless/reg.c): only
+++ * channels 1..11 may initiate radiation until a country is known.
+++ */
++ const struct ieee80211_regdomain default_regdom_ww = {
++-	.n_reg_rules = 4,
+++	.n_reg_rules = 7,
++ 	.alpha2 = "99",
++ 	.reg_rules = {
++-	/* channels 1..13 */
++-	REG_RULE_LIGHT(2412-10, 2472+10, 40, 0),
++-	/* channels 14 */
++-	REG_RULE_LIGHT(2484-10, 2484+10, 20, 0),
++-	/* channel 36..64 */
++-	REG_RULE_LIGHT(5150-10, 5350+10, 80, 0),
++-	/* channel 100..165 */
++-	REG_RULE_LIGHT(5470-10, 5850+10, 80, 0),
+++	/* channels 1..11 */
+++	REG_RULE(2412-10, 2462+10, 40, 6, 20, 0),
+++	/* channels 12..13 */
+++	REG_RULE(2467-10, 2472+10, 20, 6, 20,
+++		 NL80211_RRF_NO_IR | NL80211_RRF_AUTO_BW),
+++	/* channel 14 */
+++	REG_RULE(2484-10, 2484+10, 20, 6, 20,
+++		 NL80211_RRF_NO_IR | NL80211_RRF_NO_OFDM),
+++	/* channel 36..48 */
+++	REG_RULE(5180-10, 5240+10, 80, 6, 20,
+++		 NL80211_RRF_NO_IR | NL80211_RRF_AUTO_BW),
+++	/* channel 52..64 */
+++	REG_RULE(5260-10, 5320+10, 80, 6, 20,
+++		 NL80211_RRF_NO_IR | NL80211_RRF_AUTO_BW |
+++		 NL80211_RRF_DFS),
+++	/* channel 100..144 */
+++	REG_RULE(5500-10, 5720+10, 160, 6, 20,
+++		 NL80211_RRF_NO_IR | NL80211_RRF_DFS),
+++	/* channel 149..165 */
+++	REG_RULE(5745-10, 5825+10, 80, 6, 20, NL80211_RRF_NO_IR),
++ 	}
++ };
++ #endif
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index c3f5521984..7b9524daa5 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4
+-pkgrel=3
++pkgrel=4
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -309,6 +309,7 @@ source="
+ 	0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch
+ 	0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
+ 	0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
++	0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -607,4 +608,5 @@ dcbc32b2e4cd28a2a570de7f43aa43def221cbeb9ca02ab32f59e5fc97a174889119ca3a7f4b54ec
+ 026b9c50a510bd37cc864144e2a2fe8fbe272ede2069e32450527de8dd354b68dffc83842ed04395c534541db6070f1b2193630785ee03259082665b31dd7e97  0260-wifi-gen4m-hand-SAE-authentication-to-hostapd-in-tra.patch
+ f5fdc46da2caf81fca348453e0f49be8d0ff4abc08c6afde1e5f735db6b17e7b2848c91c7d39a273a9ffc9f84bc16d6b751f1cca8273e925f61bcbe35488fb2a  0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
+ 199eeb613d0c333dba3aea8c315e27d647ede68768bc1579a8a31bc34b37020eda6f80782b8f5d46c6b3901fb8f68b4ccc61a4f0774046f62debfb2d6414d4af  0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
++5c4a3fa241d2fa7c2e54887e4eea4dc20c54c89489fb095638587e14d1a5a836429b0960783bea5858f3b0a5ccdadbdcbbc4b7a10b7ccc500d600d7bc8e1704e  0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
+ "
+-- 
+2.43.0
+
