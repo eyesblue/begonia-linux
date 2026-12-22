@@ -265,18 +265,33 @@ struct mtk_regd_control g_mtk_regd_control = {
 };
 
 #if (CFG_SUPPORT_SINGLE_SKU_LOCAL_DB == 1)
+/* Same rules as cfg80211's world_regdom (net/wireless/reg.c): only
+ * channels 1..11 may initiate radiation until a country is known.
+ */
 const struct ieee80211_regdomain default_regdom_ww = {
-	.n_reg_rules = 4,
+	.n_reg_rules = 7,
 	.alpha2 = "99",
 	.reg_rules = {
-	/* channels 1..13 */
-	REG_RULE_LIGHT(2412-10, 2472+10, 40, 0),
-	/* channels 14 */
-	REG_RULE_LIGHT(2484-10, 2484+10, 20, 0),
-	/* channel 36..64 */
-	REG_RULE_LIGHT(5150-10, 5350+10, 80, 0),
-	/* channel 100..165 */
-	REG_RULE_LIGHT(5470-10, 5850+10, 80, 0),
+	/* channels 1..11 */
+	REG_RULE(2412-10, 2462+10, 40, 6, 20, 0),
+	/* channels 12..13 */
+	REG_RULE(2467-10, 2472+10, 20, 6, 20,
+		 NL80211_RRF_NO_IR | NL80211_RRF_AUTO_BW),
+	/* channel 14 */
+	REG_RULE(2484-10, 2484+10, 20, 6, 20,
+		 NL80211_RRF_NO_IR | NL80211_RRF_NO_OFDM),
+	/* channel 36..48 */
+	REG_RULE(5180-10, 5240+10, 80, 6, 20,
+		 NL80211_RRF_NO_IR | NL80211_RRF_AUTO_BW),
+	/* channel 52..64 */
+	REG_RULE(5260-10, 5320+10, 80, 6, 20,
+		 NL80211_RRF_NO_IR | NL80211_RRF_AUTO_BW |
+		 NL80211_RRF_DFS),
+	/* channel 100..144 */
+	REG_RULE(5500-10, 5720+10, 160, 6, 20,
+		 NL80211_RRF_NO_IR | NL80211_RRF_DFS),
+	/* channel 149..165 */
+	REG_RULE(5745-10, 5825+10, 80, 6, 20, NL80211_RRF_NO_IR),
 	}
 };
 #endif
