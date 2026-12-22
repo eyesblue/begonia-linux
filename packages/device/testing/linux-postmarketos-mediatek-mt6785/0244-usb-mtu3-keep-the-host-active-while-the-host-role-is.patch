@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 17 Dec 2026 06:03:24 +0800
+Subject: [PATCH] usb: mtu3: keep the host active while the host role is
+ requested
+
+With runtime PM allowed by user space, xHCI and the SSUSB are suspended
+while no device is attached, and on MT6785 a new connection does not wake
+them: there is no wakeup interrupt for the host. A dock plugged into the
+Type-C port of the Xiaomi Redmi Note 8 Pro was not enumerated until
+something else resumed the controller.
+
+The role switch gets the host role when a device is attached and no role
+when it is removed. Resume the host and keep it active in between.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/usb/mtu3/mtu3.h    |  3 +++
+ drivers/usb/mtu3/mtu3_dr.c | 37 ++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 39 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/usb/mtu3/mtu3.h b/drivers/usb/mtu3/mtu3.h
+index ba5a63669e5..3aba20fe0c5 100644
+--- a/drivers/usb/mtu3/mtu3.h
++++ b/drivers/usb/mtu3/mtu3.h
+@@ -213,6 +213,8 @@ struct mtu3_gpd_ring {
+ * @is_u3_drd: whether port0 supports usb3.0 dual-role device or not
+ * @manual_drd_enabled: it's true when supports dual-role device by debugfs
+ *		to switch host/device modes depending on user input.
++* @host_dev: xHCI device, held active while the host role is requested;
++*		NULL otherwise
+ */
+ struct otg_switch_mtk {
+ 	struct regulator *vbus;
+@@ -225,6 +227,7 @@ struct otg_switch_mtk {
+ 	bool role_sw_used;
+ 	bool is_u3_drd;
+ 	bool manual_drd_enabled;
++	struct device *host_dev;
+ };
+ 
+ /**
+diff --git a/drivers/usb/mtu3/mtu3_dr.c b/drivers/usb/mtu3/mtu3_dr.c
+index 262922057b1..3f1d0099150 100644
+--- a/drivers/usb/mtu3/mtu3_dr.c
++++ b/drivers/usb/mtu3/mtu3_dr.c
+@@ -7,6 +7,8 @@
+  * Author: Chunfeng Yun <chunfeng.yun@mediatek.com>
+  */
+ 
++#include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
+ #include <linux/string_choices.h>
+ #include "mtu3.h"
+ #include "mtu3_dr.h"
+@@ -125,6 +127,35 @@ int ssusb_set_vbus(struct otg_switch_mtk *otg_sx, int is_on)
+ 	return 0;
+ }
+ 
++static int ssusb_match_host(struct device *dev, const void *data)
++{
++	return dev_is_platform(dev);
++}
++
++/*
++ * The controller can not signal a new connection while it is runtime
++ * suspended. Keep the host active as long as a host role is requested, and
++ * let it suspend when nothing is attached, even if the default role is host.
++ */
++static void ssusb_hold_host(struct otg_switch_mtk *otg_sx, bool hold)
++{
++	struct ssusb_mtk *ssusb = otg_sx_to_ssusb(otg_sx);
++
++	if (hold == !!otg_sx->host_dev)
++		return;
++
++	if (hold) {
++		otg_sx->host_dev = device_find_child(ssusb->dev, NULL,
++						     ssusb_match_host);
++		if (otg_sx->host_dev)
++			pm_runtime_get_sync(otg_sx->host_dev);
++	} else {
++		pm_runtime_put_autosuspend(otg_sx->host_dev);
++		put_device(otg_sx->host_dev);
++		otg_sx->host_dev = NULL;
++	}
++}
++
+ static void ssusb_mode_sw_work(struct work_struct *work)
+ {
+ 	struct otg_switch_mtk *otg_sx =
+@@ -136,6 +167,8 @@ static void ssusb_mode_sw_work(struct work_struct *work)
+ 
+ 	current_role = ssusb->is_host ? USB_ROLE_HOST : USB_ROLE_DEVICE;
+ 
++	ssusb_hold_host(otg_sx, desired_role == USB_ROLE_HOST);
++
+ 	if (desired_role == USB_ROLE_NONE) {
+ 		/* the default mode is host as probe does */
+ 		desired_role = USB_ROLE_HOST;
+@@ -300,7 +333,8 @@ static int ssusb_role_sw_register(struct otg_switch_mtk *otg_sx)
+ 	if (IS_ERR(otg_sx->role_sw))
+ 		return PTR_ERR(otg_sx->role_sw);
+ 
+-	ssusb_set_mode(otg_sx, otg_sx->default_role);
++	/* nothing is requested yet, this selects the default role */
++	ssusb_set_mode(otg_sx, USB_ROLE_NONE);
+ 
+ 	return 0;
+ }
+@@ -327,5 +361,6 @@ void ssusb_otg_switch_exit(struct ssusb_mtk *ssusb)
+ 	struct otg_switch_mtk *otg_sx = &ssusb->otg_switch;
+ 
+ 	disable_work_sync(&otg_sx->dr_work);
++	ssusb_hold_host(otg_sx, false);
+ 	usb_role_switch_unregister(otg_sx->role_sw);
+ }
+-- 
+2.43.0
+

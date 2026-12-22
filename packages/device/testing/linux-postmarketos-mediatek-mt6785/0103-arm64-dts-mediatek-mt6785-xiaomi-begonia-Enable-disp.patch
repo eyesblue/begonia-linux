@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sat, 12 Jul 2025 21:31:25 +0200
-Subject: [PATCH 103/118] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable
- display panel
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable display
+ panel
 
 Define shared DSI panel wiring and enable the CSOT and Tianma nt36672a display panels.
 
@@ -15,7 +15,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  3 files changed, 58 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 03298c2525..2d30f6df34 100644
+index 03298c25251..2d30f6df348 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -78,6 +78,44 @@ &cpu7 {
@@ -88,7 +88,7 @@ index 03298c2525..2d30f6df34 100644
  		pins-volume {
  			pinmux = <PINMUX_GPIO59__FUNC_KPCOL0>,
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts
-index 0267f50d2c..eb6423f628 100644
+index 0267f50d2c2..eb6423f628e 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts
 @@ -11,3 +11,8 @@ / {
@@ -101,7 +101,7 @@ index 0267f50d2c..eb6423f628 100644
 +	status = "okay";
 +};
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts
-index 5dcd8437d5..337959dcb9 100644
+index 5dcd8437d54..337959dcb93 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts
 @@ -11,3 +11,8 @@ / {

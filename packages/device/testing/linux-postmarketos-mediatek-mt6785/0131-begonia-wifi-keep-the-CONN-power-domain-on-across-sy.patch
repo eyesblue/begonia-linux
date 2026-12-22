@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 10:11:05 +0800
-Subject: [PATCH 131/219] begonia-wifi: keep the CONN power domain on across
- system sleep
+Subject: [PATCH] begonia-wifi: keep the CONN power domain on across system
+ sleep
 
 Stock MT6785 held CONN on with the scpsys "conn" clock while WMT was up.
 On mainline CONN is a genpd domain (MT6785_POWER_DOMAIN_CONN) that stays
@@ -27,7 +27,7 @@ but it needs on-device testing and is left for later.
  1 file changed, 10 insertions(+)
 
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
-index 7b7d85d5f8..64c0ee1af5 100644
+index 7b7d85d5f8a..64c0ee1af50 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
 @@ -350,6 +350,16 @@ static INT32 mtk_wmt_probe(struct platform_device *pdev)

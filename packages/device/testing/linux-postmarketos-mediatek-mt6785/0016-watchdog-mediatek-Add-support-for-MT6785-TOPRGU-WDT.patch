@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 6 Jul 2025 20:08:41 +0200
-Subject: [PATCH 016/118] watchdog: mediatek: Add support for MT6785 TOPRGU/WDT
+Subject: [PATCH] watchdog: mediatek: Add support for MT6785 TOPRGU/WDT
 
 Add support for the Top Reset Generation Unit/Watchdog found on MT6785.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 6 insertions(+)
 
 diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
-index f8602d61a0..8b2b639c2d 100644
+index f8602d61a08..8b2b639c2d5 100644
 --- a/drivers/watchdog/mtk_wdt.c
 +++ b/drivers/watchdog/mtk_wdt.c
 @@ -11,6 +11,7 @@

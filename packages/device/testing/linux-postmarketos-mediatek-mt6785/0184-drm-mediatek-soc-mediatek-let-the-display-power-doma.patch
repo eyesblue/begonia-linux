@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 23:21:52 +0800
-Subject: [PATCH 184/219] drm/mediatek, soc: mediatek: let the display power
- domain turn off
+Subject: [PATCH] drm/mediatek, soc: mediatek: let the display power domain
+ turn off
 
 On MT6785 (Redmi Note 8 Pro) the MM power domain, and with it the
 display PLL (top_mm, 560 MHz), SMI and larb clocks, stays on while the
@@ -48,7 +48,7 @@ power-domains from the DT would misdescribe the hardware.
  9 files changed, 66 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
-index 282614507f..501be7eb00 100644
+index 282614507f6..501be7eb001 100644
 --- a/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
 +++ b/drivers/gpu/drm/mediatek/mtk_ddp_comp.c
 @@ -11,6 +11,7 @@
@@ -95,7 +95,7 @@ index 282614507f..501be7eb00 100644
 +	},
 +};
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_aal.c b/drivers/gpu/drm/mediatek/mtk_disp_aal.c
-index 192c1a7d58..25873e2809 100644
+index 192c1a7d58d..25873e28097 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_aal.c
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_aal.c
 @@ -9,6 +9,7 @@
@@ -118,7 +118,7 @@ index 192c1a7d58..25873e2809 100644
  	if (ret)
  		return dev_err_probe(dev, ret, "Failed to add component\n");
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c b/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c
-index 5f64a0a6e1..cd35d8a42a 100644
+index 5f64a0a6e1b..cd35d8a42a6 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_ccorr.c
 @@ -8,6 +8,7 @@
@@ -141,7 +141,7 @@ index 5f64a0a6e1..cd35d8a42a 100644
  	if (ret)
  		return dev_err_probe(dev, ret, "Failed to add component\n");
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_color.c b/drivers/gpu/drm/mediatek/mtk_disp_color.c
-index 7af9966c03..5f9612d2ea 100644
+index 7af9966c036..5f9612d2ea6 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_color.c
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_color.c
 @@ -8,6 +8,7 @@
@@ -164,7 +164,7 @@ index 7af9966c03..5f9612d2ea 100644
  	if (ret)
  		return dev_err_probe(dev, ret, "Failed to add component\n");
 diff --git a/drivers/gpu/drm/mediatek/mtk_disp_gamma.c b/drivers/gpu/drm/mediatek/mtk_disp_gamma.c
-index 787f68e7d1..18bfda5a93 100644
+index 787f68e7d18..18bfda5a936 100644
 --- a/drivers/gpu/drm/mediatek/mtk_disp_gamma.c
 +++ b/drivers/gpu/drm/mediatek/mtk_disp_gamma.c
 @@ -9,6 +9,7 @@
@@ -187,10 +187,10 @@ index 787f68e7d1..18bfda5a93 100644
  	if (ret)
  		return dev_err_probe(dev, ret, "Failed to add component\n");
 diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.c b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
-index 9ad48973d0..63353e2781 100644
+index ca190061d50..3b565255f3b 100644
 --- a/drivers/gpu/drm/mediatek/mtk_drm_drv.c
 +++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.c
-@@ -1286,6 +1286,7 @@ static struct platform_driver mtk_drm_platform_driver = {
+@@ -1285,6 +1285,7 @@ static struct platform_driver mtk_drm_platform_driver = {
  };
  
  static struct platform_driver * const mtk_drm_drivers[] = {
@@ -199,7 +199,7 @@ index 9ad48973d0..63353e2781 100644
  	&mtk_disp_ccorr_driver,
  	&mtk_disp_color_driver,
 diff --git a/drivers/gpu/drm/mediatek/mtk_drm_drv.h b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
-index d48da019a4..e1441fa957 100644
+index d48da019a4a..e1441fa957b 100644
 --- a/drivers/gpu/drm/mediatek/mtk_drm_drv.h
 +++ b/drivers/gpu/drm/mediatek/mtk_drm_drv.h
 @@ -68,6 +68,7 @@ struct mtk_drm_private {
@@ -211,7 +211,7 @@ index d48da019a4..e1441fa957 100644
  extern struct platform_driver mtk_disp_ccorr_driver;
  extern struct platform_driver mtk_disp_color_driver;
 diff --git a/drivers/gpu/drm/mediatek/mtk_dsi.c b/drivers/gpu/drm/mediatek/mtk_dsi.c
-index a0bbc2030e..a94e3e1322 100644
+index dde2c9c448d..28cc2dbf9f8 100644
 --- a/drivers/gpu/drm/mediatek/mtk_dsi.c
 +++ b/drivers/gpu/drm/mediatek/mtk_dsi.c
 @@ -12,6 +12,7 @@
@@ -222,7 +222,7 @@ index a0bbc2030e..a94e3e1322 100644
  #include <linux/reset.h>
  #include <linux/units.h>
  
-@@ -1251,6 +1252,10 @@ static int mtk_dsi_probe(struct platform_device *pdev)
+@@ -1257,6 +1258,10 @@ static int mtk_dsi_probe(struct platform_device *pdev)
  
  	platform_set_drvdata(pdev, dsi);
  
@@ -234,7 +234,7 @@ index a0bbc2030e..a94e3e1322 100644
  	if (ret < 0)
  		return dev_err_probe(dev, ret, "Failed to register DSI host\n");
 diff --git a/drivers/soc/mediatek/mtk-mutex.c b/drivers/soc/mediatek/mtk-mutex.c
-index 593914f44f..64d5a4a242 100644
+index 593914f44f3..64d5a4a242a 100644
 --- a/drivers/soc/mediatek/mtk-mutex.c
 +++ b/drivers/soc/mediatek/mtk-mutex.c
 @@ -8,6 +8,7 @@

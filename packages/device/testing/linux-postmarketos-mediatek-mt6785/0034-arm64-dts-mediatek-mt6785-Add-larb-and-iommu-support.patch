@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 7 Jul 2025 00:33:23 +0200
-Subject: [PATCH 034/118] arm64: dts: mediatek: mt6785: Add larb and iommu
- support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add larb and iommu support
 
 Local arbiter (LARB) is a component of Smart Multimedia Interface (SMI),
 used to help the memory management (IOMMU).
@@ -14,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 72 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index bd4b84cf94..f018bea99b 100644
+index bd4b84cf942..f018bea99b5 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -6,6 +6,7 @@

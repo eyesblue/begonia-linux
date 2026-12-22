@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 2 Dec 2026 08:44:06 +0800
-Subject: [PATCH 161/219] arm64: dts: mediatek: mt6785: add the audio front end
- and begonia sound card
+Subject: [PATCH] arm64: dts: mediatek: mt6785: add the audio front end and
+ begonia sound card
 
 Add the AFE as a child of audsys (driven by the MT8192 AFE driver) with
 the MT6785 clocks, the AUDIO power domain and the TOPRGU audio reset. As
@@ -21,7 +21,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 255 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 87d2dc932f..2e016c148d 100644
+index 87d2dc932f6..2e016c148de 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -16,6 +16,33 @@
@@ -182,7 +182,7 @@ index 87d2dc932f..2e016c148d 100644
  		pins-enable {
  			pinmux = <PINMUX_GPIO22__FUNC_GPIO22>;
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 51e38e4ab4..8a6ae514f8 100644
+index 51e38e4ab46..8a6ae514f81 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -1426,6 +1426,118 @@ audsys: clock-controller@11210000 {

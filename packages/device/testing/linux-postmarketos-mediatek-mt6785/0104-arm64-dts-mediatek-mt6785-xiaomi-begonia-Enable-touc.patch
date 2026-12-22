@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sat, 12 Jul 2025 21:57:07 +0200
-Subject: [PATCH 104/118] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable
  touchscreen
 
 Define shared SPI touchscreen wiring and enable the CSOT and Tianma nt36672a touchscreen firmware variants.
@@ -15,7 +15,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  3 files changed, 58 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 2d30f6df34..2887db82ac 100644
+index 2d30f6df348..2887db82ac8 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -242,6 +242,28 @@ pins-reset {
@@ -81,7 +81,7 @@ index 2d30f6df34..2887db82ac 100644
  	interrupts-extended = <&pio 193 IRQ_TYPE_LEVEL_HIGH>;
  
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts
-index eb6423f628..f7f9e88525 100644
+index eb6423f628e..f7f9e88525c 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-csot.dts
 @@ -16,3 +16,8 @@ &panel {
@@ -94,7 +94,7 @@ index eb6423f628..f7f9e88525 100644
 +	status = "okay";
 +};
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts
-index 337959dcb9..8084ccfe94 100644
+index 337959dcb93..8084ccfe947 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-tianma.dts
 @@ -16,3 +16,8 @@ &panel {

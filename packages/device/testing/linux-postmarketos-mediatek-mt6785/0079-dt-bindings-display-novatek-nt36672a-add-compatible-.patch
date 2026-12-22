@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Tue, 1 Jul 2025 15:59:03 +0200
-Subject: [PATCH 079/118] dt-bindings: display: novatek,nt36672a: add
- compatible for beryllium and begonia panels
+Subject: [PATCH] dt-bindings: display: novatek,nt36672a: add compatible for
+ beryllium and begonia panels
 
 Previous compatible only included the panel manufacturer, but not the
 device it is used in. This commit adds the device specific compatible
@@ -15,7 +15,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 14 insertions(+), 4 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/display/panel/novatek,nt36672a.yaml b/Documentation/devicetree/bindings/display/panel/novatek,nt36672a.yaml
-index 5d16d85117..8ebec0a302 100644
+index 5d16d851172..8ebec0a302d 100644
 --- a/Documentation/devicetree/bindings/display/panel/novatek,nt36672a.yaml
 +++ b/Documentation/devicetree/bindings/display/panel/novatek,nt36672a.yaml
 @@ -20,10 +20,20 @@ allOf:

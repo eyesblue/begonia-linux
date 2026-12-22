@@ -1,0 +1,160 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 17 Dec 2026 22:06:53 +0800
+Subject: [PATCH] misc: mediatek: connectivity: do not report normal states as
+ errors
+
+The BTIF clock pointers were printed as errors. WMT and STP warned about the
+chip version, a nested wake lock, STP power saving before STP is up, closing
+the port and a successful WLAN probe. Use the info and debug levels; a
+negative wake lock count still warns. Shorten the EMI MPU message.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/misc/mediatek/btif/common/btif_plat.c               | 4 ++--
+ drivers/misc/mediatek/btif/common/mtk_btif.c                | 3 ++-
+ .../connectivity/common/common_main/core/stp_core.c         | 4 ++--
+ .../connectivity/common/common_main/core/wmt_func.c         | 4 ++--
+ .../connectivity/common/common_main/core/wmt_ic_soc.c       | 2 +-
+ .../mediatek/connectivity/common/common_main/core/wmt_lib.c | 2 +-
+ .../connectivity/common/common_main/platform/mt6785.c       | 2 +-
+ .../common/common_main/platform/wmt_plat_alps.c             | 6 +++++-
+ 8 files changed, 16 insertions(+), 11 deletions(-)
+
+diff --git a/drivers/misc/mediatek/btif/common/btif_plat.c b/drivers/misc/mediatek/btif/common/btif_plat.c
+index bfef3cd93bd..93b4b2c829f 100644
+--- a/drivers/misc/mediatek/btif/common/btif_plat.c
++++ b/drivers/misc/mediatek/btif/common/btif_plat.c
+@@ -296,13 +296,13 @@ int hal_btif_clk_get_and_prepare(struct platform_device *pdev)
+ 			BTIF_ERR_FUNC("[CCF]cannot get clk_btif clock.\n");
+ 			return PTR_ERR(clk_btif);
+ 		}
+-		BTIF_ERR_FUNC("[CCF]clk_btif=%p\n", clk_btif);
++		BTIF_DBG_FUNC("[CCF]clk_btif=%p\n", clk_btif);
+ 		clk_btif_apdma = devm_clk_get(&pdev->dev, "apdmac");
+ 		if (IS_ERR(clk_btif_apdma)) {
+ 			BTIF_ERR_FUNC("[CCF]can't get clk_btif_apdma clock.\n");
+ 			return PTR_ERR(clk_btif_apdma);
+ 		}
+-		BTIF_ERR_FUNC("[CCF]clk_btif_apdma=%p\n", clk_btif_apdma);
++		BTIF_DBG_FUNC("[CCF]clk_btif_apdma=%p\n", clk_btif_apdma);
+ 
+ 		i_ret = clk_prepare(clk_btif);
+ 		if (i_ret != 0) {
+diff --git a/drivers/misc/mediatek/btif/common/mtk_btif.c b/drivers/misc/mediatek/btif/common/mtk_btif.c
+index ecd37014535..6198ce981b5 100644
+--- a/drivers/misc/mediatek/btif/common/mtk_btif.c
++++ b/drivers/misc/mediatek/btif/common/mtk_btif.c
+@@ -1891,7 +1891,8 @@ int _btif_dpidle_notify_ctrl(struct _mtk_btif_ *p_btif,
+ 
+ int btif_rx_cb_reg(struct _mtk_btif_ *p_btif, MTK_WCN_BTIF_RX_CB rx_cb)
+ {
+-	if (p_btif->rx_cb) {
++	/* closing the port clears the callback */
++	if (p_btif->rx_cb && rx_cb) {
+ 		BTIF_WARN_FUNC
+ 		    ("rx cb already exist, rewrite from (0x%p) to (0x%p)\n",
+ 		     p_btif->rx_cb, rx_cb);
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/stp_core.c b/drivers/misc/mediatek/connectivity/common/common_main/core/stp_core.c
+index 0c5024ce6ad..b5ee06ee33e 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/stp_core.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/stp_core.c
+@@ -1669,7 +1669,7 @@ INT32 mtk_wcn_stp_psm_enable(INT32 idle_time_to_sleep)
+ 		|| mtk_wcn_stp_is_sdio_mode() || mtk_wcn_stp_is_btif_fullset_mode()))
+ 		return stp_psm_enable(STP_PSM_CORE(stp_core_ctx), idle_time_to_sleep);
+ 
+-	STP_WARN_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
++	STP_INFO_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
+ 	return -1;
+ }
+ 
+@@ -1689,7 +1689,7 @@ INT32 mtk_wcn_stp_psm_disable(VOID)
+ 		|| mtk_wcn_stp_is_sdio_mode() || mtk_wcn_stp_is_btif_fullset_mode()))
+ 		return stp_psm_disable(STP_PSM_CORE(stp_core_ctx));
+ 
+-	STP_WARN_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
++	STP_INFO_FUNC("STP Not Ready, Dont do Sleep/Wakeup\n");
+ 	return 0;
+ }
+ 
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_func.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_func.c
+index d0374a4727e..daa70745d63 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_func.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_func.c
+@@ -793,13 +793,13 @@ INT32 wmt_func_wifi_on(P_WMT_IC_OPS pOps, P_WMT_GEN_CONF pConf)
+ 		return wmt_func_wifi_ctrl(FUNC_ON);
+ 
+ 	if (mtk_wcn_wlan_probe != NULL) {
+-		WMT_WARN_FUNC("WMT-FUNC: wmt wlan func on before wlan probe\n");
++		WMT_INFO_FUNC("WMT-FUNC: wmt wlan func on before wlan probe\n");
+ 		iRet = (*mtk_wcn_wlan_probe) ();
+ 		if (iRet) {
+ 			WMT_ERR_FUNC("WMT-FUNC: wmt call wlan probe fail(%d)\n", iRet);
+ 			iRet = -1;
+ 		} else {
+-			WMT_WARN_FUNC("WMT-FUNC: wmt call wlan probe ok\n");
++			WMT_INFO_FUNC("WMT-FUNC: wmt call wlan probe ok\n");
+ 		}
+ 	} else {
+ 		WMT_ERR_FUNC("WMT-FUNC: null pointer mtk_wcn_wlan_probe\n");
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ic_soc.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ic_soc.c
+index e695222b143..03c26c97eb0 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ic_soc.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ic_soc.c
+@@ -2009,7 +2009,7 @@ static INT32 mtk_wcn_soc_ver_check(VOID)
+ 		WMT_ERR_FUNC("0x%x: hw_ver(0x%x) find wmt ic info fail\n", wmt_ic_ops_soc.icId, hw_ver);
+ 		return -3;
+ 	}
+-	WMT_WARN_FUNC("0x%x: ic info: %s.%s (0x%x/0x%x, HWVER:0x%04x, patch_ext:%s)\n",
++	WMT_INFO_FUNC("0x%x: ic info: %s.%s (0x%x/0x%x, HWVER:0x%04x, patch_ext:%s)\n",
+ 		      wmt_ic_ops_soc.icId, p_info->cChipName, p_info->cChipVersion,
+ 		      hw_ver, fw_ver, p_info->u4HwVer, p_info->cPatchNameExt);
+ 
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+index 8930af0da0a..b6c52541b5c 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
+@@ -1498,7 +1498,7 @@ static INT32 wmtd_worker_thread(void *pvData)
+ 			iResult = -2;
+ 			WMT_WARN_FUNC("Whole chip resetting, opid (0x%x) failed, iRet(%d)\n", pOp->op.opId, iResult);
+ 		} else {
+-			WMT_WARN_FUNC("opid: 0x%x", pOp->op.opId);
++			WMT_DBG_FUNC("opid: 0x%x\n", pOp->op.opId);
+ 			wmt_lib_set_worker_op(pWmtDev, pOp);
+ 			osal_timer_start(&gDevWmt.worker_timer, MAX_FUNC_ON_TIME);
+ 			iResult = wmt_core_opid(&pOp->op);
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
+index 6ee5787e593..319196ce402 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
+@@ -1201,7 +1201,7 @@ static INT32 consys_hw_wifi_vcn33_ctrl(UINT32 enable)
+  * than silently no-op'd. If a future EMI-MPU mainline API lands, wire it here. */
+ static INT32 consys_emi_mpu_set_region_protection(VOID)
+ {
+-	WMT_PLAT_PR_INFO("EMI MPU region protection: no mainline EMI-MPU API in 6.16 (CONFIG_MTK_EMI unset, no mtk-emi.c) - SKIPPED. conn fw fetch uses EMI remap, not MPU; not a bring-up gate. carveout [0x%llx +0x%llx)\n",
++	WMT_PLAT_PR_INFO("EMI MPU region protection not supported, [0x%llx +0x%llx) left open\n",
+ 			 (unsigned long long)gConEmiPhyBase, (unsigned long long)gConEmiSize);
+ 	return 0;
+ }
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
+index 7a3bcb99cc7..b2f01862b45 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/wmt_plat_alps.c
+@@ -1569,9 +1569,13 @@ INT32 wmt_plat_wake_lock_ctrl(ENUM_WL_OP opId)
+ 		osal_wake_unlock(&wmt_wake_lock);
+ 		WMT_DBG_FUNC("WMT-PLAT: after wake_unlock(%d), counter(%d)\n",
+ 				osal_wake_lock_count(&wmt_wake_lock), counter);
+-	} else {
++	} else if (counter < 0) {
+ 		WMT_WARN_FUNC("WMT-PLAT: wakelock status(%d), counter(%d)\n",
+ 				osal_wake_lock_count(&wmt_wake_lock), counter);
++	} else {
++		/* nested user, the lock stays held */
++		WMT_DBG_FUNC("WMT-PLAT: wakelock status(%d), counter(%d)\n",
++				osal_wake_lock_count(&wmt_wake_lock), counter);
+ 	}
+ 
+ 	return 0;
+-- 
+2.43.0
+

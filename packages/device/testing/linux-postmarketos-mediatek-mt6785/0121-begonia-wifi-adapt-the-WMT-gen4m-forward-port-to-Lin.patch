@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 00:16:20 +0800
-Subject: [PATCH 121/219] begonia-wifi: adapt the WMT/gen4m forward-port to
- Linux 7.1
+Subject: [PATCH] begonia-wifi: adapt the WMT/gen4m forward-port to Linux 7.1
 
 - cfg80211: key and station ops take a wireless_dev (set_default_key
   still takes a net_device); set_wiphy_params, set_tx_power and
@@ -28,7 +27,7 @@ All changes are guarded so the code still builds on 6.16.
  6 files changed, 141 insertions(+), 31 deletions(-)
 
 diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.c b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.c
-index 21df8ceab1..4cc0ff5427 100644
+index 21df8ceab18..4cc0ff54277 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.c
 @@ -314,7 +314,7 @@ INT32 wmt_gpio_init(struct platform_device *pdev)
@@ -41,7 +40,7 @@ index 21df8ceab1..4cc0ff5427 100644
  			if (gpio_ctrl_info.gpio_ctrl_state[i].gpio_num < 0)
  				gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = DEFAULT_PIN_ID;
 diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.h b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.h
-index 4e42dba212..d1f8640a06 100644
+index 4e42dba212a..d1f8640a068 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.h
 +++ b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_gpio.h
 @@ -16,7 +16,24 @@
@@ -70,7 +69,7 @@ index 4e42dba212..d1f8640a06 100644
  #include <linux/pinctrl/pinctrl.h>
  #include <linux/gpio.h>
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
-index 67b14c873e..7b7d85d5f8 100644
+index 67b14c873e9..7b7d85d5f8a 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mtk_wcn_consys_hw.c
 @@ -42,8 +42,9 @@
@@ -149,7 +148,7 @@ index 67b14c873e..7b7d85d5f8 100644
  	if (wmt_consys_ic_ops)
  		wmt_consys_ic_ops = NULL;
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
-index 1111eab5a3..69ca7804c8 100644
+index 1111eab5a34..69ca7804c8e 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
 @@ -6532,7 +6532,7 @@ int mtk_cfg_change_iface(struct wiphy *wiphy,
@@ -387,7 +386,7 @@ index 1111eab5a3..69ca7804c8 100644
  			unsigned int link_id,
  #endif
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_kal.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_kal.c
-index 133ccebebc..a6da9f0489 100644
+index 133ccebebc4..a6da9f0489b 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_kal.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_kal.c
 @@ -1618,7 +1618,11 @@ kalP2PGOStationUpdate(IN struct GLUE_INFO *prGlueInfo,
@@ -415,7 +414,7 @@ index 133ccebebc..a6da9f0489 100644
  					prCliStaRec->aucMacAddr, GFP_KERNEL);
  			}
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
-index 30f9659cca..588830f1ff 100644
+index 30f9659cca4..588830f1ff3 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
 @@ -516,8 +516,20 @@ int mtk_cfg_change_iface(struct wiphy *wiphy,

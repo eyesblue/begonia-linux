@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 2 Dec 2026 10:40:02 +0800
-Subject: [PATCH 164/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: add the
- MT6359 accdet
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: add the MT6359
+ accdet
 
 Values come from the vendor xiaomi-mt6785-common.dtsi (mic bias 2.8 V,
 mic mode 2, the debounce table, internal 500k EINT resistor, three-key
@@ -19,7 +19,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 16 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 1559fa21b2..7f5c1c5f1d 100644
+index 1559fa21b2b..7f5c1c5f1d4 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -20,6 +20,7 @@ sound: sound {

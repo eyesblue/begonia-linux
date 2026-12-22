@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 22 Jun 2025 16:32:10 +0200
-Subject: [PATCH 049/118] scsi: ufs: mediatek: Add reference clock control mode
- support
+Subject: [PATCH] scsi: ufs: mediatek: Add reference clock control mode support
 
 Add three modes of control based on downstream kernel.
 Assign hardware clock control for mt8183 to keep same behavior.
@@ -15,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  2 files changed, 36 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
-index 1a25fa0814..a5bc29a5f2 100644
+index 1a25fa0814d..a5bc29a5f23 100644
 --- a/drivers/ufs/host/ufs-mediatek.c
 +++ b/drivers/ufs/host/ufs-mediatek.c
 @@ -48,9 +48,13 @@ static const struct ufs_dev_quirk ufs_mtk_dev_fixups[] = {
@@ -71,7 +70,7 @@ index 1a25fa0814..a5bc29a5f2 100644
  		goto out;
  	}
 diff --git a/drivers/ufs/host/ufs-mediatek.h b/drivers/ufs/host/ufs-mediatek.h
-index 73cdc726f2..7cceb4cddd 100644
+index 73cdc726f29..7cceb4cddd2 100644
 --- a/drivers/ufs/host/ufs-mediatek.h
 +++ b/drivers/ufs/host/ufs-mediatek.h
 @@ -172,6 +172,23 @@ struct ufs_mtk_mcq_intr_info {

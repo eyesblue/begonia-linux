@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 2 Dec 2026 04:48:09 +0800
-Subject: [PATCH 153/219] iommu/mediatek: add the reserved regions described in
- the device tree
+Subject: [PATCH] iommu/mediatek: add the reserved regions described in the
+ device tree
 
 mtk_iommu_get_resv_regions() only reports the driver's own IOVA
 holes, so reserved-memory regions with "iommu-addresses" (the generic
@@ -39,7 +39,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/iommu/mtk_iommu.c b/drivers/iommu/mtk_iommu.c
-index 93e78d4673..a0d512497c 100644
+index 93e78d46736..a0d512497c4 100644
 --- a/drivers/iommu/mtk_iommu.c
 +++ b/drivers/iommu/mtk_iommu.c
 @@ -35,6 +35,8 @@

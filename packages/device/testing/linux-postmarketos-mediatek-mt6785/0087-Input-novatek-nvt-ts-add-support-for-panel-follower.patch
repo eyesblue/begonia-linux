@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Tue, 1 Jul 2025 13:40:00 +0200
-Subject: [PATCH 087/118] Input: novatek-nvt-ts - add support for panel
- follower
+Subject: [PATCH] Input: novatek-nvt-ts - add support for panel follower
 
 Touchscreen driver needs to be initialized after the DSI part is done.
 Touch controllers without persistent memory need to upload firmware when
@@ -17,7 +16,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  3 files changed, 75 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
-index 6788aa1575..30f6ab6f3d 100644
+index 6788aa15755..30f6ab6f3d8 100644
 --- a/drivers/input/touchscreen/Kconfig
 +++ b/drivers/input/touchscreen/Kconfig
 @@ -694,6 +694,7 @@ config TOUCHSCREEN_MTOUCH
@@ -29,7 +28,7 @@ index 6788aa1575..30f6ab6f3d 100644
  config TOUCHSCREEN_NOVATEK_NVT_TS_I2C
  	tristate "Novatek I2C touchscreen support"
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts-core.c b/drivers/input/touchscreen/novatek-nvt-ts-core.c
-index 9023e06fa8..696f422d18 100644
+index 9023e06fa8b..696f422d188 100644
 --- a/drivers/input/touchscreen/novatek-nvt-ts-core.c
 +++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
 @@ -131,10 +131,19 @@ static void nvt_ts_stop(struct input_dev *dev)
@@ -148,7 +147,7 @@ index 9023e06fa8..696f422d18 100644
  	if (error)
  		return dev_err_probe(dev, error, "failed to register input device\n");
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts.h b/drivers/input/touchscreen/novatek-nvt-ts.h
-index 4fb2f96ca4..015c6d9d4f 100644
+index 4fb2f96ca4b..015c6d9d4f4 100644
 --- a/drivers/input/touchscreen/novatek-nvt-ts.h
 +++ b/drivers/input/touchscreen/novatek-nvt-ts.h
 @@ -2,6 +2,8 @@

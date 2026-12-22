@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 3 Dec 2026 08:14:40 +0800
-Subject: [PATCH 173/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: UFS has
- one lane per direction
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: UFS has one lane
+ per direction
 
 Since e72323f3b0 ("scsi: ufs: core: Configure only active lanes during
 link", v7.2) the UFS core fails link startup when the connected lanes
@@ -21,7 +21,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 8 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 3261e578a7..6c3f56bfc5 100644
+index 3261e578a74..6c3f56bfc55 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -1104,6 +1104,14 @@ mtu3_hs0_role_sw: endpoint {

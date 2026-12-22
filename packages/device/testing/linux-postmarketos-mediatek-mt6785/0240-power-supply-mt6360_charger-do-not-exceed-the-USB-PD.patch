@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 16 Dec 2026 18:00:19 +0800
+Subject: [PATCH] power: supply: mt6360_charger: do not exceed the USB PD
+ contract current
+
+The input current limit was the higher of the BC1.2 and the Type-C port
+manager limit. With a PD contract only the negotiated current is allowed,
+which matters for chargers offering less than 1.5 A at 9 V.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/power/supply/mt6360_charger.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
+index 2267630c831..34ef49160e7 100644
+--- a/drivers/power/supply/mt6360_charger.c
++++ b/drivers/power/supply/mt6360_charger.c
+@@ -613,6 +613,7 @@ static enum power_supply_property mt6360_charger_properties[] = {
+ struct mt6360_tcpc_current {
+ 	struct device_node *np;
+ 	int current_max;
++	bool pd;
+ };
+ 
+ static int mt6360_chg_tcpc_current(struct power_supply *psy, void *data)
+@@ -625,6 +626,8 @@ static int mt6360_chg_tcpc_current(struct power_supply *psy, void *data)
+ 
+ 	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_CURRENT_MAX, &val))
+ 		tc->current_max = val.intval;
++	if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_USB_TYPE, &val))
++		tc->pd = val.intval != POWER_SUPPLY_USB_TYPE_C;
+ 
+ 	return 1;
+ }
+@@ -654,7 +657,8 @@ static void mt6360_chg_aicr_work(struct work_struct *work)
+ 
+ 	if (tc.np) {
+ 		power_supply_for_each_psy(&tc, mt6360_chg_tcpc_current);
+-		aicr = max(aicr, tc.current_max);
++		/* A PD contract is binding, whatever BC1.2 found at 5 V */
++		aicr = tc.pd ? tc.current_max : max(aicr, tc.current_max);
+ 	}
+ 
+ 	val.intval = min(aicr, MT6360_AICR_MAX);
+-- 
+2.43.0
+

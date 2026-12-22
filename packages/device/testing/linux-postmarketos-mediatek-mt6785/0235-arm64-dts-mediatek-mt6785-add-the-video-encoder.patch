@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Tue, 15 Dec 2026 21:44:39 +0800
+Subject: [PATCH] arm64: dts: mediatek: mt6785: add the video encoder
+
+Add the firmware-free H.264/HEVC video encoder on larb3, behind the
+multimedia IOMMU, in the VENC power domain. Taken from the encoder node
+of masterxq/linux 7.3 f3de2130b1f ("arm64: dts: mediatek: mt6785: add
+the video codecs and the JPEG encoder"); the JPEG encoder is not taken.
+The VENC power domain keeps the subsystem clocks it already has.
+---
+ arch/arm64/boot/dts/mediatek/mt6785.dtsi | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+index 3af5c8d0c14..a4a923a4067 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
+@@ -2090,6 +2090,29 @@ larb3: larb@17010000 {
+ 			power-domains = <&spm MT6785_POWER_DOMAIN_VENC>;
+ 		};
+ 
++		vcodec_enc: video-codec@17020000 {
++			compatible = "mediatek,mt6785-vcodec-enc";
++			reg = <0 0x17020000 0 0x2000>;
++			interrupts = <GIC_SPI 270 IRQ_TYPE_LEVEL_LOW>;
++			clocks = <&vencsys CLK_VENC_MAIN>;
++			clock-names = "venc";
++			power-domains = <&spm MT6785_POWER_DOMAIN_VENC>;
++			iommus = <&iommu M4U_PORT_VENC_RCPU>,
++				 <&iommu M4U_PORT_VENC_REC>,
++				 <&iommu M4U_PORT_VENC_BSDMA>,
++				 <&iommu M4U_PORT_VENC_SV_COMV>,
++				 <&iommu M4U_PORT_VENC_RD_COMV>,
++				 <&iommu M4U_PORT_VENC_NBM_RDMA>,
++				 <&iommu M4U_PORT_VENC_NBM_RDMA_LITE>,
++				 <&iommu M4U_PORT_VENC_NBM_WDMA>,
++				 <&iommu M4U_PORT_VENC_NBM_WDMA_LITE>,
++				 <&iommu M4U_PORT_VENC_CUR_LUMA>,
++				 <&iommu M4U_PORT_VENC_CUR_CHROMA>,
++				 <&iommu M4U_PORT_VENC_REF_LUMA>,
++				 <&iommu M4U_PORT_VENC_REF_CHROMA>;
++			status = "disabled";
++		};
++
+ 		wifi: wifi@18000000 {
+ 			compatible = "mediatek,wifi";
+ 			reg = <0 0x18000000 0 0x100000>;
+-- 
+2.43.0
+

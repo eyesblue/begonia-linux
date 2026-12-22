@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 20:34:49 +0800
-Subject: [PATCH 143/219] begonia: wifi: gen4m: check broadcast PN per key
- index
+Subject: [PATCH] begonia: wifi: gen4m: check broadcast PN per key index
 
 qmHandleRxReplay() checked every group-addressed frame against the PN
 record of the most recently installed group key, whatever key index
@@ -32,7 +31,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 8 insertions(+), 7 deletions(-)
 
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c
-index 68bb17d862..6ee16b9929 100644
+index 68bb17d8623..6ee16b99295 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/nic/que_mgt.c
 @@ -8377,13 +8377,14 @@ u_int8_t qmHandleRxReplay(struct ADAPTER *prAdapter,

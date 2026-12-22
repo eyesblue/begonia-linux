@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 13:31:46 +0200
-Subject: [PATCH 072/118] arm64: dts: mediatek: mt6785: Add CCI support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add CCI support
 
 Add a device node for the CCI (cache coherent interconnect) and an OPP
 table for it.
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 101 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 0e4f3a845d..24aa11cacd 100644
+index 0e4f3a845d9..24aa11cacd2 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -26,6 +26,99 @@ aliases {

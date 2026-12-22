@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 22 Jun 2025 16:33:07 +0200
-Subject: [PATCH 050/118] scsi: ufs: mediatek: Add support for MT6785
+Subject: [PATCH] scsi: ufs: mediatek: Add support for MT6785
 
 Half hardware mode is used in the MT6785 to control the reference clock.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 5 insertions(+)
 
 diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
-index a5bc29a5f2..eba3e361dc 100644
+index a5bc29a5f23..eba3e361dcd 100644
 --- a/drivers/ufs/host/ufs-mediatek.c
 +++ b/drivers/ufs/host/ufs-mediatek.c
 @@ -48,11 +48,16 @@ static const struct ufs_dev_quirk ufs_mtk_dev_fixups[] = {

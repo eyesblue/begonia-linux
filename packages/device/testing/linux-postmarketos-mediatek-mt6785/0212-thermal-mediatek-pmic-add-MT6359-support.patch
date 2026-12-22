@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Sat, 5 Dec 2026 07:52:00 +0800
-Subject: [PATCH 212/219] thermal: mediatek: pmic: add MT6359 support
+Subject: [PATCH] thermal: mediatek: pmic: add MT6359 support
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -39,7 +39,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 150 insertions(+), 15 deletions(-)
 
 diff --git a/drivers/mfd/mt6397-core.c b/drivers/mfd/mt6397-core.c
-index 16dbcc783b..6109af2855 100644
+index 16dbcc783b8..6109af28551 100644
 --- a/drivers/mfd/mt6397-core.c
 +++ b/drivers/mfd/mt6397-core.c
 @@ -257,6 +257,10 @@ static const struct mfd_cell mt6359_devs[] = {
@@ -54,7 +54,7 @@ index 16dbcc783b..6109af2855 100644
  
  static const struct mfd_cell mt6397_devs[] = {
 diff --git a/drivers/thermal/mediatek/mtk_pmic_thermal.c b/drivers/thermal/mediatek/mtk_pmic_thermal.c
-index f644dad15f..1ddfb3ae1e 100644
+index f644dad15fc..1ddfb3ae1e5 100644
 --- a/drivers/thermal/mediatek/mtk_pmic_thermal.c
 +++ b/drivers/thermal/mediatek/mtk_pmic_thermal.c
 @@ -22,7 +22,7 @@

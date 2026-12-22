@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Fri, 4 Jul 2025 22:15:08 +0200
-Subject: [PATCH 046/118] dt-bindings: ufs: mediatek: Correct compatible and
- add capabilities
+Subject: [PATCH] dt-bindings: ufs: mediatek: Correct compatible and add
+ capabilities
 
 Driver only supports mediatek,mt8183-ufshci compatible, make
 mediatek,mt8192-ufshci use it as fallback.
@@ -14,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 35 insertions(+), 4 deletions(-)
 
 diff --git a/Documentation/devicetree/bindings/ufs/mediatek,ufs.yaml b/Documentation/devicetree/bindings/ufs/mediatek,ufs.yaml
-index 15c347f5e6..a58261ec87 100644
+index 15c347f5e66..a58261ec877 100644
 --- a/Documentation/devicetree/bindings/ufs/mediatek,ufs.yaml
 +++ b/Documentation/devicetree/bindings/ufs/mediatek,ufs.yaml
 @@ -12,10 +12,13 @@ maintainers:

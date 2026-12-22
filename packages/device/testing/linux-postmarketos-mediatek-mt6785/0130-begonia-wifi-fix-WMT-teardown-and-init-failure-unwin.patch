@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 10:09:37 +0800
-Subject: [PATCH 130/219] begonia-wifi: fix WMT teardown and init-failure
- unwinding
+Subject: [PATCH] begonia-wifi: fix WMT teardown and init-failure unwinding
 
 wmt_drv (vendor WMT/STP core from mt6785-mainline/linux MR !2) could not
 be unloaded safely and left state behind when WMT_init() failed:
@@ -40,7 +39,7 @@ change to the existing driver.
  4 files changed, 100 insertions(+), 42 deletions(-)
 
 diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
-index 60239a5e5f..89c6fdf445 100644
+index 60239a5e5f3..89c6fdf445c 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
 @@ -301,6 +301,7 @@ static int wmt_detect_driver_init(void)
@@ -90,7 +89,7 @@ index 60239a5e5f..89c6fdf445 100644
  
  static void wmt_detect_driver_exit(void)
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
-index 273d0cc92f..d7b376a042 100644
+index 273d0cc92f2..d7b376a0420 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_lib.c
 @@ -104,6 +104,8 @@ struct assert_work_st {
@@ -163,7 +162,7 @@ index 273d0cc92f..d7b376a042 100644
  
  	osal_event_deinit(&pDevWmt->cmdReq);
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
-index 2d323c692d..0a10fc0b4d 100644
+index 2d323c692dc..0a10fc0b4d7 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/osal.c
 @@ -372,8 +372,11 @@ INT32 osal_thread_create(P_OSAL_THREAD pThread)
@@ -194,7 +193,7 @@ index 2d323c692d..0a10fc0b4d 100644
  	}
  	return -1;
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
-index e42aeb5796..cc0c83b348 100644
+index e42aeb57961..cc0c83b3480 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
 @@ -1639,13 +1639,17 @@ static INT32 WMT_init(VOID)

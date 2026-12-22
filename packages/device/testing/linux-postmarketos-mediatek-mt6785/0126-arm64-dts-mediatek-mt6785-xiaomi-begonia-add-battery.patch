@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 07:37:49 +0800
-Subject: [PATCH 126/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: add
- battery and fuel gauge
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: add battery and
+ fuel gauge
 
 Describe the 4500 mAh battery and estimate its capacity with the
 adc-battery driver from the MT6359 PTIM battery voltage and current.
@@ -19,7 +19,7 @@ battery is reported as such.
  1 file changed, 36 insertions(+), 1 deletion(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 115ae60718..19a2596f23 100644
+index 115ae607180..19a2596f235 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -4,6 +4,7 @@

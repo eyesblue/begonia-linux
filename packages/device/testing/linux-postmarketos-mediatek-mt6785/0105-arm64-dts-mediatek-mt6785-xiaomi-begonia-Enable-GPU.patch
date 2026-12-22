@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sat, 12 Jul 2025 22:03:55 +0200
-Subject: [PATCH 105/118] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable
- GPU
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: Enable GPU
 
 Add support for the GPU by enabling gpu node and adding vgpu regulator to it.
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 5 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 2887db82ac..2045b701e2 100644
+index 2887db82ac8..2045b701e28 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -116,6 +116,11 @@ &dsi0_out {

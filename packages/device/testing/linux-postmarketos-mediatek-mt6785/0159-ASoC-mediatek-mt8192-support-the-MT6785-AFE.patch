@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 2 Dec 2026 08:44:06 +0800
-Subject: [PATCH 159/219] ASoC: mediatek: mt8192: support the MT6785 AFE
+Subject: [PATCH] ASoC: mediatek: mt8192: support the MT6785 AFE
 
 The MT6785 audio front end is register compatible with MT8192: of the
 598 register offsets in MediaTek's mt6785-reg.h, 587 match mt8192-reg.h
@@ -26,7 +26,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 14 insertions(+), 2 deletions(-)
 
 diff --git a/sound/soc/mediatek/mt8192/mt8192-afe-clk.c b/sound/soc/mediatek/mt8192/mt8192-afe-clk.c
-index 583ea4c483..c36e38ac61 100644
+index 583ea4c4833..c36e38ac613 100644
 --- a/sound/soc/mediatek/mt8192/mt8192-afe-clk.c
 +++ b/sound/soc/mediatek/mt8192/mt8192-afe-clk.c
 @@ -689,6 +689,16 @@ int mt8192_init_clock(struct mtk_base_afe *afe)
@@ -47,7 +47,7 @@ index 583ea4c483..c36e38ac61 100644
  							     "mediatek,infracfg");
  	if (IS_ERR(afe_priv->infracfg))
 diff --git a/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c b/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c
-index d8d75b0b8b..1807b779e9 100644
+index d8d75b0b8bd..1807b779e92 100644
 --- a/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c
 +++ b/sound/soc/mediatek/mt8192/mt8192-afe-pcm.c
 @@ -2111,8 +2111,9 @@ static int mt8192_afe_runtime_resume(struct device *dev)

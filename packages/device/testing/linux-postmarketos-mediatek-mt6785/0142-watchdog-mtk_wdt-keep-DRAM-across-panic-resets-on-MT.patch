@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 20:02:33 +0800
-Subject: [PATCH 142/219] watchdog: mtk_wdt: keep DRAM across panic resets on
- MT6785
+Subject: [PATCH] watchdog: mtk_wdt: keep DRAM across panic resets on MT6785
 
 MediaTek TOPRGU can keep DRAM in self-refresh across its reset (DDR
 reserve mode, WDT_MODE bit 7); the MediaTek kernel enables it so crash
@@ -32,7 +31,7 @@ R4 ramoops DT patches (2026), MiCode begonia-r-oss wdt_v2 and dbgtop.
  1 file changed, 86 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
-index 8b2b639c2d..db4cefa8dd 100644
+index 8b2b639c2d5..db4cefa8dd5 100644
 --- a/drivers/watchdog/mtk_wdt.c
 +++ b/drivers/watchdog/mtk_wdt.c
 @@ -21,6 +21,7 @@

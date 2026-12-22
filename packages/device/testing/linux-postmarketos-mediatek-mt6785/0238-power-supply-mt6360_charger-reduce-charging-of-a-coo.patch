@@ -1,0 +1,364 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 16 Dec 2026 17:56:24 +0800
+Subject: [PATCH] power: supply: mt6360_charger: reduce charging of a cool or
+ warm battery
+
+So far charging was only stopped outside the alert-celsius range. Reduce
+the charge current and voltage outside that range instead and stop outside
+operating-range-celsius (without one the alert range stays the limit).
+
+Also stop charging when the thermistor can no longer be read, do not report
+a battery as full when charging ended at a reduced voltage, and use the
+reduced current while suspended, when the temperature is not polled.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../bindings/power/supply/mt6360_charger.yaml |   7 +-
+ drivers/power/supply/mt6360_charger.c         | 217 +++++++++++++++---
+ 2 files changed, 188 insertions(+), 36 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
+index 15405a2a4bf..90e0af3ca56 100644
+--- a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
++++ b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
+@@ -26,9 +26,10 @@ properties:
+   io-channels:
+     maxItems: 1
+     description:
+-      Battery temperature. Charging is stopped outside the alert-celsius
+-      range of the monitored battery, for boards where the battery
+-      thermistor is not on the charger TS pin.
++      Battery temperature, for boards where the battery thermistor is not on
++      the charger TS pin. Charging is reduced outside the alert-celsius range
++      of the monitored battery and stopped outside operating-range-celsius
++      (or outside alert-celsius if there is no operating range).
+ 
+   io-channel-names:
+     const: battery-temp
+diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
+index 175634b9597..2267630c831 100644
+--- a/drivers/power/supply/mt6360_charger.c
++++ b/drivers/power/supply/mt6360_charger.c
+@@ -125,6 +125,20 @@ static const struct linear_range mt6360_chg_range[MT6360_RANGE_MAX] = {
+ 	LINEAR_RANGE_IDX(MT6360_RANGE_IEOC, 100000, 0, 0x0F, 50000),
+ };
+ 
++/* Temperatures in millidegree Celsius, currents in uA, voltages in uV */
++struct mt6360_chg_temp_limits {
++	int temp_min;
++	int temp_alert_min;
++	int temp_alert_max;
++	int temp_max;
++	int ichg;
++	int cv;
++	int ichg_cool;
++	int cv_cool;
++	int ichg_warm;
++	int cv_warm;
++};
++
+ struct mt6360_chg_info {
+ 	struct device *dev;
+ 	struct regmap *regmap;
+@@ -140,16 +154,17 @@ struct mt6360_chg_info {
+ 	struct delayed_work aicr_work;
+ 	struct device_node *tcpc_np;
+ 	struct notifier_block psy_nb;
+-	/* Battery temperature window for charging (degC), from alert-celsius */
++	/* Charging limits by battery temperature, from the monitored-battery */
+ 	struct iio_channel *bat_temp;
+ 	struct delayed_work temp_work;
+-	int temp_min;
+-	int temp_max;
++	struct mt6360_chg_temp_limits lim;
++	int temp_errors;
+ 	int health;
+ };
+ 
+ #define MT6360_TEMP_POLL_MS	10000
+-#define MT6360_TEMP_HYST	3
++#define MT6360_TEMP_HYST_MC	3000
++#define MT6360_TEMP_MAX_ERRORS	3
+ 
+ enum mt6360_iinlmtsel {
+ 	MT6360_IINLMTSEL_AICR_3250 = 0,
+@@ -169,6 +184,14 @@ enum mt6360_pmu_chg_type {
+ 	MT6360_CHG_TYPE_MAX,
+ };
+ 
++/* Charging is reduced, not stopped, while the battery is cool or warm */
++static bool mt6360_chg_health_allows_charging(int health)
++{
++	return health == POWER_SUPPLY_HEALTH_GOOD ||
++	       health == POWER_SUPPLY_HEALTH_COOL ||
++	       health == POWER_SUPPLY_HEALTH_WARM;
++}
++
+ static int mt6360_get_chrdet_ext_stat(struct mt6360_chg_info *mci,
+ 					     bool *pwr_rdy)
+ {
+@@ -209,7 +232,7 @@ static int mt6360_charger_get_status(struct mt6360_chg_info *mci,
+ 		status = POWER_SUPPLY_STATUS_DISCHARGING;
+ 		goto out;
+ 	}
+-	if (mci->health != POWER_SUPPLY_HEALTH_GOOD) {
++	if (!mt6360_chg_health_allows_charging(mci->health)) {
+ 		status = POWER_SUPPLY_STATUS_NOT_CHARGING;
+ 		goto out;
+ 	}
+@@ -227,7 +250,11 @@ static int mt6360_charger_get_status(struct mt6360_chg_info *mci,
+ 		status = POWER_SUPPLY_STATUS_CHARGING;
+ 		break;
+ 	case 0x2:
+-		status = POWER_SUPPLY_STATUS_FULL;
++		/* Terminated at a reduced voltage: the battery is not full */
++		if (mci->health == POWER_SUPPLY_HEALTH_GOOD)
++			status = POWER_SUPPLY_STATUS_FULL;
++		else
++			status = POWER_SUPPLY_STATUS_NOT_CHARGING;
+ 		break;
+ 	default:
+ 		ret = -EIO;
+@@ -638,47 +665,100 @@ static void mt6360_chg_aicr_work(struct work_struct *work)
+ 	power_supply_changed(mci->psy);
+ }
+ 
++static int mt6360_chg_temp_to_health(const struct mt6360_chg_temp_limits *lim,
++				     int health, int temp)
++{
++	const int hyst = MT6360_TEMP_HYST_MC;
++	bool hot = health == POWER_SUPPLY_HEALTH_OVERHEAT;
++	bool cold = health == POWER_SUPPLY_HEALTH_COLD;
++	bool warm = hot || health == POWER_SUPPLY_HEALTH_WARM;
++	bool cool = cold || health == POWER_SUPPLY_HEALTH_COOL;
++
++	if (temp >= lim->temp_max || (hot && temp > lim->temp_max - hyst))
++		return POWER_SUPPLY_HEALTH_OVERHEAT;
++	if (temp < lim->temp_min || (cold && temp < lim->temp_min + hyst))
++		return POWER_SUPPLY_HEALTH_COLD;
++	if (temp >= lim->temp_alert_max ||
++	    (warm && temp > lim->temp_alert_max - hyst))
++		return POWER_SUPPLY_HEALTH_WARM;
++	if (temp < lim->temp_alert_min ||
++	    (cool && temp < lim->temp_alert_min + hyst))
++		return POWER_SUPPLY_HEALTH_COOL;
++
++	return POWER_SUPPLY_HEALTH_GOOD;
++}
++
++/* Program the charge current, voltage and enable bit for a health state */
++static int mt6360_chg_apply_health(struct mt6360_chg_info *mci, int health)
++{
++	union power_supply_propval ichg = { .intval = mci->lim.ichg };
++	union power_supply_propval cv = { .intval = mci->lim.cv };
++	bool enable = mt6360_chg_health_allows_charging(health);
++	int ret;
++
++	if (health == POWER_SUPPLY_HEALTH_COOL) {
++		ichg.intval = mci->lim.ichg_cool;
++		cv.intval = mci->lim.cv_cool;
++	} else if (health == POWER_SUPPLY_HEALTH_WARM) {
++		ichg.intval = mci->lim.ichg_warm;
++		cv.intval = mci->lim.cv_warm;
++	}
++
++	if (enable && ichg.intval > 0) {
++		ret = mt6360_charger_set_ichg(mci, &ichg);
++		if (ret)
++			return ret;
++	}
++	if (enable && cv.intval > 0) {
++		ret = mt6360_charger_set_cv(mci, &cv);
++		if (ret)
++			return ret;
++	}
++
++	return regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL2,
++				  MT6360_CHG_EN_MASK,
++				  enable ? MT6360_CHG_EN_MASK : 0);
++}
++
+ /*
+  * The battery thermistor is not on the MT6360 TS pin (it sits on the PMIC),
+- * so the charger's own JEITA cannot see it. Poll the battery temperature
+- * and stop charging outside the monitored-battery alert-celsius window,
+- * resuming MT6360_TEMP_HYST degrees inside it.
++ * so the charger's own JEITA cannot see it. Poll the battery temperature,
++ * reduce the charge current and voltage outside the alert-celsius range of
++ * the monitored-battery and stop charging outside operating-range-celsius,
++ * or when the temperature can no longer be read.
+  */
+ static void mt6360_chg_temp_work(struct work_struct *work)
+ {
+ 	struct mt6360_chg_info *mci = container_of(work, struct mt6360_chg_info,
+ 						   temp_work.work);
+-	int health = mci->health;
+-	int ret, temp;
++	int health, ret, temp;
+ 
+ 	ret = iio_read_channel_processed(mci->bat_temp, &temp);
+ 	if (ret < 0) {
+ 		dev_err_ratelimited(mci->dev, "battery temperature read failed: %d\n", ret);
+-		goto out;
++		if (++mci->temp_errors < MT6360_TEMP_MAX_ERRORS)
++			goto out;
++		mci->temp_errors = MT6360_TEMP_MAX_ERRORS;
++		health = POWER_SUPPLY_HEALTH_UNSPEC_FAILURE;
++	} else {
++		mci->temp_errors = 0;
++		health = mt6360_chg_temp_to_health(&mci->lim, mci->health, temp);
+ 	}
+-	temp /= 1000;
+-
+-	if (temp >= mci->temp_max)
+-		health = POWER_SUPPLY_HEALTH_OVERHEAT;
+-	else if (temp < mci->temp_min)
+-		health = POWER_SUPPLY_HEALTH_COLD;
+-	else if (temp <= mci->temp_max - MT6360_TEMP_HYST &&
+-		 temp >= mci->temp_min + MT6360_TEMP_HYST)
+-		health = POWER_SUPPLY_HEALTH_GOOD;
+ 
+ 	if (health != mci->health) {
+-		ret = regmap_update_bits(mci->regmap, MT6360_PMU_CHG_CTRL2,
+-					 MT6360_CHG_EN_MASK,
+-					 health == POWER_SUPPLY_HEALTH_GOOD ?
+-					 MT6360_CHG_EN_MASK : 0);
++		ret = mt6360_chg_apply_health(mci, health);
+ 		if (ret) {
+-			dev_err(mci->dev, "failed to switch charging: %d\n", ret);
++			dev_err(mci->dev, "failed to update charging limits: %d\n", ret);
+ 			goto out;
+ 		}
+-		if (health == POWER_SUPPLY_HEALTH_GOOD)
+-			dev_info(mci->dev, "battery at %d degC, charging resumed\n", temp);
++		if (health == POWER_SUPPLY_HEALTH_UNSPEC_FAILURE)
++			dev_warn(mci->dev, "battery temperature unknown, charging stopped\n");
++		else if (!mt6360_chg_health_allows_charging(health))
++			dev_warn(mci->dev, "battery at %d mdegC, charging stopped\n", temp);
++		else if (health != POWER_SUPPLY_HEALTH_GOOD)
++			dev_info(mci->dev, "battery at %d mdegC, charging reduced\n", temp);
+ 		else
+-			dev_warn(mci->dev, "battery at %d degC, charging stopped\n", temp);
++			dev_info(mci->dev, "battery at %d mdegC, normal charging\n", temp);
+ 		mci->health = health;
+ 		power_supply_changed(mci->psy);
+ 	}
+@@ -687,9 +767,18 @@ static void mt6360_chg_temp_work(struct work_struct *work)
+ 			 msecs_to_jiffies(MT6360_TEMP_POLL_MS));
+ }
+ 
++static int mt6360_chg_limit(int reduced, int normal)
++{
++	if (reduced <= 0)
++		return normal;
++	return normal > 0 ? min(reduced, normal) : reduced;
++}
++
+ static int mt6360_chg_init_temp(struct mt6360_chg_info *mci)
+ {
++	struct mt6360_chg_temp_limits *lim = &mci->lim;
+ 	struct power_supply_battery_info *info;
++	int alert_min, alert_max, min, max;
+ 	int ret;
+ 
+ 	ret = power_supply_get_battery_info(mci->psy, &info);
+@@ -709,15 +798,31 @@ static int mt6360_chg_init_temp(struct mt6360_chg_info *mci)
+ 				     "failed to get battery temperature channel\n");
+ 	}
+ 
+-	mci->temp_min = info->temp_alert_min;
+-	mci->temp_max = info->temp_alert_max;
++	alert_min = info->temp_alert_min;
++	alert_max = info->temp_alert_max;
++	/* Without an operating range, stop charging at the alert limits */
++	min = info->temp_min == INT_MIN ? alert_min : info->temp_min;
++	max = info->temp_max == INT_MAX ? alert_max : info->temp_max;
++
++	lim->temp_min = min * 1000;
++	lim->temp_alert_min = alert_min * 1000;
++	lim->temp_alert_max = alert_max * 1000;
++	lim->temp_max = max * 1000;
++
++	lim->ichg = info->constant_charge_current_max_ua;
++	lim->cv = info->constant_charge_voltage_max_uv;
++	lim->ichg_cool = mt6360_chg_limit(info->alert_low_temp_charge_current_ua, lim->ichg);
++	lim->cv_cool = mt6360_chg_limit(info->alert_low_temp_charge_voltage_uv, lim->cv);
++	lim->ichg_warm = mt6360_chg_limit(info->alert_high_temp_charge_current_ua, lim->ichg);
++	lim->cv_warm = mt6360_chg_limit(info->alert_high_temp_charge_voltage_uv, lim->cv);
++
+ 	ret = devm_delayed_work_autocancel(mci->dev, &mci->temp_work,
+ 					   mt6360_chg_temp_work);
+ 	if (ret)
+ 		return ret;
+ 
+-	dev_info(mci->dev, "charging allowed between %d and %d degC\n",
+-		 mci->temp_min, mci->temp_max);
++	dev_info(mci->dev, "charging between %d and %d degC, reduced outside %d to %d degC\n",
++		 min, max, alert_min, alert_max);
+ 	return 0;
+ }
+ 
+@@ -1101,6 +1206,51 @@ static int mt6360_charger_probe(struct platform_device *pdev)
+ 	return 0;
+ }
+ 
++/*
++ * The battery temperature is not polled while suspended, so charge with the
++ * lower of the cool and warm limits until it is checked again on resume.
++ */
++static int mt6360_charger_suspend(struct device *dev)
++{
++	struct mt6360_chg_info *mci = dev_get_drvdata(dev);
++	union power_supply_propval val;
++	int ret;
++
++	if (!mci->bat_temp)
++		return 0;
++
++	cancel_delayed_work_sync(&mci->temp_work);
++
++	val.intval = min(mci->lim.ichg_cool, mci->lim.ichg_warm);
++	if (val.intval <= 0 || !mt6360_chg_health_allows_charging(mci->health))
++		return 0;
++
++	ret = mt6360_charger_set_ichg(mci, &val);
++	if (ret)
++		mod_delayed_work(system_percpu_wq, &mci->temp_work, 0);
++
++	return ret;
++}
++
++static int mt6360_charger_resume(struct device *dev)
++{
++	struct mt6360_chg_info *mci = dev_get_drvdata(dev);
++	int ret;
++
++	if (!mci->bat_temp)
++		return 0;
++
++	ret = mt6360_chg_apply_health(mci, mci->health);
++	if (ret)
++		dev_err(dev, "failed to restore charging limits: %d\n", ret);
++
++	mod_delayed_work(system_percpu_wq, &mci->temp_work, 0);
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(mt6360_charger_pm_ops, mt6360_charger_suspend,
++				mt6360_charger_resume);
++
+ static const struct of_device_id __maybe_unused mt6360_charger_of_id[] = {
+ 	{ .compatible = "mediatek,mt6360-chg", },
+ 	{},
+@@ -1117,6 +1267,7 @@ static struct platform_driver mt6360_charger_driver = {
+ 	.driver = {
+ 		.name = "mt6360-chg",
+ 		.of_match_table = mt6360_charger_of_id,
++		.pm = pm_sleep_ptr(&mt6360_charger_pm_ops),
+ 	},
+ 	.probe = mt6360_charger_probe,
+ 	.id_table = mt6360_charger_id,
+-- 
+2.43.0
+

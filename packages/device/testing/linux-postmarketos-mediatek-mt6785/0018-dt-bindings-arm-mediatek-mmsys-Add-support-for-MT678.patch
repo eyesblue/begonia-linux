@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Thu, 19 Jun 2025 17:27:11 +0200
-Subject: [PATCH 018/118] dt-bindings: arm: mediatek: mmsys: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: arm: mediatek: mmsys: Add support for MT6785
 
 Add mediatek,mt6785-mmsys compatible.
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/arm/mediatek/mediatek,mmsys.yaml b/Documentation/devicetree/bindings/arm/mediatek/mediatek,mmsys.yaml
-index 3f4262e93c..2db0f61933 100644
+index 3f4262e93c7..2db0f61933f 100644
 --- a/Documentation/devicetree/bindings/arm/mediatek/mediatek,mmsys.yaml
 +++ b/Documentation/devicetree/bindings/arm/mediatek/mediatek,mmsys.yaml
 @@ -25,6 +25,7 @@ properties:

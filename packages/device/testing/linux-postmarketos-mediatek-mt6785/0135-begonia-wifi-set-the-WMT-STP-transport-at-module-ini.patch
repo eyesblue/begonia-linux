@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 13:43:48 +0800
-Subject: [PATCH 135/219] begonia-wifi: set the WMT STP transport at module
- init
+Subject: [PATCH] begonia-wifi: set the WMT STP transport at module init
 
 The headless bring-up replays the launcher's SET_CHIP_ID and
 DO_MODULE_INIT at wmt_drv init, but registered BTIF as the STP transport
@@ -17,7 +16,7 @@ Register the transport right after DO_MODULE_INIT, in the launcher order.
  1 file changed, 13 insertions(+)
 
 diff --git a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
-index 89c6fdf445..34f92291d9 100644
+index 89c6fdf445c..34f92291d93 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_detect/wmt_detect.c
 @@ -27,6 +27,9 @@

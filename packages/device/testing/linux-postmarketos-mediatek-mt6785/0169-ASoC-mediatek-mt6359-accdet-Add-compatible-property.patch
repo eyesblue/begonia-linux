@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 2 Dec 2026 11:06:52 +0800
-Subject: [PATCH 169/219] ASoC: mediatek: mt6359-accdet: Add compatible
- property
+Subject: [PATCH] ASoC: mediatek: mt6359-accdet: Add compatible property
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -24,7 +23,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 7 insertions(+)
 
 diff --git a/sound/soc/codecs/mt6359-accdet.c b/sound/soc/codecs/mt6359-accdet.c
-index 2ffff27248..6f2374b7b1 100644
+index 2ffff272487..6f2374b7b1d 100644
 --- a/sound/soc/codecs/mt6359-accdet.c
 +++ b/sound/soc/codecs/mt6359-accdet.c
 @@ -52,6 +52,12 @@

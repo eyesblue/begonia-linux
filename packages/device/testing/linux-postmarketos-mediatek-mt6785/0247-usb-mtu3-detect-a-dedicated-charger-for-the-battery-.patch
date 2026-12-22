@@ -1,0 +1,168 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 17 Dec 2026 07:45:09 +0800
+Subject: [PATCH] usb: mtu3: detect a dedicated charger for the battery charger
+
+In device mode, when no host enumerates the port, check with the PHY whether
+D+ and D- are shorted and set the USB type of the charger. Like dwc3 does for
+the input current, the charger is looked up when it is needed, as it may be
+probed after the controller.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../bindings/usb/mediatek,mtu3.yaml           |  7 ++
+ drivers/usb/mtu3/mtu3.h                       |  4 ++
+ drivers/usb/mtu3/mtu3_dr.c                    | 67 +++++++++++++++++++
+ 3 files changed, 78 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml b/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml
+index 4da85946608..80880a6eaf3 100644
+--- a/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml
++++ b/Documentation/devicetree/bindings/usb/mediatek,mtu3.yaml
+@@ -180,6 +180,13 @@ properties:
+     description: enable USB remote wakeup, see power/wakeup-source.txt
+     type: boolean
+ 
++  mediatek,charger:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description:
++      Phandle to the battery charger that is supplied by this port, when D+
++      and D- are not connected to the charger. The controller detects a
++      dedicated charging port and reports it to the charger.
++
+   mediatek,syscon-wakeup:
+     $ref: /schemas/types.yaml#/definitions/phandle-array
+     maxItems: 1
+diff --git a/drivers/usb/mtu3/mtu3.h b/drivers/usb/mtu3/mtu3.h
+index 3aba20fe0c5..f6789aeb09c 100644
+--- a/drivers/usb/mtu3/mtu3.h
++++ b/drivers/usb/mtu3/mtu3.h
+@@ -213,6 +213,8 @@ struct mtu3_gpd_ring {
+ * @is_u3_drd: whether port0 supports usb3.0 dual-role device or not
+ * @manual_drd_enabled: it's true when supports dual-role device by debugfs
+ *		to switch host/device modes depending on user input.
++* @chg_work: checks for a dedicated charger in device mode
++* @chg_retries: remaining checks for this connection
+ * @host_dev: xHCI device, held active while the host role is requested;
+ *		NULL otherwise
+ */
+@@ -228,6 +230,8 @@ struct otg_switch_mtk {
+ 	bool is_u3_drd;
+ 	bool manual_drd_enabled;
+ 	struct device *host_dev;
++	struct delayed_work chg_work;
++	int chg_retries;
+ };
+ 
+ /**
+diff --git a/drivers/usb/mtu3/mtu3_dr.c b/drivers/usb/mtu3/mtu3_dr.c
+index 3f1d0099150..5c7515c42dc 100644
+--- a/drivers/usb/mtu3/mtu3_dr.c
++++ b/drivers/usb/mtu3/mtu3_dr.c
+@@ -7,8 +7,11 @@
+  * Author: Chunfeng Yun <chunfeng.yun@mediatek.com>
+  */
+ 
++#include <linux/phy/phy-mtk-tphy.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_runtime.h>
++#include <linux/power_supply.h>
++#include <linux/property.h>
+ #include <linux/string_choices.h>
+ #include "mtu3.h"
+ #include "mtu3_dr.h"
+@@ -156,6 +159,67 @@ static void ssusb_hold_host(struct otg_switch_mtk *otg_sx, bool hold)
+ 	}
+ }
+ 
++/*
++ * The charger driver can not tell a dedicated charger from a host when D+ and
++ * D- are only connected to this controller, see "mediatek,charger".
++ */
++static void ssusb_charger_work(struct work_struct *work)
++{
++	struct otg_switch_mtk *otg_sx =
++		container_of(work, struct otg_switch_mtk, chg_work.work);
++	struct ssusb_mtk *ssusb = otg_sx_to_ssusb(otg_sx);
++	union power_supply_propval val;
++	struct power_supply *psy;
++	int ret = -EAGAIN;
++
++	if (ssusb->is_host || ssusb->u3d->g.state >= USB_STATE_DEFAULT)
++		return;
++
++	/* The charger may be probed later, and has to finish its detection */
++	psy = power_supply_get_by_reference(dev_fwnode(ssusb->dev),
++					    "mediatek,charger");
++	if (!IS_ERR_OR_NULL(psy)) {
++		if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_USB_TYPE, &val) &&
++		    val.intval == POWER_SUPPLY_USB_TYPE_SDP &&
++		    !pm_runtime_resume_and_get(ssusb->dev)) {
++			ret = mtk_tphy_dp_dm_shorted(ssusb->phys[0]);
++			pm_runtime_put(ssusb->dev);
++		}
++
++		if (ret == 1) {
++			val.intval = POWER_SUPPLY_USB_TYPE_DCP;
++			ret = power_supply_set_property(psy, POWER_SUPPLY_PROP_USB_TYPE,
++							&val);
++			if (!ret)
++				dev_info(ssusb->dev, "dedicated charger detected\n");
++			power_supply_put(psy);
++			return;
++		}
++		power_supply_put(psy);
++	}
++
++	if (ret != -EOPNOTSUPP && --otg_sx->chg_retries > 0)
++		queue_delayed_work(system_freezable_wq, &otg_sx->chg_work,
++				   msecs_to_jiffies(1000));
++}
++
++static void ssusb_charger_check(struct otg_switch_mtk *otg_sx, bool start)
++{
++	struct ssusb_mtk *ssusb = otg_sx_to_ssusb(otg_sx);
++
++	if (!ssusb->num_phys ||
++	    !device_property_present(ssusb->dev, "mediatek,charger"))
++		return;
++
++	cancel_delayed_work_sync(&otg_sx->chg_work);
++	if (!start)
++		return;
++
++	otg_sx->chg_retries = 15;
++	queue_delayed_work(system_freezable_wq, &otg_sx->chg_work,
++			   msecs_to_jiffies(1000));
++}
++
+ static void ssusb_mode_sw_work(struct work_struct *work)
+ {
+ 	struct otg_switch_mtk *otg_sx =
+@@ -167,6 +231,7 @@ static void ssusb_mode_sw_work(struct work_struct *work)
+ 
+ 	current_role = ssusb->is_host ? USB_ROLE_HOST : USB_ROLE_DEVICE;
+ 
++	ssusb_charger_check(otg_sx, desired_role == USB_ROLE_DEVICE);
+ 	ssusb_hold_host(otg_sx, desired_role == USB_ROLE_HOST);
+ 
+ 	if (desired_role == USB_ROLE_NONE) {
+@@ -345,6 +410,7 @@ int ssusb_otg_switch_init(struct ssusb_mtk *ssusb)
+ 	int ret = 0;
+ 
+ 	INIT_WORK(&otg_sx->dr_work, ssusb_mode_sw_work);
++	INIT_DELAYED_WORK(&otg_sx->chg_work, ssusb_charger_work);
+ 
+ 	if (otg_sx->manual_drd_enabled)
+ 		ssusb_dr_debugfs_init(ssusb);
+@@ -361,6 +427,7 @@ void ssusb_otg_switch_exit(struct ssusb_mtk *ssusb)
+ 	struct otg_switch_mtk *otg_sx = &ssusb->otg_switch;
+ 
+ 	disable_work_sync(&otg_sx->dr_work);
++	disable_delayed_work_sync(&otg_sx->chg_work);
+ 	ssusb_hold_host(otg_sx, false);
+ 	usb_role_switch_unregister(otg_sx->role_sw);
+ }
+-- 
+2.43.0
+

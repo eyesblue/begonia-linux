@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 16 Dec 2026 17:56:22 +0800
+Subject: [PATCH] power: supply: core: read the alert temperature charge limits
+
+struct power_supply_battery_info already has the charge current and
+voltage to use outside the alert-celsius range (ab8500 fills them from
+built-in data), but there is no way to describe them in a simple-battery
+node. Add the properties.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../devicetree/bindings/power/supply/battery.yaml    | 12 ++++++++++++
+ drivers/power/supply/power_supply_core.c             |  8 ++++++++
+ 2 files changed, 20 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/power/supply/battery.yaml b/Documentation/devicetree/bindings/power/supply/battery.yaml
+index 9575ee1491b..4c9c7c8a107 100644
+--- a/Documentation/devicetree/bindings/power/supply/battery.yaml
++++ b/Documentation/devicetree/bindings/power/supply/battery.yaml
+@@ -128,6 +128,18 @@ properties:
+       - description: alert when battery temperature is lower than this value
+       - description: alert when battery temperature is higher than this value
+ 
++  alert-low-temp-charge-current-microamp:
++    description: maximum charge current below the alert-celsius range
++
++  alert-low-temp-charge-voltage-microvolt:
++    description: maximum charge voltage below the alert-celsius range
++
++  alert-high-temp-charge-current-microamp:
++    description: maximum charge current above the alert-celsius range
++
++  alert-high-temp-charge-voltage-microvolt:
++    description: maximum charge voltage above the alert-celsius range
++
+   # The volt-drop* -properties describe voltage-drop for a battery, described
+   # as VDROP in:
+   # https://patentimages.storage.googleapis.com/6c/f5/17/c1d901c220f6a9/US20150032394A1.pdf
+diff --git a/drivers/power/supply/power_supply_core.c b/drivers/power/supply/power_supply_core.c
+index 8196d23af53..f927bcb31f4 100644
+--- a/drivers/power/supply/power_supply_core.c
++++ b/drivers/power/supply/power_supply_core.c
+@@ -875,6 +875,14 @@ int power_supply_get_battery_info(struct power_supply *psy,
+ 		info->temp_min = min_max[0];
+ 		info->temp_max = min_max[1];
+ 	}
++	fwnode_property_read_u32(fwnode, "alert-low-temp-charge-current-microamp",
++				 &info->alert_low_temp_charge_current_ua);
++	fwnode_property_read_u32(fwnode, "alert-low-temp-charge-voltage-microvolt",
++				 &info->alert_low_temp_charge_voltage_uv);
++	fwnode_property_read_u32(fwnode, "alert-high-temp-charge-current-microamp",
++				 &info->alert_high_temp_charge_current_ua);
++	fwnode_property_read_u32(fwnode, "alert-high-temp-charge-voltage-microvolt",
++				 &info->alert_high_temp_charge_voltage_uv);
+ 
+ 	len = fwnode_property_count_u32(fwnode, "ocv-capacity-celsius");
+ 	if (len < 0 && len != -EINVAL) {
+-- 
+2.43.0
+

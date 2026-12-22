@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 06:42:59 +0800
-Subject: [PATCH 118/118] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep
- vmodem on
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: keep vmodem on
 
 The bootloader powers up the modem and leaves it running, but Linux does
 not manage the modem yet. On 7.1 the regulator late cleanup then turns
@@ -17,7 +16,7 @@ vmodem buck in mt6358.dtsi.
  1 file changed, 10 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 81dc9c1095..fc91b55882 100644
+index 81dc9c10954..fc91b55882d 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -736,3 +736,13 @@ &mt6359rtc {

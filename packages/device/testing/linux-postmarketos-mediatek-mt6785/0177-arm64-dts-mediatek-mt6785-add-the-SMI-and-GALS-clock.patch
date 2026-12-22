@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Thu, 3 Dec 2026 22:07:41 +0800
-Subject: [PATCH 177/219] arm64: dts: mediatek: mt6785: add the SMI and GALS
- clocks to the MM domain
+Subject: [PATCH] arm64: dts: mediatek: mt6785: add the SMI and GALS clocks to
+ the MM domain
 
 The bootloader (LK) hands over with the display pipeline still scanning
 out its splash screen through larb0/larb1. The SMI common, larb and GALS
@@ -24,7 +24,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 14 insertions(+), 2 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 701b0c876f..da59f817f8 100644
+index 701b0c876f1..da59f817f83 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -987,8 +987,20 @@ power-domain@MT6785_POWER_DOMAIN_MFG_CORE3 {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 13:54:21 +0200
-Subject: [PATCH 076/118] arm64: dts: mediatek: mt6785: Add MMC support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add MMC support
 
 Add devicetree nodes for MMC controllers.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 22 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index ae0316b77f..41f2bf7f99 100644
+index ae0316b77fe..41f2bf7f990 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -1385,6 +1385,28 @@ audsys: clock-controller@11210000 {

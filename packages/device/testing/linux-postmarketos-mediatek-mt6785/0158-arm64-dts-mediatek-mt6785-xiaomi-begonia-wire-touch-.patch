@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 2 Dec 2026 07:52:26 +0800
-Subject: [PATCH 158/219] arm64: dts: mediatek: mt6785-xiaomi-begonia: wire
- touch, magnetometer and panel supplies
+Subject: [PATCH] arm64: dts: mediatek: mt6785-xiaomi-begonia: wire touch,
+ magnetometer and panel supplies
 
 - Touchscreen (NT36672A TDDI): connect iovcc to vio18 and vcc to the LCD
   positive bias (LM36274 vpos), as sdm845-xiaomi-beryllium-tianma does
@@ -29,7 +29,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 6 insertions(+), 2 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index 9b20596570..87d2dc932f 100644
+index 9b205965707..87d2dc932f6 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -203,8 +203,8 @@ panel: panel@0 {

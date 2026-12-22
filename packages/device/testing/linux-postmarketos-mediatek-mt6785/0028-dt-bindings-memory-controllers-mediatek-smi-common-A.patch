@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Thu, 19 Jun 2025 21:16:58 +0200
-Subject: [PATCH 028/118] dt-bindings: memory-controllers: mediatek,smi-common:
- Add support for MT6785
+Subject: [PATCH] dt-bindings: memory-controllers: mediatek,smi-common: Add
+ support for MT6785
 
 Add mediatek,mt6785-smi-common compatible with mediatek,mt6779-smi-common
 fallback.
@@ -14,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 5 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/memory-controllers/mediatek,smi-common.yaml b/Documentation/devicetree/bindings/memory-controllers/mediatek,smi-common.yaml
-index 33c989f7fc..c00cffb860 100644
+index 33c989f7fc3..c00cffb8608 100644
 --- a/Documentation/devicetree/bindings/memory-controllers/mediatek,smi-common.yaml
 +++ b/Documentation/devicetree/bindings/memory-controllers/mediatek,smi-common.yaml
 @@ -63,6 +63,11 @@ properties:

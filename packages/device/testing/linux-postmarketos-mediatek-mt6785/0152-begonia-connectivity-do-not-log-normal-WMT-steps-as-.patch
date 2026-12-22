@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 22:39:37 +0800
-Subject: [PATCH 152/219] begonia: connectivity: do not log normal WMT steps as
- errors
+Subject: [PATCH] begonia: connectivity: do not log normal WMT steps as errors
 
 Several messages on the normal power-up path are printed with
 WMT_ERR_FUNC/WMT_PLAT_PR_ERR:
@@ -23,7 +22,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  3 files changed, 6 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
-index 3157331597..a942c847c7 100644
+index 31573315970..a942c847c73 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_core.c
 @@ -1123,11 +1123,11 @@ static INT32 opfunc_hif_conf(P_WMT_OP pWmtOp)
@@ -50,7 +49,7 @@ index 3157331597..a942c847c7 100644
  		/* TODO:  Wi-Fi/WMT uses other interfaces. NOT IMPLEMENTED YET! */
  	}
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
-index 07f73692e5..488fbe62cd 100644
+index 07f73692e50..488fbe62cd1 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/core/wmt_ctrl.c
 @@ -624,7 +624,7 @@ INT32 wmt_ctrl_get_patch_info(P_WMT_CTRL_DATA pWmtCtrlData)
@@ -72,7 +71,7 @@ index 07f73692e5..488fbe62cd 100644
  		}
  	} else {
 diff --git a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
-index 9cef384ab8..6ee5787e59 100644
+index 9cef384ab83..6ee5787e593 100644
 --- a/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
 +++ b/drivers/misc/mediatek/connectivity/common/common_main/platform/mt6785.c
 @@ -1006,7 +1006,7 @@ static INT32 polling_consys_chipid(VOID)

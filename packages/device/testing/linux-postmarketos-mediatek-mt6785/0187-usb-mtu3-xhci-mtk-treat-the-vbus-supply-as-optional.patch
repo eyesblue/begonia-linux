@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 23:23:59 +0800
-Subject: [PATCH 187/219] usb: mtu3, xhci-mtk: treat the vbus supply as
- optional
+Subject: [PATCH] usb: mtu3, xhci-mtk: treat the vbus supply as optional
 
 Both drivers request "vbus" with devm_regulator_get(), so on boards
 where VBUS is switched by a Type-C port controller (Redmi Note 8 Pro:
@@ -30,7 +29,7 @@ xhci-mtk.c are unchanged here.
  3 files changed, 30 insertions(+), 7 deletions(-)
 
 diff --git a/drivers/usb/host/xhci-mtk.c b/drivers/usb/host/xhci-mtk.c
-index 6a5a42eccb..a9cc455a5f 100644
+index 6a5a42eccbc..a9cc455a5f9 100644
 --- a/drivers/usb/host/xhci-mtk.c
 +++ b/drivers/usb/host/xhci-mtk.c
 @@ -442,8 +442,15 @@ static int xhci_mtk_vregs_get(struct xhci_hcd_mtk *mtk)
@@ -89,7 +88,7 @@ index 6a5a42eccb..a9cc455a5f 100644
  	pm_runtime_disable(dev);
  	pm_runtime_put_noidle(dev);
 diff --git a/drivers/usb/host/xhci-mtk.h b/drivers/usb/host/xhci-mtk.h
-index 2274f59951..b056bb61f5 100644
+index 2274f599517..b056bb61f52 100644
 --- a/drivers/usb/host/xhci-mtk.h
 +++ b/drivers/usb/host/xhci-mtk.h
 @@ -16,7 +16,7 @@
@@ -110,7 +109,7 @@ index 2274f59951..b056bb61f5 100644
  	unsigned int lpm_support:1;
  	unsigned int u2_lpm_disable:1;
 diff --git a/drivers/usb/mtu3/mtu3_plat.c b/drivers/usb/mtu3/mtu3_plat.c
-index 3d128126ba..be527fe999 100644
+index 3d128126ba2..be527fe999b 100644
 --- a/drivers/usb/mtu3/mtu3_plat.c
 +++ b/drivers/usb/mtu3/mtu3_plat.c
 @@ -294,10 +294,13 @@ static int get_ssusb_rscs(struct platform_device *pdev, struct ssusb_mtk *ssusb)

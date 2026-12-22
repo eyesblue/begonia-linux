@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 23 Jun 2025 19:35:06 +0200
-Subject: [PATCH 024/118] dt-bindings: power: mediatek: Add support for MT6785
+Subject: [PATCH] dt-bindings: power: mediatek: Add support for MT6785
 
 Add mediatek,mt6785-power-controller compatible and power domain bindings.
 
@@ -14,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 include/dt-bindings/power/mediatek,mt6785-power.h
 
 diff --git a/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml b/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml
-index d03e4a9251..31edded808 100644
+index d03e4a92516..31edded8087 100644
 --- a/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml
 +++ b/Documentation/devicetree/bindings/power/mediatek,power-controller.yaml
 @@ -24,6 +24,7 @@ properties:
@@ -35,7 +35,7 @@ index d03e4a9251..31edded808 100644
                "include/dt-bindings/power/mediatek,mt6893-power.h" - for MT6893 type power domain.
 diff --git a/include/dt-bindings/power/mediatek,mt6785-power.h b/include/dt-bindings/power/mediatek,mt6785-power.h
 new file mode 100644
-index 0000000000..b66cc45c35
+index 00000000000..b66cc45c357
 --- /dev/null
 +++ b/include/dt-bindings/power/mediatek,mt6785-power.h
 @@ -0,0 +1,21 @@

@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 pkgname=device-xiaomi-begonia
 pkgdesc="Xiaomi Redmi Note 8 Pro"
 pkgver=7
-pkgrel=36
+pkgrel=40
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -31,9 +31,11 @@ subpackages="
 	$pkgname-mpv:mpv_conf
 "
 source="
+	getty-issue-file.conf
 	60-begonia-usb-runtime-pm.rules
 	80-device-xiaomi-begonia.preset
 	99-begonia-iio-sensor-proxy.rules
+	NetworkManager-conf.d-ethernet-mac.conf
 	NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
 	NetworkManager-conf.d-wifi-powersave.conf
 	begonia-update-hint.sh
@@ -61,6 +63,7 @@ source="
 	begonia-autorotate
 	systemd-begonia-watchdog.conf
 	sysctl-begonia-recovery.conf
+	usb-signaller.toml
 	90-begonia-volatile-journal.conf
 	begonia-persistent-log
 	ucm2/HiFi.conf
@@ -100,6 +103,8 @@ package() {
 		"$pkgdir/usr/lib/NetworkManager/conf.d/mediatek-wifi-unmanaged.conf"
 	install -Dm644 "$srcdir/NetworkManager-conf.d-wifi-powersave.conf" \
 		"$pkgdir/usr/lib/NetworkManager/conf.d/60-begonia-wifi-powersave.conf"
+	install -Dm644 "$srcdir/NetworkManager-conf.d-ethernet-mac.conf" \
+		"$pkgdir/usr/lib/NetworkManager/conf.d/60-begonia-ethernet-mac.conf"
 	install -Dm644 "$srcdir/80-device-xiaomi-begonia.preset" \
 		-t "$pkgdir/usr/lib/systemd/system-preset/"
 
@@ -121,6 +126,15 @@ package() {
 	# Runtime PM for the USB controllers, left to user space by the drivers
 	install -Dm644 "$srcdir"/60-begonia-usb-runtime-pm.rules \
 		-t "$pkgdir"/usr/lib/udev/rules.d/
+
+	# One login prompt: agetty 2.42.4 without issue.d reads no issue file
+	# and reprints the prompt on every address change (util-linux #4306)
+	install -Dm644 "$srcdir"/getty-issue-file.conf \
+		"$pkgdir"/usr/lib/systemd/system/getty@.service.d/begonia-issue-file.conf
+
+	# USB role from Type-C, overrides the pmOS default in /usr/lib
+	install -Dm644 "$srcdir"/usb-signaller.toml \
+		-t "$pkgdir"/etc/usb-signaller/
 
 	# Light from the TSL2591 compatible chip only, stk3310 for proximity
 	install -Dm644 "$srcdir"/99-begonia-iio-sensor-proxy.rules \
@@ -241,16 +255,18 @@ kernel_tianma() {
 }
 
 sha512sums="
+3b4b6b799af5ed04b17e731cb284775d6f3a254736ae46acd01e24469bee4358c8fc20928a75c432b97cd7435bd243824860fdf666e6948505681dfb1f76f0d6  getty-issue-file.conf
 2f040005a712337d0dd7fa54f219aa61105cb96a6ddb51d1236a44cb33a69ebb2949da006d6bfb2ffad1e9407b8f1f9d09fcf5ed84481ad7a928011412472d63  60-begonia-usb-runtime-pm.rules
 c2f37c920d941901c7d08ad5b8652527df0cba03be333dec58c4ee1677b49ed504a28874e1a33f57efcb2556479ac93d88bf14e9b57e787c6361b2199d07b734  80-device-xiaomi-begonia.preset
 ae533fe5c3fbd0510c63ec713c8d17ac8c29d0ad2c5ee5279b3b7ec274fcf6a347e83c69ac026bf5ccfc01ce4717de0f10b468a9cf0a12102607f292d68cc846  99-begonia-iio-sensor-proxy.rules
+8f8911f145b934abb2ab0addd1febf532fa003df05010d069d24fec0c102c10bf2d602e4c83d3c28a3edd14ee43b108961f0795d5f973671299c45d1859a8329  NetworkManager-conf.d-ethernet-mac.conf
 4a99d0721a5fe5283bff8b50c5613837a8635f959d9d0e97a18093bba022ad5e780e113d206a82aecbf413c600778d6426721469a319d9d2528d93841c733f14  NetworkManager-conf.d-mediatek-wifi-unmanaged.conf
 448a8ee31a5b443db5c6f18b56ec0df379deba3cc24d0b080e4c7d290712586c3e19e3a650610dcfe5d75da7f5f3c84c3fbfdf0e4750db6d3272a791f0abda62  NetworkManager-conf.d-wifi-powersave.conf
 fe2fac60768d06b7f4d8df633474775b29872cdcb90ecfbb670637e9da8228e7c074ba9c3b0d8ac055231db4088a1cfb9d8397d34d01470c2e598a66be3028f8  begonia-update-hint.sh
 f00bfb70e09da4d0a606219ab1738beda086cd966ccb403825cf39553b5e602ab583a617a37d30ab247ec3fc1a4a9059ea394fc7b8852f5dbbd22e2a3f454182  begonia-upgrade
 3fdde9b0e995ad312ae41bd49a410ed9d2decd02b86a57cd79bfca17ad22012ed8c8a4870b78e754f46e8a55a15f143dab106a41c32c1c9edc1eed9538077add  pmos@local-6b0d38fc.rsa.pub
-f2a651ae7e4ff086110c4a2f024a8348ff406c24e69b4931da48df56d2ae0e6faddefd0be9166380da29080705951f0c2d7591c823b2792fcddd37d3ebd2ff4a  console-power-key
-3fdacf558205df6f1fe660ddc7f1089557f6868288229cb45d96dd42dc29cb0380eb9a5faff024b13aedd55514de27ade0f9943b8087ff8dd4b10ca7f986f72b  console-unblank-watch
+2538f880a7f370d9fca42d4f4399cb775d6e53d2f29cb19a414211a3f9bbf35a005b24cbfed7b2089baf80e3622a9de668a1c8112b727fb8a2bd1ffdbad48ad8  console-power-key
+a6fecd95974dd6809c6715dadaa042abcbc6127519b11cb48d58d9723a1efa0396e11cfa82021ac5defa774c914c1685669dd294a448d60ca18a5c2a3cff7003  console-unblank-watch
 d5bc4954dffcef0da622508c1fab71067416d38ad60d8ce0e53f52f3d403186fc30f80de92d1d0ddf81f43bc2574829491bb05452304214245dc79895349ae8e  console-unblank-watch.service
 e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a989c8e088ef4fb8f281b5e7b37279e76b497957a19ecc0b134  deviceinfo
 33205d2ff11ae0c802e3db59dc61dafd7d2c92afff38a1b1a6e9659e5be97acefc934934f8fc32fd6a2fdc06f84d39778faeb4f48c7f6938e6ea1652ed85ab71  initfs-hook.sh
@@ -258,7 +274,7 @@ e3ea00c72993e5131183bd346b6175245c68b9dd63bc442085bb479e38e7972e80a747d7e0e25a98
 545a2cc143cc464bc47b6e298a24941372acfa2040a8425dea2d85c25b265d8a0ecaa69abde19ad1550430ea153e4076f11e4f319859cae74349ba0073857941  keyd-power-key.conf
 cb4ab77113e352a10d904184e02f135dc215188f2e706dcf0745345b2b561903c5a5c68b4151cefa4e3862cd1d3ee4114ea6afdafc93a80e59a45e89d1305883  mediatek-wifi.initd
 85c774cea8c0e9b01200096a46e4a515698166cda8d4eddccaf65602a5f6b364b76910d6e47518c85889ae3633158a7f3c55173a5f4327b17138b68a2e26cf92  mediatek-wifi.service
-dbbf972fd9edad37627afa38908f8af42aee3155c82a982ccce3afd7c73bb2ec6537c8393e9e3035e8f96d4f27e5a434086164eb716b69b3e983eb31531a4175  mediatek-wifi.sh
+488552e883a110d0a8f14bcb1af87665ff3239855b0962d2dd9fbf7ee43230929f82817c0494ab0a7aad15c46eb0b52f5e301da38ad98348644dd07790167928  mediatek-wifi.sh
 8e2a3470d0893fbb3511ad208801ab2d8dd92943d7259dd828097a3fded690564da466ca1fa7c3c02b678d74df6ef5143ec6a91908511c8d024307813f7a35d4  modules-initfs
 778f8b535d99a2b9fa8a55cbfe50bcb2012ba52f64e9be4b0609bebaf26f6fc3f3ebdf878c32b3a342508e26b5cf2057d922e4150b242e9a0d04b1f0a8a1a360  modules-load.conf
 8c6573f349cc340ba50338435a8143300135de548de539565aacc66e6a9449d524af6241cd663a8745ec40cecd114358ea4ea0658ae39fd9e866c3340f0c1829  mpv.conf
@@ -271,6 +287,7 @@ be8fbec347ffd335f68721bbafd4cd5d1bbfa6de7fe030cdead559a49444bfc2883304ed56dd8164
 790ee54c0cf6faf2a3d59fffb92f4f4af4069e79455554f14b38c86a81d797806745fcd2e5c7a0969d4a5407491739bacd198da781b584a3cce46852b3e51943  begonia-autorotate
 a21fc69bc090bc408548996530ac9f643fb3695613bd941a28d5f2019fb58afb303b62dc4816ccb5e89731a1fdd0cb0faa8f3697b529b13c28639545b8f7b541  systemd-begonia-watchdog.conf
 2f4ef7c8b1630e3b1d50d1010da2f5fa31f4a13095412d3620d17c7c207ed9f53c23cd1b8e7ce54cd2d786e6741a193afa6102312ca645f555fd5a80ff73caaa  sysctl-begonia-recovery.conf
+2ad79b6e9a3c3ee3d6285f1d01b219918436097d0a2979d6d62224fb26127dd800e8627b9b0a27bc9fb1f1b027e6785b632affe98680b9a4feabe57b0ceb0cc1  usb-signaller.toml
 30beb4259a4f30f873815b936bf2176e84e46d3fb554de31a24b14b0f502c5fc5f67aeb86c66edd5201eb35571de61c3476eecf284abf6a56a8af7262ad7145b  90-begonia-volatile-journal.conf
 9871fa2ad0de34974fccc23d65c2d1a602057e3ef0c890aa6560536912dede678345d43d711ecf344f3805df295fc05f7a116c15047d6daccce107b7cd1e3b22  begonia-persistent-log
 e054dd43fcbb0112446777a2f4c6d791419a97ba0a35861405aef65cae40c511b23229d37668610970876e552334908e1f91956cc76d9995a68532df687057c5  HiFi.conf

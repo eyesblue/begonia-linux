@@ -1,4 +1,4 @@
-From 2e72ab23c005efbdad3116a8ab2d9ec4d35f23b5 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 8 Dec 2026 15:52:19 +0800
 Subject: [PATCH] Input: novatek-nvt-ts - enable the interrupt after the
@@ -21,7 +21,7 @@ the SPI and upload support is out of tree (mt6785-mainline).
  1 file changed, 7 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/input/touchscreen/novatek-nvt-ts-core.c b/drivers/input/touchscreen/novatek-nvt-ts-core.c
-index 696f422d18..554b10a0d3 100644
+index 696f422d188..554b10a0d34 100644
 --- a/drivers/input/touchscreen/novatek-nvt-ts-core.c
 +++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
 @@ -107,18 +107,23 @@ static int nvt_ts_start(struct input_dev *dev)

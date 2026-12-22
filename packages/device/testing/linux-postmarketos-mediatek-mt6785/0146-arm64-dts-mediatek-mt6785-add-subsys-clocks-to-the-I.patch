@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 21:15:30 +0800
-Subject: [PATCH 146/219] arm64: dts: mediatek: mt6785: add subsys clocks to
- the ISP, VDEC and VENC domains
+Subject: [PATCH] arm64: dts: mediatek: mt6785: add subsys clocks to the ISP,
+ VDEC and VENC domains
 
 The ISP, VDEC and VENC power domains only listed their top-level mux
 clock. Their larb, main and GALS clocks are not held by anyone while
@@ -29,7 +29,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 12 insertions(+), 6 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index dd1f7d75e2..51e38e4ab4 100644
+index dd1f7d75e22..51e38e4ab46 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -1007,8 +1007,10 @@ power-domain@MT6785_POWER_DOMAIN_CAM {

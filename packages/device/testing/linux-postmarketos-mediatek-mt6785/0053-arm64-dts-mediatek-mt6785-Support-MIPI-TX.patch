@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Mon, 7 Jul 2025 17:10:52 +0200
-Subject: [PATCH 053/118] arm64: dts: mediatek: mt6785: Support MIPI TX
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Support MIPI TX
 
 Add mipi_tx node for MT6785 SoC.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 10 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 6149af87e2..4470683186 100644
+index 6149af87e2f..4470683186b 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -805,6 +805,16 @@ ufshci: ufshci@11270000 {

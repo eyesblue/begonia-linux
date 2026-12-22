@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 06:44:09 +0800
-Subject: [PATCH 119/219] begonia: hook up the MT6785 conn/Wi-Fi vendor drivers
+Subject: [PATCH] begonia: hook up the MT6785 conn/Wi-Fi vendor drivers
 
 Build drivers/misc/mediatek (the WMT/BTIF/gen4m vendor forward-port from
 mt6785-mainline MR !2, minorum/linux 3a1ea769, shipped as a separate
@@ -27,7 +27,7 @@ SoC-integrated (chip type SOC reads BGF_EINT from consys).
  4 files changed, 112 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
-index fc91b55882..115ae60718 100644
+index fc91b55882d..115ae607180 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
 @@ -36,6 +36,25 @@ reserved-memory {
@@ -105,7 +105,7 @@ index fc91b55882..115ae60718 100644
 +	status = "okay";
 +};
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 2d92417c9e..7ef15e9fd5 100644
+index 2d92417c9ea..7ef15e9fd5c 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -1178,6 +1178,20 @@ spi0: spi@1100a000 {
@@ -177,7 +177,7 @@ index 2d92417c9e..7ef15e9fd5 100644
  			compatible = "mediatek,mt6785-apu_conn", "syscon";
  			reg = <0 0x19000000 0 0x1000>;
 diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
-index c40e89cc57..0edacf374b 100644
+index c40e89cc572..0edacf374bf 100644
 --- a/drivers/misc/Kconfig
 +++ b/drivers/misc/Kconfig
 @@ -601,4 +601,5 @@ source "drivers/misc/keba/Kconfig"
@@ -187,7 +187,7 @@ index c40e89cc57..0edacf374b 100644
 +source "drivers/misc/mediatek/Kconfig"
  endmenu
 diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
-index 7cc3d615d3..a27d1bb3be 100644
+index 7cc3d615d37..a27d1bb3be2 100644
 --- a/drivers/misc/Makefile
 +++ b/drivers/misc/Makefile
 @@ -72,3 +72,4 @@ obj-y				+= amd-sbi/

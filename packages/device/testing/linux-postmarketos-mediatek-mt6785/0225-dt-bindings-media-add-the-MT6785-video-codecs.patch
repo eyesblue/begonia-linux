@@ -1,7 +1,7 @@
-From 785c4d266db0b9d33b0bd3b6b6dddf56f9f766b3 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: masterxq <masterxq@users.noreply.github.com>
 Date: Tue, 24 Nov 2026 05:53:05 +0100
-Subject: [PATCH 225/231] dt-bindings: media: add the MT6785 video codecs
+Subject: [PATCH] dt-bindings: media: add the MT6785 video codecs
 
 Backported from masterxq/linux 7.3 commit 8794c0dd42 ("dt-bindings: media:
 add the MT6785 codecs and memory video converter"); only the codec binding
@@ -16,7 +16,7 @@ this backport.
 
 diff --git a/Documentation/devicetree/bindings/media/mediatek,mt6785-vcodec.yaml b/Documentation/devicetree/bindings/media/mediatek,mt6785-vcodec.yaml
 new file mode 100644
-index 0000000000..2c12bd2044
+index 00000000000..2c12bd20448
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/media/mediatek,mt6785-vcodec.yaml
 @@ -0,0 +1,144 @@

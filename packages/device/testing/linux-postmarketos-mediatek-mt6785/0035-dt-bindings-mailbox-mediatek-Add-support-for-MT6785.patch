@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Tue, 1 Jul 2025 15:38:17 +0200
-Subject: [PATCH 035/118] dt-bindings: mailbox: mediatek: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: mailbox: mediatek: Add support for MT6785
 
 Add mediatek,mt6785-gce compatible with mediatek,mt6779-gce fallback and
 gce bindings.
@@ -16,7 +15,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  create mode 100644 include/dt-bindings/gce/mediatek,mt6785-gce.h
 
 diff --git a/Documentation/devicetree/bindings/mailbox/mediatek,gce-mailbox.yaml b/Documentation/devicetree/bindings/mailbox/mediatek,gce-mailbox.yaml
-index 587126d03f..f3d2da5985 100644
+index 587126d03fc..f3d2da59852 100644
 --- a/Documentation/devicetree/bindings/mailbox/mediatek,gce-mailbox.yaml
 +++ b/Documentation/devicetree/bindings/mailbox/mediatek,gce-mailbox.yaml
 @@ -29,6 +29,9 @@ properties:
@@ -31,7 +30,7 @@ index 587126d03f..f3d2da5985 100644
      const: 2
 diff --git a/include/dt-bindings/gce/mediatek,mt6785-gce.h b/include/dt-bindings/gce/mediatek,mt6785-gce.h
 new file mode 100644
-index 0000000000..a6e6f6cff1
+index 00000000000..a6e6f6cff18
 --- /dev/null
 +++ b/include/dt-bindings/gce/mediatek,mt6785-gce.h
 @@ -0,0 +1,209 @@

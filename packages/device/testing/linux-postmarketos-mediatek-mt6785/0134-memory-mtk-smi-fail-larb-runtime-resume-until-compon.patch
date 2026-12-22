@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Valentin Haudiquet <valentin.haudiquet@canonical.com>
 Date: Sat, 26 Sep 2026 21:24:17 +0200
-Subject: [PATCH 134/219] memory: mtk-smi: fail larb runtime resume until
- component bind
+Subject: [PATCH] memory: mtk-smi: fail larb runtime resume until component
+ bind
 
 With mtk-smi and mtk-iommu built as modules, a consumer probe (e.g.
 mediatek-drm on MT8183) runtime-resumes its smi-larb suppliers via
@@ -50,7 +50,7 @@ Signed-off-by: Krzysztof Kozlowski <krzk@kernel.org>
  1 file changed, 26 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/memory/mtk-smi.c b/drivers/memory/mtk-smi.c
-index 5ce4440f34..54d031e001 100755
+index 5ce4440f34c..54d031e0012 100755
 --- a/drivers/memory/mtk-smi.c
 +++ b/drivers/memory/mtk-smi.c
 @@ -157,6 +157,7 @@ struct mtk_smi_larb { /* larb: local arbiter */

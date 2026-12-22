@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Roman Vivchar <rva333@protonmail.com>
 Date: Sat, 5 Dec 2026 07:50:41 +0800
-Subject: [PATCH 211/219] thermal: mediatek: add PMIC thermal support
+Subject: [PATCH] thermal: mediatek: add PMIC thermal support
 
 Add a new driver to support thermal monitoring on MediaTek PMICs.
 
@@ -25,7 +25,7 @@ Link: https://lists.infradead.org/pipermail/linux-arm-kernel/2026-May/1128540.ht
  create mode 100644 drivers/thermal/mediatek/mtk_pmic_thermal.c
 
 diff --git a/drivers/thermal/mediatek/Kconfig b/drivers/thermal/mediatek/Kconfig
-index d82c86d9be..8320d109fd 100644
+index d82c86d9be5..8320d109fde 100644
 --- a/drivers/thermal/mediatek/Kconfig
 +++ b/drivers/thermal/mediatek/Kconfig
 @@ -34,4 +34,16 @@ config MTK_LVTS_THERMAL_DEBUGFS
@@ -46,7 +46,7 @@ index d82c86d9be..8320d109fd 100644
 +
  endif
 diff --git a/drivers/thermal/mediatek/Makefile b/drivers/thermal/mediatek/Makefile
-index 1c6daa1e64..bfb3b6f025 100644
+index 1c6daa1e644..bfb3b6f0253 100644
 --- a/drivers/thermal/mediatek/Makefile
 +++ b/drivers/thermal/mediatek/Makefile
 @@ -1,2 +1,3 @@
@@ -55,7 +55,7 @@ index 1c6daa1e64..bfb3b6f025 100644
 +obj-$(CONFIG_MTK_PMIC_THERMAL)	+= mtk_pmic_thermal.o
 diff --git a/drivers/thermal/mediatek/mtk_pmic_thermal.c b/drivers/thermal/mediatek/mtk_pmic_thermal.c
 new file mode 100644
-index 0000000000..f644dad15f
+index 00000000000..f644dad15fc
 --- /dev/null
 +++ b/drivers/thermal/mediatek/mtk_pmic_thermal.c
 @@ -0,0 +1,316 @@

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 16:47:56 +0200
-Subject: [PATCH 071/118] dt-bindings: interconnect: mediatek,cci: Add support
- for MT6785
+Subject: [PATCH] dt-bindings: interconnect: mediatek,cci: Add support for
+ MT6785
 
 Add mediatek,mt6785-cci compatible with mediatek,mt8186-cci fallback.
 
@@ -13,7 +13,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 4 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/interconnect/mediatek,cci.yaml b/Documentation/devicetree/bindings/interconnect/mediatek,cci.yaml
-index 4d72525f40..7b9d712dba 100644
+index 4d72525f407..7b9d712dbab 100644
 --- a/Documentation/devicetree/bindings/interconnect/mediatek,cci.yaml
 +++ b/Documentation/devicetree/bindings/interconnect/mediatek,cci.yaml
 @@ -25,6 +25,10 @@ properties:

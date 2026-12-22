@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 11 Jan 2026 17:36:55 +0100
-Subject: [PATCH 063/118] usb: typec: tcpci_mt6360: Add optional vbus supply
- support
+Subject: [PATCH] usb: typec: tcpci_mt6360: Add optional vbus supply support
 
 Needed for proper role switch support.
 
@@ -13,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 26 insertions(+)
 
 diff --git a/drivers/usb/typec/tcpm/tcpci_mt6360.c b/drivers/usb/typec/tcpm/tcpci_mt6360.c
-index 2f38688ea3..85c65069f4 100644
+index 2f38688ea3e..85c65069f41 100644
 --- a/drivers/usb/typec/tcpm/tcpci_mt6360.c
 +++ b/drivers/usb/typec/tcpm/tcpci_mt6360.c
 @@ -11,6 +11,7 @@

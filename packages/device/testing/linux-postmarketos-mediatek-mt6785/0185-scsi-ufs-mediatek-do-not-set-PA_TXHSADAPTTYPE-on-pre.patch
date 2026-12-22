@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 23:22:26 +0800
-Subject: [PATCH 185/219] scsi: ufs: mediatek: do not set PA_TXHSADAPTTYPE on
+Subject: [PATCH] scsi: ufs: mediatek: do not set PA_TXHSADAPTTYPE on
  pre-UniPro 1.8 hosts
 
 ufs_mtk_pre_pwr_change() always writes PA_TXHSADAPTTYPE (0x15d4), with
@@ -22,7 +22,7 @@ unchanged here; ufs-qcom limits the same write by controller version.
  1 file changed, 11 insertions(+), 9 deletions(-)
 
 diff --git a/drivers/ufs/host/ufs-mediatek.c b/drivers/ufs/host/ufs-mediatek.c
-index eba3e361dc..a7dfb7c47d 100644
+index eba3e361dcd..a7dfb7c47d4 100644
 --- a/drivers/ufs/host/ufs-mediatek.c
 +++ b/drivers/ufs/host/ufs-mediatek.c
 @@ -1504,17 +1504,19 @@ static int ufs_mtk_pre_pwr_change(struct ufs_hba *hba,

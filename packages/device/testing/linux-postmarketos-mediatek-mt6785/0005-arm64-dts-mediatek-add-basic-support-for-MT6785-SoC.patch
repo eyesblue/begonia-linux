@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 6 Jul 2025 22:46:10 +0200
-Subject: [PATCH 005/118] arm64: dts: mediatek: add basic support for MT6785
- SoC
+Subject: [PATCH] arm64: dts: mediatek: add basic support for MT6785 SoC
 
 Add the support of the Mediatek MT6785 SoC.
 
@@ -15,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 new file mode 100644
-index 0000000000..f0b2d6e1e7
+index 00000000000..f0b2d6e1e70
 --- /dev/null
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -0,0 +1,320 @@

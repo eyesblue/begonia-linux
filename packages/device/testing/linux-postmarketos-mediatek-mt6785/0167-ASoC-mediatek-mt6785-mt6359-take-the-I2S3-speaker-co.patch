@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Wed, 2 Dec 2026 10:50:22 +0800
-Subject: [PATCH 167/219] ASoC: mediatek: mt6785-mt6359: take the I2S3 speaker
- codec from DT
+Subject: [PATCH] ASoC: mediatek: mt6785-mt6359: take the I2S3 speaker codec
+ from DT
 
 Like mt8192-mt6359-rt1015-rt5682, fill the I2S3 back end from an optional
 "speaker-codecs" child node. Without the node I2S3 keeps the dummy codec.
@@ -14,7 +14,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 23 insertions(+), 3 deletions(-)
 
 diff --git a/sound/soc/mediatek/mt8192/mt6785-mt6359.c b/sound/soc/mediatek/mt8192/mt6785-mt6359.c
-index de67a55b2a..c83347fa1b 100644
+index de67a55b2af..c83347fa1b0 100644
 --- a/sound/soc/mediatek/mt8192/mt6785-mt6359.c
 +++ b/sound/soc/mediatek/mt8192/mt6785-mt6359.c
 @@ -329,7 +329,7 @@ static struct snd_soc_dai_link mt6785_mt6359_dai_links[] = {

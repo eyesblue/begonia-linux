@@ -1,8 +1,8 @@
-From 1cefba1394f533f4d51b7787c8adb4f8d163b108 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: masterxq <masterxq@users.noreply.github.com>
 Date: Tue, 24 Nov 2026 02:32:51 +0100
-Subject: [PATCH 228/231] media: mediatek: vcodec: decoder: add the MT6785
- H.264 and HEVC decoders
+Subject: [PATCH] media: mediatek: vcodec: decoder: add the MT6785 H.264 and
+ HEVC decoders
 
 Program the H.264 decoder of MT6785 from the stateless controls: picture
 and slice parameters, reference lists with separately addressed chroma
@@ -25,7 +25,7 @@ a large picture. The picture ids are decoupled from the buffer indices.
  create mode 100644 drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_hevc_req_direct_if.c
 
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/Makefile b/drivers/media/platform/mediatek/vcodec/decoder/Makefile
-index cc536c6965..59e96c05c5 100644
+index cc536c69653..59e96c05c5c 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/Makefile
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/Makefile
 @@ -11,8 +11,10 @@ mtk-vcodec-dec-y := vdec/vdec_h264_if.o \
@@ -41,7 +41,7 @@ index cc536c6965..59e96c05c5 100644
  		vdec_vpu_if.o \
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_h264_req_direct_if.c b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_h264_req_direct_if.c
 new file mode 100644
-index 0000000000..1d0d84afbe
+index 00000000000..1d0d84afbea
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_h264_req_direct_if.c
 @@ -0,0 +1,1633 @@
@@ -1680,7 +1680,7 @@ index 0000000000..1d0d84afbe
 +};
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_hevc_req_direct_if.c b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_hevc_req_direct_if.c
 new file mode 100644
-index 0000000000..aa4046125d
+index 00000000000..aa4046125dc
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec/vdec_hevc_req_direct_if.c
 @@ -0,0 +1,1755 @@
@@ -3440,7 +3440,7 @@ index 0000000000..aa4046125d
 +	.deinit		= vdec_hevc_direct_deinit,
 +};
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.c b/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.c
-index d0b459b160..33422dcbd2 100644
+index d0b459b1603..33422dcbd27 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.c
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.c
 @@ -21,7 +21,10 @@ int vdec_if_init(struct mtk_vcodec_dec_ctx *ctx, unsigned int fourcc)
@@ -3472,7 +3472,7 @@ index d0b459b160..33422dcbd2 100644
  	case V4L2_PIX_FMT_AV1_FRAME:
  		ctx->dec_if = &vdec_av1_slice_lat_if;
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.h b/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.h
-index bfd297c968..82bd4ac0e9 100644
+index bfd297c9685..82bd4ac0e94 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.h
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/vdec_drv_if.h
 @@ -54,12 +54,14 @@ struct vdec_fb_node {

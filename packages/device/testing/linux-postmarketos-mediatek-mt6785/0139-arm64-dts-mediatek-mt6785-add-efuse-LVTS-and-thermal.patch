@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 15:26:55 +0800
-Subject: [PATCH 139/219] arm64: dts: mediatek: mt6785: add efuse, LVTS and
- thermal zones
+Subject: [PATCH] arm64: dts: mediatek: mt6785: add efuse, LVTS and thermal
+ zones
 
 The LVTS driver, its dt-binding header and the infracfg thermal reset
 for MT6785 are in the tree already ("thermal/drivers/mediatek/
@@ -34,7 +34,7 @@ The bindings get the third calibration cell name the MT6785 rule
  3 files changed, 324 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml b/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml
-index f9323b3ecf..1f2cb4aa0b 100644
+index f9323b3ecfc..1f2cb4aa0b6 100644
 --- a/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml
 +++ b/Documentation/devicetree/bindings/nvmem/mediatek,efuse.yaml
 @@ -44,6 +44,7 @@ properties:
@@ -46,7 +46,7 @@ index f9323b3ecf..1f2cb4aa0b 100644
                - mediatek,mt7623-efuse
                - mediatek,mt7981-efuse
 diff --git a/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml b/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
-index 33224edb2c..cb8603be24 100644
+index 33224edb2cc..cb8603be241 100644
 --- a/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
 +++ b/Documentation/devicetree/bindings/thermal/mediatek,lvts-thermal.yaml
 @@ -49,12 +49,14 @@ properties:
@@ -65,7 +65,7 @@ index 33224edb2c..cb8603be24 100644
    "#thermal-sensor-cells":
      const: 1
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index 7ef15e9fd5..dd1f7d75e2 100644
+index 7ef15e9fd5c..dd1f7d75e22 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -12,6 +12,8 @@

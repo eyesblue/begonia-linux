@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 22 Jun 2025 19:50:24 +0200
-Subject: [PATCH 090/118] mfd: ti-lmu: Explicitly enable "Normal mode" for
- LM36274
+Subject: [PATCH] mfd: ti-lmu: Explicitly enable "Normal mode" for LM36274
 
 Before this change, this driver did not explicitly enable "Normal mode" in
 the LCM_EN field, which is required for correct backlight operation.
@@ -15,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  2 files changed, 9 insertions(+)
 
 diff --git a/drivers/mfd/ti-lmu.c b/drivers/mfd/ti-lmu.c
-index 198a9b94fb..5e3e5778cf 100644
+index 198a9b94fb7..5e3e5778cf2 100644
 --- a/drivers/mfd/ti-lmu.c
 +++ b/drivers/mfd/ti-lmu.c
 @@ -40,6 +40,13 @@ static int ti_lmu_enable_hw(struct ti_lmu *lmu, enum ti_lmu_id id)
@@ -33,7 +32,7 @@ index 198a9b94fb..5e3e5778cf 100644
  }
  
 diff --git a/include/linux/mfd/ti-lmu-register.h b/include/linux/mfd/ti-lmu-register.h
-index 116a749e03..03f31f3ae6 100644
+index 116a749e030..03f31f3ae68 100644
 --- a/include/linux/mfd/ti-lmu-register.h
 +++ b/include/linux/mfd/ti-lmu-register.h
 @@ -199,6 +199,8 @@

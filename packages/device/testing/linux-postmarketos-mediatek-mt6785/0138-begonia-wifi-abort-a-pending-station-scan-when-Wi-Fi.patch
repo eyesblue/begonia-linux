@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Tue, 1 Dec 2026 14:20:44 +0800
-Subject: [PATCH 138/219] begonia-wifi: abort a pending station scan when Wi-Fi
- is powered off
+Subject: [PATCH] begonia-wifi: abort a pending station scan when Wi-Fi is
+ powered off
 
 With a persistent wlan0, powering Wi-Fi off through WMT (/dev/wmtWifi)
 runs wlanRemove() but not wlanStop(), the only place that completed a
@@ -20,7 +20,7 @@ note reports problems doing those here).
  1 file changed, 16 insertions(+)
 
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
-index 5e7a374d54..673b2e78c2 100644
+index 5e7a374d54b..673b2e78c2b 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
 @@ -5158,6 +5158,22 @@ static void wlanRemove(void)

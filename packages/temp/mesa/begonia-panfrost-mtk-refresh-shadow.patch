@@ -1,0 +1,128 @@
+panfrost: refresh the linear copy of imported MTK tiled images
+
+Panfrost samples MTK tiled images (DRM_FORMAT_MOD_MTK_16L_32S_TILE) through
+a linear copy (rsrc->shadow_image). The copy was only made when a sampler
+view was created. A video decoder writes new pictures into the same buffer,
+so a client that keeps one texture per buffer for the whole stream saw the
+first picture of every buffer forever: Chromium with VA-API decoding kept
+repeating the first second of the video. mpv imports the buffer again for
+every frame and was not affected.
+
+Copy the contents again when the sampler view is bound, at most once between
+two flushes of the context.
+
+Tested on Mali-G76 (MT6785) with frame-numbered H.264, HEVC and VP9 clips in
+Chromium: 682 of 705 VP9 frames were wrong before, 0 of 2191 (all codecs)
+after. Not fixed in Mesa main as of 2026-12-16. Not sent upstream (written
+with AI assistance).
+
+diff -ru a/src/gallium/drivers/panfrost/pan_context.c b/src/gallium/drivers/panfrost/pan_context.c
+--- a/src/gallium/drivers/panfrost/pan_context.c	2026-12-16 12:09:18.332140340 +0800
++++ b/src/gallium/drivers/panfrost/pan_context.c	2026-12-16 12:09:18.481140468 +0800
+@@ -64,6 +64,8 @@
+    struct panfrost_context *ctx = pan_context(pipe);
+    struct panfrost_device *dev = pan_device(pipe->screen);
+ 
++   ctx->flush_count++;
++
+    /* Submit all pending jobs */
+    panfrost_flush_all_batches(ctx, "Gallium flush");
+ 
+@@ -360,6 +362,9 @@
+       if (view)
+          new_nr = p + 1;
+ 
++      if (view && view->texture && view->target != PIPE_BUFFER)
++         pan_resource_refresh_shadow(ctx, pan_resource(view->texture));
++
+       if (view && view->target == PIPE_BUFFER)
+          BITSET_SET(ctx->texture_buffer[shader].mask, p);
+       else
+diff -ru a/src/gallium/drivers/panfrost/pan_context.h b/src/gallium/drivers/panfrost/pan_context.h
+--- a/src/gallium/drivers/panfrost/pan_context.h	2026-12-16 12:09:18.332140340 +0800
++++ b/src/gallium/drivers/panfrost/pan_context.h	2026-12-16 12:09:18.482140469 +0800
+@@ -128,6 +128,10 @@
+     * the tiled source as raw linear memory on purpose. */
+    bool in_mtk_detile;
+ 
++   /* Number of pipe_context::flush calls, to refresh the linear copies of
++    * imported MTK tiled images at most once between two flushes. */
++   uint64_t flush_count;
++
+    /* Context flags */
+    unsigned flags;
+ 
+diff -ru a/src/gallium/drivers/panfrost/pan_resource.c b/src/gallium/drivers/panfrost/pan_resource.c
+--- a/src/gallium/drivers/panfrost/pan_resource.c	2026-12-16 12:09:18.327140336 +0800
++++ b/src/gallium/drivers/panfrost/pan_resource.c	2026-12-16 12:09:18.477140465 +0800
+@@ -1871,6 +1871,7 @@
+       panfrost_resource_setup(ctx->base.screen, tmp_rsrc,
+                               modifier, tmp_rsrc->base.format, 0);
+       rsrc->shadow_image = tmp_rsrc;
++      rsrc->shadow_flush_count = ctx->flush_count;
+    } else {
+       if (rsrc->owns_label) {
+          char *old_label = (char *)panfrost_bo_replace_label(rsrc->bo, "Disposed old modifier BO", false);
+@@ -1901,6 +1902,39 @@
+    }
+ }
+ 
++/* An imported MTK tiled image is sampled through a linear copy made when the
++ * sampler view is created. Its producer (a video decoder) keeps writing new
++ * pictures into the same buffer, and a client may keep one texture per buffer
++ * instead of importing it again for every picture (Chromium does), so copy the
++ * contents again when the texture is bound. */
++void
++pan_resource_refresh_shadow(struct panfrost_context *ctx,
++                            struct panfrost_resource *rsrc)
++{
++   if (!drm_is_mtk_tiled(rsrc->modifier) || !rsrc->shadow_image ||
++       ctx->in_mtk_detile || ctx->blitter->running ||
++       rsrc->shadow_flush_count == ctx->flush_count)
++      return;
++
++   struct pipe_resource *dst = &rsrc->shadow_image->base;
++   struct pipe_blit_info blit = {
++      .dst.resource = dst,
++      .dst.format = dst->format,
++      .src.resource = &rsrc->base,
++      .src.format = rsrc->base.format,
++      .mask = util_format_get_mask(dst->format),
++      .filter = PIPE_TEX_FILTER_NEAREST,
++   };
++
++   u_box_3d(0, 0, 0, rsrc->base.width0, rsrc->base.height0,
++            util_num_layers(&rsrc->base, 0), &blit.dst.box);
++   blit.src.box = blit.dst.box;
++
++   pan_screen(ctx->base.screen)->vtbl.mtk_detile(ctx, &blit);
++   panfrost_flush_writer(ctx, rsrc->shadow_image, "MTK tiled refresh");
++   rsrc->shadow_flush_count = ctx->flush_count;
++}
++
+ /* Validate that an AFBC/AFRC resource may be used as a particular format. If it
+  * may not, decompress it on the fly. Failure to do so can produce wrong results
+  * or invalid data faults when sampling or rendering to AFBC */
+diff -ru a/src/gallium/drivers/panfrost/pan_resource.h b/src/gallium/drivers/panfrost/pan_resource.h
+--- a/src/gallium/drivers/panfrost/pan_resource.h	2026-12-16 12:09:18.327140336 +0800
++++ b/src/gallium/drivers/panfrost/pan_resource.h	2026-12-16 12:09:18.477140465 +0800
+@@ -62,6 +62,9 @@
+       constant modifier we cannot change */
+    struct panfrost_resource *shadow_image;
+ 
++   /* ctx->flush_count when shadow_image was last refreshed */
++   uint64_t shadow_flush_count;
++
+    struct util_range valid_buffer_range;
+ 
+    /* Description of the resource layout */
+@@ -208,6 +211,9 @@
+                                    struct panfrost_resource *rsrc,
+                                    uint64_t modifier, bool copy_resource,
+                                    const char *reason);
++void pan_resource_refresh_shadow(struct panfrost_context *ctx,
++                                 struct panfrost_resource *rsrc);
++
+ void pan_resource_modifier_legalize(struct panfrost_context *ctx,
+                                     struct panfrost_resource *rsrc,
+                                     enum pipe_format format, bool write,

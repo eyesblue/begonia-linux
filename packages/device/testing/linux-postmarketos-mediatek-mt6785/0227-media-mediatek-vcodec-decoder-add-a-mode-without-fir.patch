@@ -1,8 +1,7 @@
-From cefc19f024a463ff909e962d2b1eb97cfa6d7e07 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: masterxq <masterxq@users.noreply.github.com>
 Date: Tue, 24 Nov 2026 05:53:05 +0100
-Subject: [PATCH 227/231] media: mediatek: vcodec: decoder: add a mode without
- firmware
+Subject: [PATCH] media: mediatek: vcodec: decoder: add a mode without firmware
 
 On MT6785 no coprocessor runs next to the video decoder: the host
 programs the decoder registers for each picture. The decoder is of the
@@ -33,7 +32,7 @@ formats without a stateless interface.
  create mode 100644 drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.h
 
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/Makefile b/drivers/media/platform/mediatek/vcodec/decoder/Makefile
-index 904cd22def..cc536c6965 100644
+index 904cd22def8..cc536c69653 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/Makefile
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/Makefile
 @@ -21,5 +21,6 @@ mtk-vcodec-dec-y := vdec/vdec_h264_if.o \
@@ -44,7 +43,7 @@ index 904cd22def..cc536c6965 100644
  
  mtk-vcodec-dec-hw-y := mtk_vcodec_dec_hw.o
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c
-index d76e891f78..4edb41561e 100644
+index d76e891f784..4edb41561e0 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.c
 @@ -35,7 +35,7 @@ mtk_vdec_find_format(struct v4l2_format *f,
@@ -387,7 +386,7 @@ index d76e891f78..4edb41561e 100644
  	ret = vb2_queue_init(dst_vq);
  	if (ret)
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.h b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.h
-index 1af075fc01..63c6f0493b 100644
+index 1af075fc019..63c6f0493b3 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.h
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec.h
 @@ -22,6 +22,13 @@
@@ -438,7 +437,7 @@ index 1af075fc01..63c6f0493b 100644
  extern const struct mtk_vcodec_dec_pdata mtk_lat_sig_core_pdata;
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.c
 new file mode 100644
-index 0000000000..d0fee43d36
+index 00000000000..d0fee43d36b
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.c
 @@ -0,0 +1,123 @@
@@ -567,7 +566,7 @@ index 0000000000..d0fee43d36
 +};
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.h b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.h
 new file mode 100644
-index 0000000000..57e86563b3
+index 00000000000..57e86563b3d
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_direct.h
 @@ -0,0 +1,66 @@
@@ -638,7 +637,7 @@ index 0000000000..57e86563b3
 +
 +#endif /* _MTK_VCODEC_DEC_DIRECT_H_ */
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.c
-index b4648ff6d8..900bc766e6 100644
+index b4648ff6d81..900bc766e68 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.c
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.c
 @@ -162,7 +162,10 @@ static int mtk_vcodec_init_dec_resources(struct mtk_vcodec_dec_dev *dev)
@@ -904,7 +903,7 @@ index b4648ff6d8..900bc766e6 100644
  
  static struct platform_driver mtk_vcodec_dec_driver = {
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.h b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.h
-index c9d27534c6..fba4c23b74 100644
+index c9d27534c63..fba4c23b741 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.h
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_drv.h
 @@ -13,6 +13,7 @@
@@ -988,7 +987,7 @@ index c9d27534c6..fba4c23b74 100644
  	struct list_head ctx_list;
  	struct mtk_vcodec_dec_ctx *curr_ctx;
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateful.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateful.c
-index aa9bdee7a9..3eee821aa0 100644
+index aa9bdee7a96..3eee821aa0a 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateful.c
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateful.c
 @@ -276,24 +276,23 @@ static void mtk_vdec_worker(struct work_struct *work)
@@ -1147,7 +1146,7 @@ index aa9bdee7a9..3eee821aa0 100644
 +	.direct = &mtk_vdec_mt6785_direct_data,
 +};
 diff --git a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateless.c b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateless.c
-index ab1894fba0..ad3da53dfb 100644
+index ab1894fba0d..ad3da53dfb5 100644
 --- a/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateless.c
 +++ b/drivers/media/platform/mediatek/vcodec/decoder/mtk_vcodec_dec_stateless.c
 @@ -98,6 +98,24 @@ static const struct mtk_stateless_control mtk_stateless_controls[] = {

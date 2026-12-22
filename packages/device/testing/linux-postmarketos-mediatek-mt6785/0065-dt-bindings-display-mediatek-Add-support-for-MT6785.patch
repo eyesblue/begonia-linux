@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Wed, 9 Jul 2025 15:58:28 +0200
-Subject: [PATCH 065/118] dt-bindings: display: mediatek: Add support for
- MT6785
+Subject: [PATCH] dt-bindings: display: mediatek: Add support for MT6785
 
 Add MT6785 compatibles to AAL, CCORR, COLOR, DITHER, DSI, GAMMA, OVL,
 POSTMASK and RDMA.
@@ -23,7 +22,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  10 files changed, 10 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,aal.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,aal.yaml
-index 4bbea72b29..debc10c112 100644
+index 4bbea72b292..debc10c1121 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,aal.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,aal.yaml
 @@ -37,6 +37,7 @@ properties:
@@ -35,7 +34,7 @@ index 4bbea72b29..debc10c112 100644
                - mediatek,mt8188-disp-aal
                - mediatek,mt8192-disp-aal
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,ccorr.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,ccorr.yaml
-index 5c5068128d..fab350b037 100644
+index 5c5068128d0..fab350b037f 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,ccorr.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,ccorr.yaml
 @@ -31,6 +31,7 @@ properties:
@@ -47,7 +46,7 @@ index 5c5068128d..fab350b037 100644
                - mediatek,mt8188-disp-ccorr
                - mediatek,mt8195-disp-ccorr
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,color.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,color.yaml
-index 5564f40633..864caad2f9 100644
+index 5564f406331..864caad2f94 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,color.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,color.yaml
 @@ -38,6 +38,7 @@ properties:
@@ -59,7 +58,7 @@ index 5564f40633..864caad2f9 100644
                - mediatek,mt8183-disp-color
                - mediatek,mt8186-disp-color
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,dither.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,dither.yaml
-index 891c95be15..ba54867304 100644
+index 891c95be15b..ba54867304f 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,dither.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,dither.yaml
 @@ -26,6 +26,7 @@ properties:
@@ -71,7 +70,7 @@ index 891c95be15..ba54867304 100644
                - mediatek,mt8186-disp-dither
                - mediatek,mt8188-disp-dither
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,dsi.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,dsi.yaml
-index 27ffbccc2a..801e7a19a5 100644
+index 27ffbccc2a0..801e7a19a51 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,dsi.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,dsi.yaml
 @@ -36,6 +36,7 @@ properties:
@@ -83,7 +82,7 @@ index 27ffbccc2a..801e7a19a5 100644
                - mediatek,mt8365-dsi
            - const: mediatek,mt8183-dsi
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,gamma.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,gamma.yaml
-index ec1054bb06..645583158f 100644
+index ec1054bb06d..645583158fc 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,gamma.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,gamma.yaml
 @@ -32,6 +32,7 @@ properties:
@@ -95,7 +94,7 @@ index ec1054bb06..645583158f 100644
                - mediatek,mt8188-disp-gamma
                - mediatek,mt8192-disp-gamma
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl-2l.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl-2l.yaml
-index ac0d924a45..8de3275af3 100644
+index ac0d924a451..8de3275af36 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl-2l.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl-2l.yaml
 @@ -26,6 +26,7 @@ properties:
@@ -107,7 +106,7 @@ index ac0d924a45..8de3275af3 100644
            - const: mediatek,mt8192-disp-ovl-2l
  
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl.yaml
-index 4df5c7b410..8f229436f8 100644
+index 4df5c7b410c..8f229436f8a 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,ovl.yaml
 @@ -40,6 +40,7 @@ properties:
@@ -119,7 +118,7 @@ index 4df5c7b410..8f229436f8 100644
                - mediatek,mt8365-disp-ovl
            - const: mediatek,mt8192-disp-ovl
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,postmask.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,postmask.yaml
-index fb6fe47426..aa51185522 100644
+index fb6fe474262..aa511855223 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,postmask.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,postmask.yaml
 @@ -25,6 +25,7 @@ properties:
@@ -131,7 +130,7 @@ index fb6fe47426..aa51185522 100644
                - mediatek,mt8188-disp-postmask
            - const: mediatek,mt8192-disp-postmask
 diff --git a/Documentation/devicetree/bindings/display/mediatek/mediatek,rdma.yaml b/Documentation/devicetree/bindings/display/mediatek/mediatek,rdma.yaml
-index d914c06640..741487f170 100644
+index d914c06640d..741487f1708 100644
 --- a/Documentation/devicetree/bindings/display/mediatek/mediatek,rdma.yaml
 +++ b/Documentation/devicetree/bindings/display/mediatek/mediatek,rdma.yaml
 @@ -44,6 +44,7 @@ properties:

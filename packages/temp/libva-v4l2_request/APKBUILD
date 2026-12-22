@@ -3,6 +3,8 @@
 # firmware-free MT6785 decoder (mtk-vcodec-dec) needs: the decoder writes only
 # the MM21 block-tiled layout, which Alpine's 1.3 cannot handle. Drop when an
 # Alpine release supports MM21.
+# 0001 (begonia): decode into the exported buffer when a surface is exported
+# before its first decode, as Chromium does; without it Chromium shows green.
 # Maintainer: Milan P. Stanić <mps@arvanta.net>
 pkgname=libva-v4l2_request
 _pkgver=1.2
@@ -10,14 +12,16 @@ _commit=6ae582d44e67ad383f126b2977a1d0ef8243222f
 # begonia: the 9999 prefix keeps this fork above the Alpine package, as in
 # the pmaports forks (extra-repos/systemd).
 pkgver=9999${_pkgver}_git20261205
-pkgrel=1
+pkgrel=3
 pkgdesc="VA-API (libva) backend driver for V4L2 stateless video decoders (MediaTek MM21 fork)"
 url="https://github.com/masterxq/libva-v4l2_request"
 arch="aarch64"
 license="GPL-3.0-or-later"
 makedepends="meson libva-dev libdrm-dev linux-headers"
 options="!check" # no tests
-source="$pkgname-$_commit.tar.gz::https://github.com/masterxq/libva-v4l2_request/archive/$_commit.tar.gz"
+source="$pkgname-$_commit.tar.gz::https://github.com/masterxq/libva-v4l2_request/archive/$_commit.tar.gz
+	0001-decode-into-exported-surfaces.patch
+	"
 builddir="$srcdir/$pkgname-$_commit"
 
 build() {
@@ -39,6 +43,8 @@ package() {
 	ln -s v4l2_request_drv_video.so "$pkgdir"/usr/lib/dri/panfrost_drv_video.so
 	ln -s v4l2_request_drv_video.so "$pkgdir"/usr/lib/dri/panthor_drv_video.so
 }
+
 sha512sums="
 385bd57c7fd7832e3e77244197af52b57f7efec06f501e81ac5158918f33aa48b85ceb950e10c0f8b9f61ed69faf3e196eee96dfd6137378bc0f74f5d8e72bbb  libva-v4l2_request-6ae582d44e67ad383f126b2977a1d0ef8243222f.tar.gz
+a8b06e3064307be9201d37329eb7afc2aa2d3fe95a81b5e847e40fdc1dedc7629301cd09fc5f6128767239e94e63213dfa40bbde7e7a3423863151435fb9b4f7  0001-decode-into-exported-surfaces.patch
 "

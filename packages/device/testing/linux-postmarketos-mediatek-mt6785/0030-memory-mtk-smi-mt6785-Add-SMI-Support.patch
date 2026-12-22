@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Thu, 19 Jun 2025 21:12:03 +0200
-Subject: [PATCH 030/118] memory: mtk-smi: mt6785: Add SMI Support
+Subject: [PATCH] memory: mtk-smi: mt6785: Add SMI Support
 
 Add MT6785 SMI larb support and init reg pair to
 MT6779 SMI common, which is compatible with MT6785.
@@ -16,7 +16,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
 diff --git a/drivers/memory/mtk-smi.c b/drivers/memory/mtk-smi.c
 old mode 100644
 new mode 100755
-index 66bc2289f6..5ce4440f34
+index 66bc2289f63..5ce4440f34c
 --- a/drivers/memory/mtk-smi.c
 +++ b/drivers/memory/mtk-smi.c
 @@ -283,6 +283,22 @@ static int mtk_smi_larb_config_port_gen2_general(struct device *dev)

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Sat, 5 Dec 2026 05:22:44 +0800
-Subject: [PATCH 200/219] begonia: wlan: gen4m: do not send wireless events for
+Subject: [PATCH] begonia: wlan: gen4m: do not send wireless events for
  unregistered devices
 
 systemd-resolved 262.2 aborts at every boot when the Wi-Fi driver
@@ -29,7 +29,7 @@ check. mt6785-mainline has no gen4m driver.
  1 file changed, 8 insertions(+)
 
 diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
-index 8a5a150845..f7e1f06675 100644
+index 8a5a1508453..f7e1f066757 100644
 --- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
 +++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_wext.c
 @@ -4590,6 +4590,14 @@ wext_indicate_wext_event(IN struct GLUE_INFO *prGlueInfo,

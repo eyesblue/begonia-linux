@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 18 Dec 2026 21:49:32 +0800
+Subject: [PATCH] wifi: gen4m: implement update_mgmt_frame_registrations
+
+cfg80211 replaced .mgmt_frame_register with
+.update_mgmt_frame_registrations in Linux 5.8.  The mainline import
+dropped the old callback for 5.8+ without wiring up the new one, so
+u4OsMgmtFrameFilter stayed 0 and kalIndicateRxMgmtFrame() dropped every
+received management frame with "The cfg80211 hasn't do mgmt register!".
+
+With WPA3 this broke SAE: the access point answered the commit sent by
+wpa_supplicant (TX status ack=1), the driver received the reply in
+SAA_STATE_EXTERNAL_AUTH, but it never reached userspace and the
+authentication timed out.  Action frames for userspace (WNM, ANQP, ...)
+were lost the same way.
+
+Implement .update_mgmt_frame_registrations by feeding the interface and
+global subtype masks to the existing per-type handler, and let that
+handler track authentication frames too (PARAM_PACKET_FILTER_AUTH),
+which the station mgmt_stypes already advertise for external
+authentication.
+
+Sources checked: the cfg80211 change that introduced
+update_mgmt_frame_registrations (Linux 5.8) and how in-tree fullmac
+drivers (mwifiex, brcmfmac) moved to the bitmask callback; the
+MT6895-Mainline gen4m and mt6785-mainline MR !2 have the same gap.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../wlan/gen4m/os/linux/gl_cfg80211.c         | 26 +++++++++++++++++++
+ .../wlan/gen4m/os/linux/gl_init.c             |  9 +++++--
+ .../wlan/gen4m/os/linux/include/gl_cfg80211.h |  5 ++++
+ 3 files changed, 38 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+index f27583a1ac0..f9da646d016 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+@@ -2359,6 +2359,15 @@ void mtk_cfg80211_mgmt_frame_register(IN struct wiphy *wiphy,
+ 					"Close packet filer action frame.\n");
+ 			}
+ 			break;
++		case MAC_FRAME_AUTH:
++			/* external (SAE) authentication in userspace */
++			if (reg)
++				prGlueInfo->u4OsMgmtFrameFilter |=
++					PARAM_PACKET_FILTER_AUTH;
++			else
++				prGlueInfo->u4OsMgmtFrameFilter &=
++					~PARAM_PACKET_FILTER_AUTH;
++			break;
+ 		default:
+ 			DBGLOG(INIT, TRACE,
+ 				"Ask frog to add code for mgmt:%x\n",
+@@ -7414,6 +7423,23 @@ void mtk_cfg_mgmt_frame_register(struct wiphy *wiphy,
+ 	}
+ }
+ 
++#if KERNEL_VERSION(5, 8, 0) <= CFG80211_VERSION_CODE
++void mtk_cfg_update_mgmt_frame_registrations(struct wiphy *wiphy,
++					     struct wireless_dev *wdev,
++					     struct mgmt_frame_regs *upd)
++{
++	static const u16 types[] = {
++		MAC_FRAME_PROBE_REQ, MAC_FRAME_ACTION, MAC_FRAME_AUTH,
++	};
++	u32 stypes = upd->interface_stypes | upd->global_stypes;
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(types); i++)
++		mtk_cfg_mgmt_frame_register(wiphy, wdev, types[i],
++			!!(stypes & BIT((types[i] & IEEE80211_FCTL_STYPE) >> 4)));
++}
++#endif
++
+ #ifdef CONFIG_NL80211_TESTMODE
+ #if KERNEL_VERSION(3, 12, 0) <= CFG80211_VERSION_CODE
+ int mtk_cfg_testmode_cmd(struct wiphy *wiphy,
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+index 75e1ea73521..af5c4f276bf 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+@@ -505,10 +505,15 @@ static struct cfg80211_ops mtk_cfg_ops = {
+ 	.cancel_remain_on_channel = mtk_cfg_cancel_remain_on_channel,
+ 	.mgmt_tx = mtk_cfg_mgmt_tx,
+ 	/* .mgmt_tx_cancel_wait        = mtk_cfg80211_mgmt_tx_cancel_wait, */
+-	/* mgmt_frame_register was removed from cfg80211_ops in 5.8 (replaced by
+-	 * update_mgmt_frame_registrations, which fullmac may leave unset). */
++	/* mgmt_frame_register was replaced by update_mgmt_frame_registrations
++	 * in 5.8.  Without either, no management frame ever reaches
++	 * userspace (SAE authentication frames included).
++	 */
+ #if KERNEL_VERSION(5, 8, 0) > CFG80211_VERSION_CODE
+ 	.mgmt_frame_register = mtk_cfg_mgmt_frame_register,
++#else
++	.update_mgmt_frame_registrations =
++		mtk_cfg_update_mgmt_frame_registrations,
+ #endif
+ 
+ #ifdef CONFIG_NL80211_TESTMODE
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
+index 565f1126635..c49c12cc35f 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
+@@ -755,6 +755,11 @@ int mtk_cfg_mgmt_tx(struct wiphy *wiphy,
+ 		    bool dont_wait_for_ack,
+ 		    u64 *cookie);
+ #endif
++#if KERNEL_VERSION(5, 8, 0) <= CFG80211_VERSION_CODE
++void mtk_cfg_update_mgmt_frame_registrations(struct wiphy *wiphy,
++					     struct wireless_dev *wdev,
++					     struct mgmt_frame_regs *upd);
++#endif
+ void mtk_cfg_mgmt_frame_register(struct wiphy *wiphy,
+ 				 struct wireless_dev *wdev,
+ 				 u16 frame_type, bool reg);
+-- 
+2.43.0
+

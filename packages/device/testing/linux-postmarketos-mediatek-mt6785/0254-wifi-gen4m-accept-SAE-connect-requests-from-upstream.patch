@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Fri, 18 Dec 2026 21:10:14 +0800
+Subject: [PATCH] wifi: gen4m: accept SAE connect requests from upstream
+ wpa_supplicant
+
+WPA3 networks, including WPA2/WPA3 transition networks, could not be
+joined: every attempt ended in "rsn policy select fail" and an
+association reject with status 16 and an all-zero BSSID, before any
+frame went out.
+
+Upstream wpa_supplicant (2.12) drives SAE on a driver that has only the
+connect command through external authentication.  It sends
+NL80211_CMD_CONNECT with the SAE AKM, auth type Open System,
+NL80211_WPA_VERSION_3 and NL80211_ATTR_EXTERNAL_AUTH_SUPPORT, and runs
+the SAE exchange itself once the driver asks for it with
+cfg80211_external_auth_request().  gen4m already implements that side
+(SAA_STATE_EXTERNAL_AUTH, kalExternalAuthRequest(), .external_auth), but
+mtk_cfg80211_connect() did not recognise the request:
+
+ - NL80211_WPA_VERSION_3 was not handled, so the request was taken as
+   unencrypted and the AKM was never looked at;
+ - the SAE AKM only selected AUTH_MODE_WPA3_SAE for
+   NL80211_AUTHTYPE_SAE, which the Android supplicant sends and upstream
+   wpa_supplicant does not.
+
+Map NL80211_WPA_VERSION_3 to the RSN path, and take the SAE AKM as SAE
+also when cfg80211 reports CONNECT_REQ_EXTERNAL_AUTH_SUPPORT.
+
+Sources checked: hostap main (driver_nl80211.c sets
+NL80211_ATTR_EXTERNAL_AUTH_SUPPORT for SAE on non-SME drivers;
+sme_external_auth_trigger() handles EVENT_EXTERNAL_AUTH); the gen4m
+copies in MT6895-Mainline/linux (adds IW_AUTH_WPA_VERSION_WPA3 but keeps
+the auth_type test) and the mt7902 gen4 driver (moves to cfg80211
+auth/assoc instead, a much larger change).  mt6785-mainline MR !2 has
+the same code as here.  This is the smallest change that lets the
+existing external-auth path run.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../wlan/gen4m/os/linux/gl_cfg80211.c         | 29 ++++++++++++++++++-
+ 1 file changed, 28 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+index 0929c5339fd..f27583a1ac0 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_cfg80211.c
+@@ -1213,6 +1213,27 @@ void mtk_cfg80211_abort_scan(struct wiphy *wiphy,
+ 
+ static uint8_t wepBuf[48];
+ 
++/*
++ * Upstream wpa_supplicant does SAE for drivers that take the connect
++ * command through the external authentication interface: it asks for
++ * Open System authentication with the SAE AKM and sets
++ * NL80211_ATTR_EXTERNAL_AUTH_SUPPORT, which cfg80211 hands on as
++ * CONNECT_REQ_EXTERNAL_AUTH_SUPPORT.  Only NL80211_AUTHTYPE_SAE was taken
++ * as SAE here, so such a request became Open System with the SAE AKM, the
++ * RSN policy check refused every WPA3 network, and the join failed before
++ * any frame was sent.
++ */
++static u_int8_t mtk_cfg80211_sme_wants_sae(struct cfg80211_connect_params *sme)
++{
++	if (sme->auth_type == NL80211_AUTHTYPE_SAE)
++		return TRUE;
++#if KERNEL_VERSION(4, 17, 0) <= CFG80211_VERSION_CODE
++	if (sme->flags & CONNECT_REQ_EXTERNAL_AUTH_SUPPORT)
++		return TRUE;
++#endif
++	return FALSE;
++}
++
+ /*----------------------------------------------------------------------------*/
+ /*!
+  * @brief This routine is responsible for requesting to connect to
+@@ -1307,6 +1328,12 @@ int mtk_cfg80211_connect(struct wiphy *wiphy,
+ 	else if (sme->crypto.wpa_versions & NL80211_WPA_VERSION_2)
+ 		prWpaInfo->u4WpaVersion =
+ 			IW_AUTH_WPA_VERSION_WPA2;
++#if KERNEL_VERSION(5, 2, 0) <= CFG80211_VERSION_CODE
++	/* WPA3 (SAE) uses the same RSN element as WPA2 */
++	else if (sme->crypto.wpa_versions & NL80211_WPA_VERSION_3)
++		prWpaInfo->u4WpaVersion =
++			IW_AUTH_WPA_VERSION_WPA2;
++#endif
+ 	else
+ 		prWpaInfo->u4WpaVersion =
+ 			IW_AUTH_WPA_VERSION_DISABLED;
+@@ -1484,7 +1511,7 @@ int mtk_cfg80211_connect(struct wiphy *wiphy,
+ 				break;
+ #endif
+ 			case WLAN_AKM_SUITE_SAE:
+-				if (sme->auth_type == NL80211_AUTHTYPE_SAE)
++				if (mtk_cfg80211_sme_wants_sae(sme))
+ 					eAuthMode = AUTH_MODE_WPA3_SAE;
+ 				else
+ 					eAuthMode = AUTH_MODE_OPEN;
+-- 
+2.43.0
+

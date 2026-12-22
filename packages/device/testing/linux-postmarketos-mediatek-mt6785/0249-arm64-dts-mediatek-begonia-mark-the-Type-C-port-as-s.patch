@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Thu, 17 Dec 2026 19:25:08 +0800
+Subject: [PATCH] arm64: dts: mediatek: begonia: mark the Type-C port as self
+ powered
+
+The phone runs from its battery, so the port may open CC during error
+recovery. Without the property tcpm keeps Rd applied, and a self powered hub
+that kept its data role across a reboot of the phone never sees a disconnect:
+tcpm then loops on "Data role mismatch, initiating error recovery".
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 96c43d131b7..1b4448437b8 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -695,6 +695,7 @@ connector {
+ 				data-role = "dual";
+ 				op-sink-microwatt = <10000000>;
+ 				power-role = "dual";
++				self-powered;
+ 				try-power-role = "sink";
+ 
+ 				source-pdos = <PDO_FIXED(5000, 1500,
+-- 
+2.43.0
+

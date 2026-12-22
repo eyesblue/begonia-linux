@@ -1,0 +1,319 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: masterxq <masterxq@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:26:52 +0100
+Subject: [PATCH] media: mediatek: vcodec: enc: source data offset, crop
+ position and line pitch
+
+The encoder read every source plane from the start of its buffer and
+ignored the data offset given with an output buffer. Add the data
+offset to the plane addresses and check in buf_prepare that the image
+fits behind it and, without firmware, that it is aligned to 16 bytes.
+
+Encoders without firmware additionally take the crop rectangle at a
+position other than the origin, at a multiple of 16 columns and an
+even line, by moving the plane addresses to its first pixel, and a line
+pitch chosen by the client up to 511 units of 16 bytes. The right
+padding of the source format is the padding of the last macroblock
+column, which no longer depends on the line pitch. The crop rectangle is
+fixed while the output queue streams.
+
+(cherry picked from commit 19c632d336fe33ec23c30038917afd662469c135)
+---
+ .../vcodec/common/mtk_vcodec_cmn_drv.h        |  2 +
+ .../mediatek/vcodec/encoder/mtk_vcodec_enc.c  | 81 +++++++++++++++++--
+ .../vcodec/encoder/venc/venc_h264_reg_if.c    | 22 +++--
+ .../vcodec/encoder/venc/venc_hevc_reg_if.c    | 23 ++++--
+ 4 files changed, 105 insertions(+), 23 deletions(-)
+
+diff --git a/drivers/media/platform/mediatek/vcodec/common/mtk_vcodec_cmn_drv.h b/drivers/media/platform/mediatek/vcodec/common/mtk_vcodec_cmn_drv.h
+index 6087e27bd60..40d47b778e2 100644
+--- a/drivers/media/platform/mediatek/vcodec/common/mtk_vcodec_cmn_drv.h
++++ b/drivers/media/platform/mediatek/vcodec/common/mtk_vcodec_cmn_drv.h
+@@ -126,6 +126,8 @@ struct mtk_video_fmt {
+  * struct mtk_q_data - Structure used to store information about queue
+  */
+ struct mtk_q_data {
++	unsigned int	visible_left;
++	unsigned int	visible_top;
+ 	unsigned int	visible_width;
+ 	unsigned int	visible_height;
+ 	unsigned int	coded_width;
+diff --git a/drivers/media/platform/mediatek/vcodec/encoder/mtk_vcodec_enc.c b/drivers/media/platform/mediatek/vcodec/encoder/mtk_vcodec_enc.c
+index 6c1ae4b528c..cabd9624adf 100644
+--- a/drivers/media/platform/mediatek/vcodec/encoder/mtk_vcodec_enc.c
++++ b/drivers/media/platform/mediatek/vcodec/encoder/mtk_vcodec_enc.c
+@@ -381,6 +381,11 @@ static void vidioc_try_fmt_cap(struct v4l2_format *f)
+ 	f->fmt.pix_mp.flags = 0;
+ }
+ 
++/* Largest source line pitch of encoders without firmware, in 16-byte units */
++#define MTK_VENC_NO_FW_MAX_PITCH	(511 * 16)
++/* Source plane addresses of encoders without firmware */
++#define MTK_VENC_NO_FW_SRC_ALIGN	16
++
+ /*
+  * Encoders without firmware read the source with a line pitch of a multiple
+  * of 16 bytes and any even height, up to the size of the coded format. The
+@@ -398,7 +403,8 @@ static void mtk_venc_try_fmt_out_no_fw(struct mtk_vcodec_enc_ctx *ctx,
+ 				  fs.min_width, fs.max_width);
+ 	pix_fmt_mp->height = clamp(ALIGN(pix_fmt_mp->height, fs.step_height),
+ 				   fs.min_height, fs.max_height);
+-	bpl = pix_fmt_mp->width;
++	bpl = clamp(ALIGN(pix_fmt_mp->plane_fmt[0].bytesperline, 16),
++		    pix_fmt_mp->width, MTK_VENC_NO_FW_MAX_PITCH);
+ 
+ 	pix_fmt_mp->num_planes = fmt->num_planes;
+ 	memset(pix_fmt_mp->plane_fmt, 0, sizeof(pix_fmt_mp->plane_fmt));
+@@ -443,6 +449,8 @@ static void mtk_venc_set_src_no_fw(struct mtk_vcodec_enc_ctx *ctx,
+ 	f.fmt.pix_mp.width = width;
+ 	f.fmt.pix_mp.height = height;
+ 	mtk_venc_try_fmt_out_no_fw(ctx, &f.fmt.pix_mp, q_data->fmt);
++	q_data->visible_left = 0;
++	q_data->visible_top = 0;
+ 	q_data->visible_width = f.fmt.pix_mp.width;
+ 	q_data->visible_height = f.fmt.pix_mp.height;
+ 	q_data->coded_width = f.fmt.pix_mp.width;
+@@ -703,6 +711,8 @@ static int vidioc_venc_s_fmt_out(struct file *file, void *priv,
+ 		return ret;
+ 
+ 	q_data->fmt = fmt;
++	q_data->visible_left = 0;
++	q_data->visible_top = 0;
+ 	q_data->visible_width = f->fmt.pix_mp.width;
+ 	q_data->visible_height = f->fmt.pix_mp.height;
+ 	q_data->coded_width = f->fmt.pix_mp.width;
+@@ -816,8 +826,8 @@ static int vidioc_venc_g_selection(struct file *file, void *priv,
+ 		s->r.height = q_data->coded_height;
+ 		break;
+ 	case V4L2_SEL_TGT_CROP:
+-		s->r.top = 0;
+-		s->r.left = 0;
++		s->r.top = q_data->visible_top;
++		s->r.left = q_data->visible_left;
+ 		s->r.width = q_data->visible_width;
+ 		s->r.height = q_data->visible_height;
+ 		break;
+@@ -828,6 +838,42 @@ static int vidioc_venc_g_selection(struct file *file, void *priv,
+ 	return 0;
+ }
+ 
++/*
++ * Encoders without firmware encode a rectangle of at least one macroblock at
++ * any even height and width; it starts at a multiple of 16 columns, the
++ * alignment of the source plane addresses, and at an even line.
++ */
++static int mtk_venc_s_crop_no_fw(struct mtk_vcodec_enc_ctx *ctx,
++				 struct v4l2_selection *s)
++{
++	struct mtk_q_data *q_data = &ctx->q_data[MTK_Q_DATA_SRC];
++	struct v4l2_rect r = s->r;
++
++	if (vb2_is_streaming(v4l2_m2m_get_src_vq(ctx->m2m_ctx)))
++		return -EBUSY;
++
++	r.width = clamp(r.width, 16U, q_data->coded_width) & ~1U;
++	r.height = clamp(r.height, 16U, q_data->coded_height) & ~1U;
++	r.left = ALIGN_DOWN(clamp_t(s32, r.left, 0,
++				    q_data->coded_width - r.width),
++			    MTK_VENC_NO_FW_SRC_ALIGN);
++	r.top = ALIGN_DOWN(clamp_t(s32, r.top, 0,
++				   q_data->coded_height - r.height), 2);
++	if ((s->flags & V4L2_SEL_FLAG_GE &&
++	     (r.width < s->r.width || r.height < s->r.height)) ||
++	    (s->flags & V4L2_SEL_FLAG_LE &&
++	     (r.width > s->r.width || r.height > s->r.height)))
++		return -ERANGE;
++
++	q_data->visible_left = r.left;
++	q_data->visible_top = r.top;
++	q_data->visible_width = r.width;
++	q_data->visible_height = r.height;
++	s->r = r;
++
++	return 0;
++}
++
+ static int vidioc_venc_s_selection(struct file *file, void *priv,
+ 				     struct v4l2_selection *s)
+ {
+@@ -837,6 +883,10 @@ static int vidioc_venc_s_selection(struct file *file, void *priv,
+ 	if (s->type != V4L2_BUF_TYPE_VIDEO_OUTPUT)
+ 		return -EINVAL;
+ 
++	if (MTK_ENC_CTX_NO_FW(ctx))
++		return s->target == V4L2_SEL_TGT_CROP ?
++		       mtk_venc_s_crop_no_fw(ctx, s) : -EINVAL;
++
+ 	switch (s->target) {
+ 	case V4L2_SEL_TGT_CROP:
+ 		/* Only support crop from (0,0) */
+@@ -1039,12 +1089,24 @@ static int vb2ops_venc_buf_prepare(struct vb2_buffer *vb)
+ {
+ 	struct mtk_vcodec_enc_ctx *ctx = vb2_get_drv_priv(vb->vb2_queue);
+ 	struct mtk_q_data *q_data = mtk_venc_get_q_data(ctx, vb->vb2_queue->type);
++	bool output = V4L2_TYPE_IS_OUTPUT(vb->vb2_queue->type);
+ 	int i;
+ 
+ 	for (i = 0; i < q_data->fmt->num_planes; i++) {
+-		if (vb2_plane_size(vb, i) < q_data->sizeimage[i]) {
+-			mtk_v4l2_venc_err(ctx, "data will not fit into plane %d (%lu < %d)",
+-					  i, vb2_plane_size(vb, i), q_data->sizeimage[i]);
++		/* the source of a plane starts at its data offset */
++		unsigned int offset = output ? vb->planes[i].data_offset : 0;
++
++		if (offset > vb2_plane_size(vb, i) ||
++		    vb2_plane_size(vb, i) - offset < q_data->sizeimage[i]) {
++			mtk_v4l2_venc_err(ctx, "data will not fit into plane %d (%lu - %u < %d)",
++					  i, vb2_plane_size(vb, i), offset,
++					  q_data->sizeimage[i]);
++			return -EINVAL;
++		}
++		if (output && MTK_ENC_CTX_NO_FW(ctx) &&
++		    !IS_ALIGNED(vb2_dma_contig_plane_dma_addr(vb, i) + offset,
++				MTK_VENC_NO_FW_SRC_ALIGN)) {
++			mtk_v4l2_venc_err(ctx, "plane %d not aligned", i);
+ 			return -EINVAL;
+ 		}
+ 	}
+@@ -1414,10 +1476,13 @@ static void mtk_venc_worker(struct work_struct *work)
+ 	}
+ 
+ 	for (i = 0; i < src_buf->vb2_buf.num_planes ; i++) {
++		unsigned int offset = src_buf->vb2_buf.planes[i].data_offset;
++
+ 		frm_buf.fb_addr[i].dma_addr =
+-				vb2_dma_contig_plane_dma_addr(&src_buf->vb2_buf, i);
++				vb2_dma_contig_plane_dma_addr(&src_buf->vb2_buf, i) +
++				offset;
+ 		frm_buf.fb_addr[i].size =
+-				(size_t)src_buf->vb2_buf.planes[i].length;
++				(size_t)src_buf->vb2_buf.planes[i].length - offset;
+ 	}
+ 	bs_buf.va = vb2_plane_vaddr(&dst_buf->vb2_buf, 0);
+ 	bs_buf.dma_addr = vb2_dma_contig_plane_dma_addr(&dst_buf->vb2_buf, 0);
+diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
+index 6dc7d59c01c..676a6524ea5 100644
+--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_h264_reg_if.c
+@@ -137,6 +137,8 @@
+  * @h_mb: height in macroblocks
+  * @y_pitch: luma line pitch of the source in bytes
+  * @c_offset: offset of the chroma plane in a one-plane source
++ * @crop_y: offset of the encoded rectangle in the luma plane
++ * @crop_c: offset of the encoded rectangle in the chroma plane
+  * @scan: source scan type of the core
+  * @two_planes: luma and chroma in separate buffers
+  * @profile: profile of the core
+@@ -169,6 +171,8 @@ struct venc_h264_reg_inst {
+ 	unsigned int h_mb;
+ 	unsigned int y_pitch;
+ 	unsigned int c_offset;
++	unsigned int crop_y;
++	unsigned int crop_c;
+ 	unsigned int scan;
+ 	bool two_planes;
+ 	unsigned int profile;
+@@ -418,7 +422,7 @@ static void venc_h264_set_regs(struct venc_h264_reg_inst *inst, bool idr,
+ 		   FIELD_PREP(VENC_SRC_FMT_C_PITCH, inst->y_pitch / 16) |
+ 		   FIELD_PREP(VENC_SRC_FMT_Y_PITCH, inst->y_pitch / 16) |
+ 		   FIELD_PREP(VENC_SRC_FMT_PAD_R,
+-			      (inst->y_pitch - inst->width) % 16) |
++			      inst->w_mb * 16 - inst->width) |
+ 		   FIELD_PREP(VENC_SRC_FMT_PAD_B,
+ 			      inst->h_mb * 16 - inst->height));
+ 	venc_write(inst, VENC_PIC_MBS, inst->w_mb * inst->h_mb);
+@@ -527,8 +531,9 @@ static int venc_h264_encode_frame(struct venc_h264_reg_inst *inst,
+ 	u32 bytes = 0;
+ 	int qp, ret;
+ 
+-	src_c = inst->two_planes ? frm_buf->fb_addr[1].dma_addr :
+-		src_y + inst->c_offset;
++	src_c = (inst->two_planes ? frm_buf->fb_addr[1].dma_addr :
++		 src_y + inst->c_offset) + inst->crop_c;
++	src_y += inst->crop_y;
+ 	if (!IS_ALIGNED(src_y | src_c, VENC_H264_ADDR_ALIGN) ||
+ 	    !IS_ALIGNED(bs_buf->dma_addr, VENC_H264_BS_ALIGN)) {
+ 		mtk_venc_err(ctx, "buffer address not aligned");
+@@ -672,10 +677,13 @@ static int venc_h264_set_enc(struct venc_h264_reg_inst *inst,
+ 	inst->y_pitch = q->bytesperline[0];
+ 	inst->two_planes = q->fmt->num_planes == 2;
+ 	inst->c_offset = q->bytesperline[0] * q->coded_height;
+-	if (!IS_ALIGNED(inst->y_pitch, 16) ||
+-	    inst->y_pitch < ALIGN(inst->width, 16) ||
+-	    inst->y_pitch > ALIGN(inst->width, 16) + 16 ||
+-	    inst->height % 2 || inst->width % 2)
++	/* the core reads whole macroblock columns of the rectangle */
++	inst->crop_y = q->visible_top * inst->y_pitch + q->visible_left;
++	inst->crop_c = q->visible_top / 2 * inst->y_pitch + q->visible_left;
++	if (!IS_ALIGNED(inst->y_pitch | q->visible_left, 16) ||
++	    q->visible_left + ALIGN(inst->width, 16) > inst->y_pitch ||
++	    q->visible_top + inst->height > q->coded_height ||
++	    inst->height % 2 || inst->width % 2 || q->visible_top % 2)
+ 		return -EINVAL;
+ 
+ 	switch (param->h264_profile) {
+diff --git a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
+index e1798446c3f..a16d0af5d47 100644
+--- a/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
++++ b/drivers/media/platform/mediatek/vcodec/encoder/venc/venc_hevc_reg_if.c
+@@ -177,6 +177,8 @@
+  * @h_mb: height in units of 16 samples
+  * @y_pitch: luma line pitch of the source in bytes
+  * @c_offset: offset of the chroma plane in a one-plane source
++ * @crop_y: offset of the encoded rectangle in the luma plane
++ * @crop_c: offset of the encoded rectangle in the chroma plane
+  * @scan: source scan type of the core
+  * @two_planes: luma and chroma in separate buffers
+  * @level_idc: general_level_idc
+@@ -208,6 +210,8 @@ struct venc_hevc_reg_inst {
+ 	unsigned int h_mb;
+ 	unsigned int y_pitch;
+ 	unsigned int c_offset;
++	unsigned int crop_y;
++	unsigned int crop_c;
+ 	unsigned int scan;
+ 	bool two_planes;
+ 	unsigned int level_idc;
+@@ -539,8 +543,7 @@ static void venc_hevc_set_seq(struct venc_hevc_reg_inst *inst, int qp)
+ 		   FIELD_PREP(VENC_SRC_FMT_SCAN, inst->scan) |
+ 		   FIELD_PREP(VENC_SRC_FMT_C_PITCH, inst->y_pitch / 16) |
+ 		   FIELD_PREP(VENC_SRC_FMT_Y_PITCH, inst->y_pitch / 16) |
+-		   FIELD_PREP(VENC_SRC_FMT_PAD_R,
+-			      (inst->y_pitch - inst->width) % 16) |
++		   FIELD_PREP(VENC_SRC_FMT_PAD_R, pad_r) |
+ 		   FIELD_PREP(VENC_SRC_FMT_PAD_B, pad_b));
+ 	venc_write(inst, VENC_PIC_CTU, VENC_PIC_CTU_CROP |
+ 		   FIELD_PREP(VENC_PIC_CTU_PAD_R, pad_r) |
+@@ -708,8 +711,9 @@ static int venc_hevc_encode_frame(struct venc_hevc_reg_inst *inst,
+ 	u32 bytes = 0;
+ 	int qp, ret;
+ 
+-	src_c = inst->two_planes ? frm_buf->fb_addr[1].dma_addr :
+-		src_y + inst->c_offset;
++	src_c = (inst->two_planes ? frm_buf->fb_addr[1].dma_addr :
++		 src_y + inst->c_offset) + inst->crop_c;
++	src_y += inst->crop_y;
+ 	if (!IS_ALIGNED(src_y | src_c, VENC_HEVC_ADDR_ALIGN) ||
+ 	    !IS_ALIGNED(bs_buf->dma_addr, VENC_HEVC_BS_ALIGN)) {
+ 		mtk_venc_err(ctx, "buffer address not aligned");
+@@ -863,10 +867,13 @@ static int venc_hevc_set_enc(struct venc_hevc_reg_inst *inst,
+ 	inst->y_pitch = q->bytesperline[0];
+ 	inst->two_planes = q->fmt->num_planes == 2;
+ 	inst->c_offset = q->bytesperline[0] * q->coded_height;
+-	if (!IS_ALIGNED(inst->y_pitch, 16) ||
+-	    inst->y_pitch < ALIGN(inst->width, 16) ||
+-	    inst->y_pitch > ALIGN(inst->width, 16) + 16 ||
+-	    inst->height % 2 || inst->width % 2)
++	/* the core reads whole macroblock columns of the rectangle */
++	inst->crop_y = q->visible_top * inst->y_pitch + q->visible_left;
++	inst->crop_c = q->visible_top / 2 * inst->y_pitch + q->visible_left;
++	if (!IS_ALIGNED(inst->y_pitch | q->visible_left, 16) ||
++	    q->visible_left + ALIGN(inst->width, 16) > inst->y_pitch ||
++	    q->visible_top + inst->height > q->coded_height ||
++	    inst->height % 2 || inst->width % 2 || q->visible_top % 2)
+ 		return -EINVAL;
+ 
+ 	inst->idr_period = param->gop_size ?: param->intra_period;
+-- 
+2.43.0
+

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 20:22:06 +0800
-Subject: [PATCH 180/219] power: supply: mt6360_charger: stop charging outside
- the battery temperature window
+Subject: [PATCH] power: supply: mt6360_charger: stop charging outside the
+ battery temperature window
 
 The MT6360 does hardware JEITA only through its TS pin. On boards where
 the battery thermistor is wired to the PMIC instead (MediaTek phones with
@@ -28,7 +28,7 @@ alert-celsius property.
  3 files changed, 122 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
-index f425e1f575..15405a2a4b 100644
+index f425e1f5752..15405a2a4bf 100644
 --- a/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
 +++ b/Documentation/devicetree/bindings/power/supply/mt6360_charger.yaml
 @@ -23,6 +23,16 @@ properties:
@@ -49,7 +49,7 @@ index f425e1f575..15405a2a4b 100644
      description: Maximum CHGIN regulation voltage in uV.
      enum: [ 5500000, 6500000, 11000000, 14500000 ]
 diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
-index 977c4a7f6c..c42060c2ab 100644
+index 977c4a7f6c9..c42060c2abf 100644
 --- a/drivers/power/supply/Kconfig
 +++ b/drivers/power/supply/Kconfig
 @@ -710,6 +710,7 @@ config CHARGER_MT6360
@@ -61,7 +61,7 @@ index 977c4a7f6c..c42060c2ab 100644
  	help
  	  Say Y here to enable MT6360 Charger Part.
 diff --git a/drivers/power/supply/mt6360_charger.c b/drivers/power/supply/mt6360_charger.c
-index 957406e190..744cf67faf 100644
+index 8d378cc7981..175634b9597 100644
 --- a/drivers/power/supply/mt6360_charger.c
 +++ b/drivers/power/supply/mt6360_charger.c
 @@ -5,6 +5,7 @@

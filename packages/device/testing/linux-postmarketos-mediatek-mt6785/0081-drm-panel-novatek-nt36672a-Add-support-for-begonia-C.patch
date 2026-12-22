@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Tue, 1 Jul 2025 15:46:46 +0200
-Subject: [PATCH 081/118] drm/panel: novatek-nt36672a: Add support for begonia
- CSOT and Tianma panel variants
+Subject: [PATCH] drm/panel: novatek-nt36672a: Add support for begonia CSOT and
+ Tianma panel variants
 
 Add the CSOT and Tianma NT36672A panel variants used by Xiaomi
 Begonia devices.
@@ -19,7 +19,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 117 insertions(+)
 
 diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
-index 9d862d20cf..92c3272a76 100644
+index 9d862d20cfc..92c3272a764 100644
 --- a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
 +++ b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
 @@ -422,6 +422,115 @@ static const struct nt36672a_panel_desc tianma_fhd_video_panel_desc = {

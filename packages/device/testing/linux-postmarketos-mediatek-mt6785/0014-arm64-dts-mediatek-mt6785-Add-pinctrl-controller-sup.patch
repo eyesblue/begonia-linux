@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Sun, 6 Jul 2025 23:31:43 +0200
-Subject: [PATCH 014/118] arm64: dts: mediatek: mt6785: Add pinctrl controller
- support
+Subject: [PATCH] arm64: dts: mediatek: mt6785: Add pinctrl controller support
 
 Add a node for the pinctrl controller found on MT6785 but without
 configuration for any pin, as that's expected to be done in the
@@ -15,7 +14,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 22 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/mediatek/mt6785.dtsi b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
-index e4dfef4607..fe0e88d6c1 100644
+index e4dfef46072..fe0e88d6c11 100644
 --- a/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt6785.dtsi
 @@ -6,6 +6,7 @@

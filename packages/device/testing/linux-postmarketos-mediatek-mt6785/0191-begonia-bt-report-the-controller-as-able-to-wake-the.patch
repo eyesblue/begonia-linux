@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: begonia-dev <dev@redmi-nura>
 Date: Fri, 4 Dec 2026 23:25:23 +0800
-Subject: [PATCH 191/219] begonia-bt: report the controller as able to wake the
- system
+Subject: [PATCH] begonia-bt: report the controller as able to wake the system
 
 Without a wakeup callback the HCI core does not offer
 HCI_CONN_FLAG_REMOTE_WAKEUP, so when BlueZ sets remote wakeup for a
@@ -26,7 +25,7 @@ checks the supported flags once the kernel has reported them.
  1 file changed, 12 insertions(+)
 
 diff --git a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
-index 5105c23439..7e17b2dcc1 100644
+index 5105c23439e..7e17b2dcc15 100644
 --- a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
 +++ b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
 @@ -219,6 +219,17 @@ static bool btmtk_wmt_default_bdaddr(const bdaddr_t *ba)

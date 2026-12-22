@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dinolek <git@dinolek.me>
 Date: Thu, 10 Jul 2025 10:47:52 +0200
-Subject: [PATCH 047/118] dt-bindings: ufs: mediatek: Add support for MT6785
+Subject: [PATCH] dt-bindings: ufs: mediatek: Add support for MT6785
 
 Add mediatek,mt6785-ufshci compatible and more clocks.
 
@@ -12,7 +12,7 @@ Signed-off-by: Dinolek <git@dinolek.me>
  1 file changed, 1 insertion(+)
 
 diff --git a/Documentation/devicetree/bindings/ufs/mediatek,ufs.yaml b/Documentation/devicetree/bindings/ufs/mediatek,ufs.yaml
-index a58261ec87..03db039611 100644
+index a58261ec877..03db0396116 100644
 --- a/Documentation/devicetree/bindings/ufs/mediatek,ufs.yaml
 +++ b/Documentation/devicetree/bindings/ufs/mediatek,ufs.yaml
 @@ -13,6 +13,7 @@ maintainers:
