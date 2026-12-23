@@ -1,0 +1,42 @@
+From da90b1324b0f72ea84d484c9ecb8bf8a3d3b757c Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 20:24:43 +0800
+Subject: [PATCH 273/274] backlight: lm36274: return when the backlight cannot
+ be registered
+
+Probe reported the error but then used the error pointer. Found with
+smatch. The driver is not upstream, so there is no upstream fix.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/video/backlight/lm36274_bl.c | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/video/backlight/lm36274_bl.c b/drivers/video/backlight/lm36274_bl.c
+index c40634b36ab..69cd84e62d3 100644
+--- a/drivers/video/backlight/lm36274_bl.c
++++ b/drivers/video/backlight/lm36274_bl.c
+@@ -318,15 +318,18 @@ static int lm36274_probe(struct platform_device *pdev)
+ 	chip->bl_dev = devm_backlight_device_register(&pdev->dev, pdev->name,
+ 						      &pdev->dev, chip,
+ 						      &lm36274_bl_ops, &props);
+-	if (IS_ERR(chip->bl_dev))
++	if (IS_ERR(chip->bl_dev)) {
+ 		dev_err(chip->dev,
+ 			"Failed to register backlight for node %pfw\n",
+ 			init_data.fwnode);
++		fwnode_handle_put(init_data.fwnode);
++		return PTR_ERR(chip->bl_dev);
++	}
+ 
+ 	fwnode_handle_put(init_data.fwnode);
+ 	backlight_update_status(chip->bl_dev);
+ 
+-	return ret;
++	return 0;
+ }
+ 
+ static const struct of_device_id of_lm36274_leds_match[] = {
+-- 
+2.43.0
+

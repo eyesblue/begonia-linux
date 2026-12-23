@@ -1,0 +1,37 @@
+From 2aaa0acddb79977971f4da92672a4bae2d2b9df1 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 20:24:41 +0800
+Subject: [PATCH 271/274] arm64: dts: mediatek: mt6785-xiaomi-begonia: make the
+ TCPC interrupt level triggered
+
+The MT6360 TCPC holds PD_IRQB low until all alerts are cleared. With an
+edge trigger an alert that arrives while the line is already low is lost,
+and the port gets no more interrupts: seen on a boot where the line stayed
+low with alerts 0x222f pending and the interrupt count stopped at 11. USB
+did not come up on that boot.
+
+Upstream searched: the mediatek,mt6360-tcpc and mediatek,mt6360 bindings,
+mt8395-genio-common and mt8395-radxa-nio-12l all use IRQ_TYPE_LEVEL_LOW.
+Do the same.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+index 1b4448437b8..9a4b8af1a9d 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+@@ -685,7 +685,7 @@ ldo7 {
+ 		tcpc {
+ 			compatible = "mediatek,mt6360-tcpc";
+ 
+-			interrupts-extended = <&pio 7 IRQ_TYPE_EDGE_FALLING>;
++			interrupts-extended = <&pio 7 IRQ_TYPE_LEVEL_LOW>;
+ 			interrupt-names = "PD_IRQB";
+ 			vbus-supply = <&otg_vbus_regulator>;
+ 
+-- 
+2.43.0
+
