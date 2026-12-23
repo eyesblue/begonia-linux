@@ -1,0 +1,83 @@
+From ea940bd0a6201e4f308a8836901cd1eb4ef6c4b4 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 14:54:33 +0800
+Subject: [PATCH] wifi: gen4m: remove the group keys from the firmware when an
+ AP stops
+
+The first station connection after running a hotspot reached only about
+27 Mbit/s down and 38 up; connecting once more brought back 250 and 330.
+The WTBL showed why: "BA Enable" stayed 0 for the AP, so the firmware
+never set up a TX block ack session and every frame went out on its own.
+
+wpa_supplicant enables PMF on a hotspot by default and installs a group
+key and an IGTK. hostapd does not delete them when the AP stops, because
+cfg80211 drivers are expected to: mac80211 does so in
+ieee80211_stop_ap(). gen4m only called secRemoveBssBcEntry(), which
+frees the driver's own record of the WTBL entry. The keys stayed in the
+firmware's entry, and the next station connection was given that entry.
+
+Send the removal for each group key before the network is deactivated,
+once the clients have been deauthenticated. Removing the group key
+clears the entry; removing only the IGTK does not.
+
+Upstream sources searched: mainline has no gen4m driver; mac80211's
+ieee80211_stop_ap() is the model; mt76 leaves the removal to mac80211.
+The public gen4m trees for MT6789 (2025-03) have the same omission.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../connectivity/wlan/gen4m/mgmt/p2p_func.c   | 31 +++++++++++++++++++
+ 1 file changed, 31 insertions(+)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c
+index fafc0db5693..1eec1e2adad 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/p2p_func.c
+@@ -1123,6 +1123,34 @@ p2pFuncTxMgmtFrame(IN struct ADAPTER *prAdapter,
+ 	return rWlanStatus;
+ }				/* p2pFuncTxMgmtFrame */
+ 
++/*
++ * cfg80211 leaves it to the driver to drop the group keys when an AP stops:
++ * hostapd does not delete them. nicDeactivateNetwork() only forgets the
++ * driver's own record of the WTBL entry. The firmware kept the keys in it,
++ * and the next network to be given the entry inherited them.
++ */
++static void p2pFuncRemoveGroupKeys(IN struct ADAPTER *prAdapter,
++		IN struct BSS_INFO *prBssInfo)
++{
++	struct CMD_802_11_KEY rCmdKey;
++	uint8_t i;
++
++	for (i = 0; i < MAX_KEY_NUM; i++) {
++		if (!prBssInfo->ucBMCWlanIndexSUsed[i])
++			continue;
++
++		kalMemZero(&rCmdKey, sizeof(rCmdKey));
++		rCmdKey.ucAddRemove = 0;	/* Remove */
++		rCmdKey.ucBssIdx = prBssInfo->ucBssIndex;
++		rCmdKey.ucKeyId = i;
++		rCmdKey.ucWlanIndex = prBssInfo->ucBMCWlanIndexS[i];
++
++		wlanSendSetQueryCmd(prAdapter, CMD_ID_ADD_REMOVE_KEY,
++			TRUE, FALSE, FALSE, NULL, NULL,
++			sizeof(rCmdKey), (uint8_t *)&rCmdKey, NULL, 0);
++	}
++}
++
+ void p2pFuncStopComplete(IN struct ADAPTER *prAdapter,
+ 		IN struct BSS_INFO *prP2pBssInfo)
+ {
+@@ -1138,6 +1166,9 @@ void p2pFuncStopComplete(IN struct ADAPTER *prAdapter,
+ 		/* Reset RLM related field of BSSINFO. */
+ 		rlmBssAborted(prAdapter, prP2pBssInfo);
+ 
++		if (prP2pBssInfo->eCurrentOPMode == OP_MODE_ACCESS_POINT)
++			p2pFuncRemoveGroupKeys(prAdapter, prP2pBssInfo);
++
+ 		UNSET_NET_ACTIVE(prAdapter, prP2pBssInfo->ucBssIndex);
+ 		nicDeactivateNetwork(prAdapter, prP2pBssInfo->ucBssIndex);
+ 		/* Release CNM channel */
+-- 
+2.43.0
+

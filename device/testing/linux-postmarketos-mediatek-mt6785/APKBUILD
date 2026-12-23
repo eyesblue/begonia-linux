@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4
-pkgrel=5
+pkgrel=6
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -311,6 +311,7 @@ source="
 	0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
 	0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
 	0264-wifi-gen4m-schedule-NAPI-so-that-GRO-packets-are-not.patch
+	0265-wifi-gen4m-remove-the-group-keys-from-the-firmware-w.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -611,4 +612,5 @@ f5fdc46da2caf81fca348453e0f49be8d0ff4abc08c6afde1e5f735db6b17e7b2848c91c7d39a273
 199eeb613d0c333dba3aea8c315e27d647ede68768bc1579a8a31bc34b37020eda6f80782b8f5d46c6b3901fb8f68b4ccc61a4f0774046f62debfb2d6414d4af  0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
 5c4a3fa241d2fa7c2e54887e4eea4dc20c54c89489fb095638587e14d1a5a836429b0960783bea5858f3b0a5ccdadbdcbbc4b7a10b7ccc500d600d7bc8e1704e  0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
 a16ff09a19bf204437d1b3d516b7cbd9e94e62c9e5d1aedd2a27142696236aea58e84570dc92312b833ad723bc4f6395a40bd63832f76b0c0102ecd2b8d6361d  0264-wifi-gen4m-schedule-NAPI-so-that-GRO-packets-are-not.patch
+12ba51c93bc1636c14ce321b2ef51b55c127bb34f54d4b3725e75cea9ec6211ccaffabe005d47ac4f5349068a33fe43c26b4cc1808ee25d2737259b16d484291  0265-wifi-gen4m-remove-the-group-keys-from-the-firmware-w.patch
 "
