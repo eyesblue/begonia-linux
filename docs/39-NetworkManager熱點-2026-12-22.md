@@ -167,3 +167,21 @@ HTTPS 200；關熱點後監聽撤除。
   查目前版本請看 `apk info -v | grep begonia` 與 `uname -r`。
 - 會留下 `/etc/fstab.apk-new`（pmOS 新版不再用 fstab 掛載 `/` 與 `/boot`）；保留舊的 `/etc/fstab` 可正常開機，不必處理。
 - 升級前，v0.1.3 剛刷完時 Mac 上一直沒有出現 USB 網路介面（NCM 已列舉，但介面沒有 BSD 名稱），重插 USB 線後恢復。原因未查明。
+
+## 熱點客戶端偶發解析逾時（2026-12-23，未解決）
+
+資料來自 z01r 對話的實測：**ZenFone 5Z 開熱點、begonia 當客戶端**，上游 HiNet（168.95.1.1／168.95.192.1），每輪先清 resolved 快取。
+begonia 開熱點的方向尚未用同樣方法測過。
+
+| 情況 | 解析 5 秒逾時 |
+| --- | --- |
+| 熱點，DNS 指向熱點主機（r81，與 begonia 7-r41 同一套 dispatcher 修正） | 3/12 |
+| 熱點，DHCP 直接發 HiNet DNS | 6/12、3/8（沒有改善，原型已撤回） |
+| begonia 直接連家用 Wi-Fi，同一組 HiNet | 0/12（重設伺服器特性後也是 0/12） |
+| 經熱點直接送 UDP 查詢（nslookup，不經客戶端 resolved） | 0/100 |
+
+- 客戶端 resolved 記錄到的過程：某個 UDP 查詢 5 秒沒有回應 → 換伺服器並改用 EDNS0＋DO → HiNet 回 REFUSED →
+  `DNSSEC validation failed: failed-auxiliary` → 期間回 SERVFAIL，應用程式逾時。
+- 尚未解釋：為什麼經過熱點比家用 Wi-Fi 容易觸發。
+- 對前文的更正：「熱點 DNS 完整流程」與套件版實測各只查了 3 個網域名稱，只能證明 dispatcher 修正解決了「每次都逾時」，
+  不能證明沒有偶發逾時。begonia 7-r41 是否受影響、比例多少，待 begonia 接有線上游、清快取多次量測後才能確定。
