@@ -42,6 +42,7 @@ struct mt6360_tcpc_info {
 	struct tcpci *tcpci;
 	struct device *dev;
 	struct regulator *vbus;
+	u16 alert_mask;
 	int irq;
 };
 
@@ -53,6 +54,8 @@ static inline int mt6360_tcpc_write16(struct regmap *regmap,
 
 static int mt6360_tcpc_init(struct tcpci *tcpci, struct tcpci_data *tdata)
 {
+	struct mt6360_tcpc_info *mti =
+		container_of(tdata, struct mt6360_tcpc_info, tdata);
 	struct regmap *regmap = tdata->regmap;
 	int ret;
 
@@ -132,7 +135,16 @@ static int mt6360_tcpc_init(struct tcpci *tcpci, struct tcpci_data *tdata)
 		return ret;
 
 	/* Set shipping mode off, AUTOIDLE on */
-	return regmap_write(regmap, MT6360_REG_MODECTRL2, 0x7A);
+	ret = regmap_write(regmap, MT6360_REG_MODECTRL2, 0x7A);
+	if (ret)
+		return ret;
+
+	/*
+	 * TCPM runs this again when the chip has reset itself, for example
+	 * after an I2C timeout. Unmask the alerts that probe had enabled, or
+	 * the port gets no more events. The mask is zero before probe is done.
+	 */
+	return mt6360_tcpc_write16(regmap, TCPC_ALERT_MASK, mti->alert_mask);
 }
 
 static irqreturn_t mt6360_irq(int irq, void *dev_id)
@@ -201,12 +213,12 @@ static int mt6360_tcpc_probe(struct platform_device *pdev)
 		return ret;
 	}
 
-	const u16 alert_mask = TCPC_ALERT_TX_SUCCESS | TCPC_ALERT_TX_DISCARDED |
-			       TCPC_ALERT_TX_FAILED | TCPC_ALERT_RX_HARD_RST |
-			       TCPC_ALERT_RX_STATUS | TCPC_ALERT_POWER_STATUS |
-			       TCPC_ALERT_CC_STATUS;
+	mti->alert_mask = TCPC_ALERT_TX_SUCCESS | TCPC_ALERT_TX_DISCARDED |
+			  TCPC_ALERT_TX_FAILED | TCPC_ALERT_RX_HARD_RST |
+			  TCPC_ALERT_RX_STATUS | TCPC_ALERT_POWER_STATUS |
+			  TCPC_ALERT_CC_STATUS;
 
-	ret = mt6360_tcpc_write16(mti->tdata.regmap, TCPC_ALERT_MASK, alert_mask);
+	ret = mt6360_tcpc_write16(mti->tdata.regmap, TCPC_ALERT_MASK, mti->alert_mask);
 	if (ret) {
 		dev_err(mti->dev, "Failed to set alert mask\n");
 		tcpci_unregister_port(mti->tcpci);
