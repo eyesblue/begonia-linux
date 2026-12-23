@@ -2530,7 +2530,13 @@ void aisFsmRunEventAbort(IN struct ADAPTER *prAdapter,
 	/* end Support AP Selection */
 
 	aisFsmClearRequest(prAdapter, AIS_REQUEST_RECONNECT, ucBssIndex);
-	if (ucReasonOfDisconnect != DISCONNECT_REASON_CODE_LOCALLY) {
+	/*
+	 * After a chip reset the host is told that the connection is gone and
+	 * decides itself whether to connect again. Connecting from here would
+	 * report a connection that nobody asked cfg80211 for.
+	 */
+	if (ucReasonOfDisconnect != DISCONNECT_REASON_CODE_LOCALLY &&
+	    ucReasonOfDisconnect != DISCONNECT_REASON_CODE_CHIPRESET) {
 		aisFsmInsertRequestToHead(prAdapter,
 			AIS_REQUEST_RECONNECT, ucBssIndex);
 	}
