@@ -4438,6 +4438,35 @@ int32_t wlanOnWhenProbeSuccess(struct GLUE_INFO *prGlueInfo,
 	return 0;
 }
 
+/*
+ * wlan0 outlives the Wi-Fi function and the driver always starts again with
+ * wlan0 as a station. If it is an AP, let cfg80211 stop the AP by closing the
+ * interface, and make it a station again. Leave it closed, as mac80211 does
+ * when it cannot restore an interface: wpa_supplicant ignores the event if the
+ * interface is up again by the time it looks.
+ */
+static void wlanResetApToSta(struct GLUE_INFO *prGlueInfo)
+{
+	struct net_device *prDev = gprWdev[0] ? gprWdev[0]->netdev : NULL;
+
+	if (!prDev)
+		return;
+
+	rtnl_lock();
+	if (prDev->ieee80211_ptr->iftype == NL80211_IFTYPE_AP) {
+		dev_close(prDev);
+
+		wiphy_lock(prDev->ieee80211_ptr->wiphy);
+		/* The role is already gone after a chip reset */
+		mtk_uninit_ap_role(prGlueInfo, prDev);
+		((struct NETDEV_PRIVATE_GLUE_INFO *)
+			netdev_priv(prDev))->ucBssIdx = AIS_DEFAULT_INDEX;
+		mtk_init_sta_role(prGlueInfo->prAdapter, prDev);
+		wiphy_unlock(prDev->ieee80211_ptr->wiphy);
+	}
+	rtnl_unlock();
+}
+
 void wlanOffStopWlanThreads(IN struct GLUE_INFO *prGlueInfo)
 {
 	DBGLOG(INIT, TRACE, "start.\n");
@@ -4696,6 +4725,7 @@ static int32_t wlanOnAtReset(void)
 
 	if (rStatus == WLAN_STATUS_SUCCESS) {
 		wlanOnWhenProbeSuccess(prGlueInfo, prAdapter, TRUE);
+		wlanResetApToSta(prGlueInfo);
 		DBGLOG(INIT, INFO, "reset success\n");
 
 		/* Send disconnect */
@@ -5149,6 +5179,10 @@ static void wlanRemove(void)
 #if (CONFIG_WLAN_SERVICE == 1)
 	wlanServiceExit(prGlueInfo);
 #endif
+
+	/* The AP can only be stopped while the driver still works */
+	if (prGlueInfo->u4ReadyFlag && !fgSimplifyResetFlow)
+		wlanResetApToSta(prGlueInfo);
 
 	/* to avoid that wpa_supplicant/hostapd triogger new cfg80211 command */
 	prGlueInfo->u4ReadyFlag = 0;

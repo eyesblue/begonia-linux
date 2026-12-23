@@ -870,6 +870,12 @@ int mtk_cfg80211_external_auth(struct wiphy *wiphy, struct net_device *dev,
 			       struct cfg80211_external_auth_params *params);
 #endif
 
+int mtk_init_sta_role(struct ADAPTER *prAdapter,
+		      struct net_device *ndev);
+
+int mtk_uninit_ap_role(struct GLUE_INFO *prGlueInfo,
+		       struct net_device *ndev);
+
 int mtk_IsP2PNetDevice(struct GLUE_INFO *prGlueInfo,
 			  struct net_device *ndev);
 
