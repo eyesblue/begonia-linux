@@ -1639,25 +1639,6 @@ void wlanDebugInit(void)
 
 }
 
-#if CFG_SUPPORT_RX_GRO
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief A method of callback function for napi struct
- *
- * It just return false because driver indicate Rx packet directly.
- *
- * \param[in] napi      Pointer to struct napi_struct.
- * \param[in] budget    Polling time interval.
- *
- * \return false
- */
-/*----------------------------------------------------------------------------*/
-static int kal_napi_poll(struct napi_struct *napi, int budget)
-{
-	return 0;
-}
-#endif
-
 /*----------------------------------------------------------------------------*/
 /*!
  * \brief A function for prDev->init
@@ -1708,6 +1689,7 @@ static int wlanInit(struct net_device *prDev)
 	netif_napi_add(prNetDevPrivate->napi.dev,
 		&prNetDevPrivate->napi, kal_napi_poll, 64);
 #endif
+	napi_enable(&prNetDevPrivate->napi);
 	DBGLOG(INIT, INFO,
 		"GRO interface added successfully:%p\n", prDev);
 #endif
@@ -1725,6 +1707,13 @@ static int wlanInit(struct net_device *prDev)
 /*----------------------------------------------------------------------------*/
 static void wlanUninit(struct net_device *prDev)
 {
+#if CFG_SUPPORT_RX_GRO
+	struct NETDEV_PRIVATE_GLUE_INFO *prNetDevPrivate =
+		(struct NETDEV_PRIVATE_GLUE_INFO *) netdev_priv(prDev);
+
+	/* free_netdev() deletes the NAPI instance */
+	napi_disable(&prNetDevPrivate->napi);
+#endif
 }				/* end of wlanUninit() */
 
 /*----------------------------------------------------------------------------*/

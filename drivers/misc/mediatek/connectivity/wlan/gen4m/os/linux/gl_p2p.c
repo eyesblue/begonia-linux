@@ -511,25 +511,6 @@ static int p2pDoIOCTL(struct net_device *prDev,
 		struct ifreq *prIFReq,
 		int i4Cmd);
 
-#if CFG_SUPPORT_RX_GRO
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief A method of callback function for napi struct
- *
- * It just return false because driver indicate Rx packet directly.
- *
- * \param[in] napi      Pointer to struct napi_struct.
- * \param[in] budget    Polling time interval.
- *
- * \return false
- */
-/*----------------------------------------------------------------------------*/
-static int p2p_napi_poll(struct napi_struct *napi, int budget)
-{
-	return 0;
-}
-#endif
-
 /*---------------------------------------------------------------------------*/
 /*!
  * \brief A function for prDev->init
@@ -557,11 +538,12 @@ static int p2pInit(struct net_device *prDev)
 	/* netif_napi_add() dropped the weight arg in 6.1 (default 64). */
 #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
 	netif_napi_add(prNetDevPrivate->napi.dev,
-		&prNetDevPrivate->napi, p2p_napi_poll);
+		&prNetDevPrivate->napi, kal_napi_poll);
 #else
 	netif_napi_add(prNetDevPrivate->napi.dev,
-		&prNetDevPrivate->napi, p2p_napi_poll, 64);
+		&prNetDevPrivate->napi, kal_napi_poll, 64);
 #endif
+	napi_enable(&prNetDevPrivate->napi);
 	DBGLOG(INIT, TRACE,
 		"GRO interface added successfully:%p\n", prDev);
 #endif
@@ -579,6 +561,13 @@ static int p2pInit(struct net_device *prDev)
 /*----------------------------------------------------------------------------*/
 static void p2pUninit(IN struct net_device *prDev)
 {
+#if CFG_SUPPORT_RX_GRO
+	struct NETDEV_PRIVATE_GLUE_INFO *prNetDevPrivate =
+		(struct NETDEV_PRIVATE_GLUE_INFO *) netdev_priv(prDev);
+
+	/* free_netdev() deletes the NAPI instance */
+	napi_disable(&prNetDevPrivate->napi);
+#endif
 }				/* end of p2pUninit() */
 
 const struct net_device_ops p2p_netdev_ops = {

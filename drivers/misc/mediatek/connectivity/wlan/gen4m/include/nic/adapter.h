@@ -1115,7 +1115,6 @@ struct WIFI_VAR {
 
 	uint32_t u4MTU; /* net device maximum transmission unit */
 #if CFG_SUPPORT_RX_GRO
-	uint32_t ucGROFlushTimeout; /* Flush packet timeout (ms) */
 	uint32_t ucGROEnableTput; /* Threshold of enable GRO Tput */
 #endif
 

@@ -1056,31 +1056,29 @@ uint32_t kal_is_skb_gro(struct ADAPTER *prAdapter, uint8_t ucBssIdx)
 
 /*----------------------------------------------------------------------------*/
 /*!
- * @brief flush Rx packet to kernel if kernel buffer is full or timeout(1ms)
+ * @brief NAPI poll shared by the AIS and P2P net devices
  *
- * @param[in] prAdapter Pointer to the Adapter structure.
+ * Packets are handed to GRO by kalRxIndicateOnePkt(), so there is nothing to
+ * receive here. Completing the NAPI instance is what makes the core flush the
+ * packets GRO still holds, including those batched on the GRO_NORMAL list.
  *
- * @retval VOID
+ * @param[in] napi      Pointer to struct napi_struct.
+ * @param[in] budget    Polling budget.
+ *
+ * @retval 0
  *
  */
 /*----------------------------------------------------------------------------*/
-void kal_gro_flush(struct ADAPTER *prAdapter, struct net_device *prDev)
+int kal_napi_poll(struct napi_struct *napi, int budget)
 {
-	struct WIFI_VAR *prWifiVar = &prAdapter->rWifiVar;
 	struct NETDEV_PRIVATE_GLUE_INFO *prNetDevPrivate =
-			(struct NETDEV_PRIVATE_GLUE_INFO *) netdev_priv(prDev);
+		container_of(napi, struct NETDEV_PRIVATE_GLUE_INFO, napi);
 
-	if (CHECK_FOR_TIMEOUT(kalGetTimeTick(),
-		prNetDevPrivate->tmGROFlushTimeout,
-		prWifiVar->ucGROFlushTimeout)) {
-		/* napi_gro_flush() was removed from the driver API in 6.1;
-		 * GRO is flushed automatically on napi_complete_done(). */
-#if KERNEL_VERSION(6, 1, 0) > CFG80211_VERSION_CODE
-		napi_gro_flush(&prNetDevPrivate->napi, false);
-#endif
-		DBGLOG_LIMITED(INIT, TRACE, "napi_gro_flush:%p\n", prDev);
-	}
-	GET_CURRENT_SYSTIME(&prNetDevPrivate->tmGROFlushTimeout);
+	spin_lock(&prNetDevPrivate->napi_spinlock);
+	napi_complete_done(napi, 0);
+	spin_unlock(&prNetDevPrivate->napi_spinlock);
+
+	return 0;
 }
 #endif
 /*----------------------------------------------------------------------------*/
@@ -1272,17 +1270,18 @@ uint32_t kalRxIndicateOnePkt(IN struct GLUE_INFO
 #if CFG_SUPPORT_RX_GRO
 	if (ucBssIdx < MAX_BSSID_NUM &&
 		kal_is_skb_gro(prGlueInfo->prAdapter, ucBssIdx)) {
-		/* GRO receive function can't be interrupt so it need to
-		 * disable preempt and protect by spin lock
+		/* GRO needs BH disabled and is shared with kal_napi_poll().
+		 * Schedule NAPI so that the packet is flushed from GRO even if
+		 * no other packet follows it.
 		 */
-		preempt_disable();
+		local_bh_disable();
 		prNetDevPrivate = (struct NETDEV_PRIVATE_GLUE_INFO *)
 			netdev_priv(prNetDev);
-		spin_lock_bh(&prNetDevPrivate->napi_spinlock);
+		spin_lock(&prNetDevPrivate->napi_spinlock);
 		napi_gro_receive(&prNetDevPrivate->napi, prSkb);
-		kal_gro_flush(prGlueInfo->prAdapter, prNetDev);
-		spin_unlock_bh(&prNetDevPrivate->napi_spinlock);
-		preempt_enable();
+		spin_unlock(&prNetDevPrivate->napi_spinlock);
+		napi_schedule(&prNetDevPrivate->napi);
+		local_bh_enable();
 		DBGLOG_LIMITED(INIT, INFO, "napi_gro_receive:%p\n", prNetDev);
 		return WLAN_STATUS_SUCCESS;
 	}
@@ -4023,6 +4022,7 @@ int rx_thread(void *data)
 	KAL_WAKE_LOCK_T *prRxThreadWakeLock;
 #endif
 	uint32_t u4LoopCount;
+	uint32_t u4RxBatch;
 
 	/* for spin lock acquire and release */
 	KAL_SPIN_LOCK_DECLARATION();
@@ -4091,6 +4091,11 @@ int rx_thread(void *data)
 					GLUE_RELEASE_SPIN_LOCK(prGlueInfo,
 					    SPIN_LOCK_RX_TO_OS_QUE);
 
+					/* Keep BH disabled for a batch so that
+					 * GRO can merge it before NAPI flushes.
+					 */
+					u4RxBatch = 0;
+					local_bh_disable();
 					while (QUEUE_IS_NOT_EMPTY(
 						prTempRxQue)) {
 						QUEUE_REMOVE_HEAD(prTempRxQue,
@@ -4100,7 +4105,14 @@ int rx_thread(void *data)
 						    (void *)
 						    GLUE_GET_PKT_DESCRIPTOR(
 						    prQueueEntry));
+						if (++u4RxBatch >=
+						    NAPI_POLL_WEIGHT) {
+							u4RxBatch = 0;
+							local_bh_enable();
+							local_bh_disable();
+						}
 					}
+					local_bh_enable();
 
 				    KAL_WAKE_LOCK_TIMEOUT(prGlueInfo->prAdapter,
 					prGlueInfo->rTimeoutWakeLock,

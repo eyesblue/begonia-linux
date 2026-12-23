@@ -928,7 +928,6 @@ struct NETDEV_PRIVATE_GLUE_INFO {
 	u_int8_t ucMddpSupport;
 #if CFG_SUPPORT_RX_GRO
 	struct napi_struct napi;
-	OS_SYSTIME tmGROFlushTimeout;
 	spinlock_t napi_spinlock;
 #endif
 	struct net_device_stats stats;
