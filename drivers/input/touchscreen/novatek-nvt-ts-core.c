@@ -147,16 +147,6 @@ static void nvt_ts_panel_prepare_work(struct work_struct *work)
 	}
 }
 
-static int nvt_ts_input_stop(const struct nvt_ts_data *data)
-{
-	guard(mutex)(&data->input->mutex);
-
-	if (input_device_enabled(data->input))
-		nvt_ts_stop(data->input);
-
-	return 0;
-}
-
 static int nvt_ts_suspend(struct device *dev)
 {
 	struct nvt_ts_data *data = dev_get_drvdata(dev);
@@ -164,13 +154,12 @@ static int nvt_ts_suspend(struct device *dev)
 	if (drm_is_panel_follower(dev))
 		return 0;
 
-	cancel_work_sync(&data->panel_follower_prepare_work);
+	guard(mutex)(&data->input->mutex);
 
-	smp_rmb();
-	if (!READ_ONCE(data->prepare_work_finished))
-		return 0;
+	if (input_device_enabled(data->input))
+		nvt_ts_stop(data->input);
 
-	return nvt_ts_input_stop(data);
+	return 0;
 }
 
 static int nvt_ts_resume(struct device *dev)
@@ -180,8 +169,10 @@ static int nvt_ts_resume(struct device *dev)
 	if (drm_is_panel_follower(dev))
 		return 0;
 
-	WRITE_ONCE(data->prepare_work_finished, false);
-	schedule_work(&data->panel_follower_prepare_work);
+	guard(mutex)(&data->input->mutex);
+
+	if (input_device_enabled(data->input))
+		nvt_ts_start(data->input);
 
 	return 0;
 }
@@ -206,7 +197,14 @@ static int panel_unpreparing(struct drm_panel_follower *follower)
 	if (!READ_ONCE(data->prepare_work_finished))
 		return 0;
 
-	return nvt_ts_input_stop(data);
+	/*
+	 * The controller was started together with the panel, whether or not
+	 * the input device is in use, so stop it unconditionally as well.
+	 */
+	WRITE_ONCE(data->prepare_work_finished, false);
+	nvt_ts_stop(data->input);
+
+	return 0;
 }
 
 static struct drm_panel_follower_funcs nvt_ts_panel_follower_funcs = {
