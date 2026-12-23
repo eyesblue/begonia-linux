@@ -184,7 +184,9 @@ static atomic_t g_es_lr_flag_for_blank = ATOMIC_INIT(0); /* for ctrl blank flag 
 static atomic_t g_late_pwr_on_for_blank = ATOMIC_INIT(0); /* PwrOnOff Late flag */
 
 /* Prevent race condition when wmt_dev_tm_temp_query is called concurrently */
-static OSAL_UNSLEEPABLE_LOCK g_temp_query_spinlock;
+static OSAL_UNSLEEPABLE_LOCK g_temp_query_spinlock = {
+	.lock = __SPIN_LOCK_UNLOCKED(g_temp_query_spinlock.lock),
+};
 
 #ifdef CONFIG_EARLYSUSPEND
 static VOID wmt_dev_early_suspend(struct early_suspend *h)
@@ -1722,7 +1724,6 @@ static INT32 WMT_init(VOID)
 	/* begonia: COMBO/SDIO hif transport removed — SoC path only */
 
 	WMT_DBG_FUNC("wmt_dev register thermal cb\n");
-	osal_unsleepable_lock_init(&g_temp_query_spinlock);
 	wmt_lib_register_thermal_ctrl_cb(wmt_dev_tm_temp_query);
 	wmt_lib_register_trigger_assert_cb(wmt_lib_trigger_assert);
 
