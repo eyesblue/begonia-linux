@@ -1,0 +1,208 @@
+From 26375b9a0c1a2442087f0c1869391bb2d44aa141 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 16:37:47 +0800
+Subject: [PATCH 266/270] misc: mediatek: connectivity: turn Wi-Fi on again
+ after a chip reset
+
+After a whole chip reset wlan0 still looked connected, but nothing went
+through any more, and restarting the Wi-Fi service failed with double
+registrations. Only a reboot helped.
+
+WMT removes the Wi-Fi function for the reset. gen4m then keeps its
+interfaces and expects wifi_reset_end() to turn the function on again,
+which restarts the firmware for them. The vendor node behind
+/dev/wmtWifi does that, but in this port both reset functions were empty
+stubs in gen4m.
+
+Implement them in our /dev/wmtWifi node as the vendor's does: keep
+requests to the node waiting during the reset, and turn Wi-Fi on
+afterwards if it was on before. Leave out the vendor's P2P mode
+handling, because gen4m registers p2p0 by itself here.
+
+Upstream sources searched: mainline has no WMT or gen4m driver. The
+model is wmt_cdev_wifi.c in the begonia vendor kernel
+(xiaomi-begonia-dev/android_kernel_xiaomi_mt6785) and in MediaTek's
+connectivity wlan adaptor.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../common_main/linux/wmt_wifi_trigger.c      | 99 +++++++++++++++----
+ .../wlan/gen4m/os/linux/gen4m_compat_stubs.c  | 22 +----
+ 2 files changed, 86 insertions(+), 35 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c
+index 01d3b5dbd92..400206db2c1 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c
+@@ -13,7 +13,8 @@
+  * invokes the gen4m-registered wlan probe -> wlan0. Compiled INTO wmt_drv so it
+  * links the export directly (no cross-module symbol-version concerns).
+  *
+- * It also takes the NVRAM record for gen4m (see wmt_wifi_write_nvram()).
++ * It also takes the NVRAM record for gen4m (see wmt_wifi_write_nvram()) and
++ * turns Wi-Fi on again after a whole chip reset (see wifi_reset_end()).
+  *
+  * RUNTIME-UNPROVEN: compile/link verified only. Validate on hardware (the exact
+  * func_on ordering / return semantics are confirmed from wmt_exp.c source, but
+@@ -27,6 +28,7 @@
+ #include <linux/string.h>
+ #include <linux/uaccess.h>
+ #include <linux/printk.h>
++#include <linux/semaphore.h>
+ 
+ #include "osal_typedef.h"
+ #include "wmt_exp.h"
+@@ -108,9 +110,81 @@ static ssize_t wmt_wifi_write_nvram(const char __user *buf, size_t count)
+ 	return ret;
+ }
+ 
++/*
++ * Whole chip reset, as in the stock node: WMT removes the Wi-Fi function and
++ * resets the chip, but does not turn the function on again. gen4m reports the
++ * start and the end of the reset here. Requests to the node have to wait in
++ * between, and Wi-Fi is turned on again afterwards if it was on; gen4m then
++ * restarts the firmware for the interfaces it kept.
++ *
++ * This is a semaphore because the reset starts and ends in different threads.
++ */
++static DEFINE_SEMAPHORE(wmt_wifi_sem, 1);
++static bool wmt_wifi_powered;
++
++/* Same values as in gen4m's gl_rst.h */
++enum ENUM_RESET_STATUS {
++	RESET_FAIL,
++	RESET_SUCCESS
++};
++
++int wifi_reset_start(void)
++{
++	down(&wmt_wifi_sem);
++	return 0;
++}
++EXPORT_SYMBOL(wifi_reset_start);
++
++int wifi_reset_end(enum ENUM_RESET_STATUS status)
++{
++	int ret = 0;
++
++	if (status == RESET_SUCCESS && wmt_wifi_powered) {
++		if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
++			pr_err("[wmtWifi] func_on(WIFI) failed after chip reset\n");
++			ret = -1;
++		} else {
++			pr_info("[wmtWifi] WIFI function ON after chip reset\n");
++		}
++	}
++	up(&wmt_wifi_sem);
++
++	return ret;
++}
++EXPORT_SYMBOL(wifi_reset_end);
++
++static int wmt_wifi_set_power(bool on)
++{
++	int ret = 0;
++
++	if (down_interruptible(&wmt_wifi_sem))
++		return -ERESTARTSYS;
++
++	if (on) {
++		/* register BTIF as the STP transport first (else stp_init has no
++		 * hif info); idempotent after the first call. */
++		wmt_dev_set_hif_btif();
++		if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE)
++			ret = -EIO;
++	} else if (mtk_wcn_wmt_func_off(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
++		ret = -EIO;
++	}
++
++	if (ret) {
++		pr_err("[wmtWifi] func_%s(WIFI) failed\n", on ? "on" : "off");
++	} else {
++		wmt_wifi_powered = on;
++		pr_info("[wmtWifi] WIFI function %s\n", on ? "ON" : "OFF");
++	}
++	up(&wmt_wifi_sem);
++
++	return ret;
++}
++
+ static ssize_t wmt_wifi_trigger_write(struct file *filp, const char __user *buf,
+ 				      size_t count, loff_t *ppos)
+ {
++	int ret = 0;
+ 	char c = 0;
+ 
+ 	if (count == 0)
+@@ -126,23 +200,12 @@ static ssize_t wmt_wifi_trigger_write(struct file *filp, const char __user *buf,
+ 	if (get_user(c, buf))
+ 		return -EFAULT;
+ 
+-	if (c == '1' || c == 1) {
+-		/* register BTIF as the STP transport first (else stp_init has no
+-		 * hif info); idempotent after the first call. */
+-		wmt_dev_set_hif_btif();
+-		if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
+-			pr_err("[wmtWifi] func_on(WIFI) failed\n");
+-			return -EIO;
+-		}
+-		pr_info("[wmtWifi] WIFI function ON\n");
+-	} else if (c == '0' || c == 0) {
+-		if (mtk_wcn_wmt_func_off(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
+-			pr_err("[wmtWifi] func_off(WIFI) failed\n");
+-			return -EIO;
+-		}
+-		pr_info("[wmtWifi] WIFI function OFF\n");
+-	}
+-	return count;
++	if (c == '1' || c == 1)
++		ret = wmt_wifi_set_power(true);
++	else if (c == '0' || c == 0)
++		ret = wmt_wifi_set_power(false);
++
++	return ret ? ret : count;
+ }
+ 
+ static const struct file_operations wmt_wifi_trigger_fops = {
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c
+index b956dc19835..2e2ab5af6c4 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c
+@@ -10,29 +10,17 @@
+  *
+  * These are bring-up-time link stubs so the module loads. They are inert
+  * no-ops: none touch a connectivity register, an EMI seed, or a PMIC/clk
+- * rail. The real wiring (e.g. routing wifi_reset_start() into the Stage-1
+- * wmt_drv reset path) is a later integration step, intentionally out of scope
+- * for the Stage-2 "gen4m compiles + links" milestone.
++ * rail.
+  *
+  * Each is __weak: if a real provider is linked in later, it overrides these.
+  */
+ 
+ #include "gl_os.h"
+ 
+-/* connsys -> gen4m: request a WiFi subsystem reset. The vendor connsys driver
+- * calls these; the bodies live in gen4m's gl_rst.c reset state machine only
+- * when CFG_WMT_RESET_API_SUPPORT pulls them in. Stub returns "reset complete"
+- * so callers proceed; no actual reset is performed here. */
+-int __weak wifi_reset_start(void)
+-{
+-	return 0;
+-}
+-
+-int __weak wifi_reset_end(enum ENUM_RESET_STATUS status)
+-{
+-	(void)status;
+-	return 0;
+-}
++/*
++ * wifi_reset_start() and wifi_reset_end() are provided by wmt_drv
++ * (wmt_wifi_trigger.c), which turns Wi-Fi on again after a chip reset.
++ */
+ 
+ /* connsys/cdev -> gen4m: low-latency-mode query. Default: not in LL mode. */
+ uint32_t __weak get_low_latency_mode(void)
+-- 
+2.43.0
+

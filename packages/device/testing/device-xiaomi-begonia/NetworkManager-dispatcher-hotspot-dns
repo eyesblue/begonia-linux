@@ -54,5 +54,8 @@ else
 	rm -f "$conf"
 fi
 logger -t begonia-hotspot-dns "hotspot DNS listeners:${addrs:- none}; restarting systemd-resolved"
+# Each restart counts towards the start limit (5 in 10 s). Switching the hotspot on and
+# off quickly would exceed it and leave the phone without DNS; this resets the counter.
+systemctl reset-failed systemd-resolved.service
 systemctl try-restart systemd-resolved.service
 exit 0

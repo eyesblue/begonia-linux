@@ -1,0 +1,295 @@
+From 6b9b0780d1a720a9643062295cd992a625cbcc25 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Wed, 23 Dec 2026 21:34:08 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: recover USB after a
+ Type-C chip reset (7.4-r8)
+
+0271: make the TCPC interrupt level triggered, so alerts that arrive while
+the line is low are not lost.
+0272: restore the TCPC alert mask when the chip has reset itself. Without
+it USB stayed dead until the next reboot.
+0273: lm36274: return when the backlight cannot be registered.
+0274: wmt: initialize the temperature lock statically.
+
+Upstream searched: v7.4, usb-next, linux-usb, the mt6360-tcpc binding and
+the mt8395 device trees. 0271 does the same as upstream; there is no
+upstream fix for 0272, so the existing driver gets the smallest change.
+0273 and 0274 are in drivers that are not upstream.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ ...ek-mt6785-xiaomi-begonia-make-the-TC.patch | 37 +++++++++
+ ...mt6360-restore-the-alert-mask-when-t.patch | 82 +++++++++++++++++++
+ ...4-return-when-the-backlight-cannot-b.patch | 42 ++++++++++
+ ...nnectivity-wmt-initialize-the-temper.patch | 43 ++++++++++
+ .../APKBUILD                                  | 10 ++-
+ 5 files changed, 213 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0271-arm64-dts-mediatek-mt6785-xiaomi-begonia-make-the-TC.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0271-arm64-dts-mediatek-mt6785-xiaomi-begonia-make-the-TC.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0271-arm64-dts-mediatek-mt6785-xiaomi-begonia-make-the-TC.patch
+new file mode 100644
+index 0000000000..ac3b141c50
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0271-arm64-dts-mediatek-mt6785-xiaomi-begonia-make-the-TC.patch
+@@ -0,0 +1,37 @@
++From 2aaa0acddb79977971f4da92672a4bae2d2b9df1 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 20:24:41 +0800
++Subject: [PATCH 271/274] arm64: dts: mediatek: mt6785-xiaomi-begonia: make the
++ TCPC interrupt level triggered
++
++The MT6360 TCPC holds PD_IRQB low until all alerts are cleared. With an
++edge trigger an alert that arrives while the line is already low is lost,
++and the port gets no more interrupts: seen on a boot where the line stayed
++low with alerts 0x222f pending and the interrupt count stopped at 11. USB
++did not come up on that boot.
++
++Upstream searched: the mediatek,mt6360-tcpc and mediatek,mt6360 bindings,
++mt8395-genio-common and mt8395-radxa-nio-12l all use IRQ_TYPE_LEVEL_LOW.
++Do the same.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi | 2 +-
++ 1 file changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++index 1b4448437b8..9a4b8af1a9d 100644
++--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
+++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-begonia-common.dtsi
++@@ -685,7 +685,7 @@ ldo7 {
++ 		tcpc {
++ 			compatible = "mediatek,mt6360-tcpc";
++ 
++-			interrupts-extended = <&pio 7 IRQ_TYPE_EDGE_FALLING>;
+++			interrupts-extended = <&pio 7 IRQ_TYPE_LEVEL_LOW>;
++ 			interrupt-names = "PD_IRQB";
++ 			vbus-supply = <&otg_vbus_regulator>;
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
+new file mode 100644
+index 0000000000..2d98ac1f7e
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
+@@ -0,0 +1,82 @@
++From e0cfd2f3a5fa02134a933d576749573fd12c6f3e Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 20:24:42 +0800
++Subject: [PATCH 272/274] usb: typec: tcpci_mt6360: restore the alert mask when
++ the chip has reset
++
++The chip resets itself after an I2C timeout. TCPM then calls the init
++callback again, which masks all alerts, but only probe unmasked them. The
++port was left with ALERT_MASK 0 and stuck in SNK_DEBOUNCED, without USB,
++until the next reboot. Write the mask of probe at the end of init.
++
++Tested by writing the software reset register: the mask returns to 0x7f
++and the port reconnects.
++
++Upstream searched: v7.4, usb-next and linux-usb. tcpci_rt1711h got the
++unmask in probe only (February 2025), nothing covers a later reset.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ drivers/usb/typec/tcpm/tcpci_mt6360.c | 24 ++++++++++++++++++------
++ 1 file changed, 18 insertions(+), 6 deletions(-)
++
++diff --git a/drivers/usb/typec/tcpm/tcpci_mt6360.c b/drivers/usb/typec/tcpm/tcpci_mt6360.c
++index 85c65069f41..a317b0c1ec6 100644
++--- a/drivers/usb/typec/tcpm/tcpci_mt6360.c
+++++ b/drivers/usb/typec/tcpm/tcpci_mt6360.c
++@@ -42,6 +42,7 @@ struct mt6360_tcpc_info {
++ 	struct tcpci *tcpci;
++ 	struct device *dev;
++ 	struct regulator *vbus;
+++	u16 alert_mask;
++ 	int irq;
++ };
++ 
++@@ -53,6 +54,8 @@ static inline int mt6360_tcpc_write16(struct regmap *regmap,
++ 
++ static int mt6360_tcpc_init(struct tcpci *tcpci, struct tcpci_data *tdata)
++ {
+++	struct mt6360_tcpc_info *mti =
+++		container_of(tdata, struct mt6360_tcpc_info, tdata);
++ 	struct regmap *regmap = tdata->regmap;
++ 	int ret;
++ 
++@@ -132,7 +135,16 @@ static int mt6360_tcpc_init(struct tcpci *tcpci, struct tcpci_data *tdata)
++ 		return ret;
++ 
++ 	/* Set shipping mode off, AUTOIDLE on */
++-	return regmap_write(regmap, MT6360_REG_MODECTRL2, 0x7A);
+++	ret = regmap_write(regmap, MT6360_REG_MODECTRL2, 0x7A);
+++	if (ret)
+++		return ret;
+++
+++	/*
+++	 * TCPM runs this again when the chip has reset itself, for example
+++	 * after an I2C timeout. Unmask the alerts that probe had enabled, or
+++	 * the port gets no more events. The mask is zero before probe is done.
+++	 */
+++	return mt6360_tcpc_write16(regmap, TCPC_ALERT_MASK, mti->alert_mask);
++ }
++ 
++ static irqreturn_t mt6360_irq(int irq, void *dev_id)
++@@ -201,12 +213,12 @@ static int mt6360_tcpc_probe(struct platform_device *pdev)
++ 		return ret;
++ 	}
++ 
++-	const u16 alert_mask = TCPC_ALERT_TX_SUCCESS | TCPC_ALERT_TX_DISCARDED |
++-			       TCPC_ALERT_TX_FAILED | TCPC_ALERT_RX_HARD_RST |
++-			       TCPC_ALERT_RX_STATUS | TCPC_ALERT_POWER_STATUS |
++-			       TCPC_ALERT_CC_STATUS;
+++	mti->alert_mask = TCPC_ALERT_TX_SUCCESS | TCPC_ALERT_TX_DISCARDED |
+++			  TCPC_ALERT_TX_FAILED | TCPC_ALERT_RX_HARD_RST |
+++			  TCPC_ALERT_RX_STATUS | TCPC_ALERT_POWER_STATUS |
+++			  TCPC_ALERT_CC_STATUS;
++ 
++-	ret = mt6360_tcpc_write16(mti->tdata.regmap, TCPC_ALERT_MASK, alert_mask);
+++	ret = mt6360_tcpc_write16(mti->tdata.regmap, TCPC_ALERT_MASK, mti->alert_mask);
++ 	if (ret) {
++ 		dev_err(mti->dev, "Failed to set alert mask\n");
++ 		tcpci_unregister_port(mti->tcpci);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
+new file mode 100644
+index 0000000000..5a496feabe
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
+@@ -0,0 +1,42 @@
++From da90b1324b0f72ea84d484c9ecb8bf8a3d3b757c Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 20:24:43 +0800
++Subject: [PATCH 273/274] backlight: lm36274: return when the backlight cannot
++ be registered
++
++Probe reported the error but then used the error pointer. Found with
++smatch. The driver is not upstream, so there is no upstream fix.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ drivers/video/backlight/lm36274_bl.c | 7 +++++--
++ 1 file changed, 5 insertions(+), 2 deletions(-)
++
++diff --git a/drivers/video/backlight/lm36274_bl.c b/drivers/video/backlight/lm36274_bl.c
++index c40634b36ab..69cd84e62d3 100644
++--- a/drivers/video/backlight/lm36274_bl.c
+++++ b/drivers/video/backlight/lm36274_bl.c
++@@ -318,15 +318,18 @@ static int lm36274_probe(struct platform_device *pdev)
++ 	chip->bl_dev = devm_backlight_device_register(&pdev->dev, pdev->name,
++ 						      &pdev->dev, chip,
++ 						      &lm36274_bl_ops, &props);
++-	if (IS_ERR(chip->bl_dev))
+++	if (IS_ERR(chip->bl_dev)) {
++ 		dev_err(chip->dev,
++ 			"Failed to register backlight for node %pfw\n",
++ 			init_data.fwnode);
+++		fwnode_handle_put(init_data.fwnode);
+++		return PTR_ERR(chip->bl_dev);
+++	}
++ 
++ 	fwnode_handle_put(init_data.fwnode);
++ 	backlight_update_status(chip->bl_dev);
++ 
++-	return ret;
+++	return 0;
++ }
++ 
++ static const struct of_device_id of_lm36274_leds_match[] = {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
+new file mode 100644
+index 0000000000..9589e0648d
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
+@@ -0,0 +1,43 @@
++From ad0598766e859c84c7f1df17b5ede5bb69dd515b Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 20:24:44 +0800
++Subject: [PATCH 274/274] misc: mediatek: connectivity: wmt: initialize the
++ temperature lock statically
++
++The thermal zone is registered, and its temperature read, before WMT_init()
++initializes g_temp_query_spinlock. DEBUG_SPINLOCK reports a bad magic and
++turns lockdep off. Harmless otherwise, as an all-zero lock is unlocked.
++
++Upstream searched: mainline has no WMT driver; this is the vendor code.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ .../mediatek/connectivity/common/common_main/linux/wmt_dev.c | 5 +++--
++ 1 file changed, 3 insertions(+), 2 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
++index 4c505e6714a..15d110c5d44 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
++@@ -184,7 +184,9 @@ static atomic_t g_es_lr_flag_for_blank = ATOMIC_INIT(0); /* for ctrl blank flag
++ static atomic_t g_late_pwr_on_for_blank = ATOMIC_INIT(0); /* PwrOnOff Late flag */
++ 
++ /* Prevent race condition when wmt_dev_tm_temp_query is called concurrently */
++-static OSAL_UNSLEEPABLE_LOCK g_temp_query_spinlock;
+++static OSAL_UNSLEEPABLE_LOCK g_temp_query_spinlock = {
+++	.lock = __SPIN_LOCK_UNLOCKED(g_temp_query_spinlock.lock),
+++};
++ 
++ #ifdef CONFIG_EARLYSUSPEND
++ static VOID wmt_dev_early_suspend(struct early_suspend *h)
++@@ -1722,7 +1724,6 @@ static INT32 WMT_init(VOID)
++ 	/* begonia: COMBO/SDIO hif transport removed — SoC path only */
++ 
++ 	WMT_DBG_FUNC("wmt_dev register thermal cb\n");
++-	osal_unsleepable_lock_init(&g_temp_query_spinlock);
++ 	wmt_lib_register_thermal_ctrl_cb(wmt_dev_tm_temp_query);
++ 	wmt_lib_register_trigger_assert_cb(wmt_lib_trigger_assert);
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index d0dfe6cc25..d6b66e54b5 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4
+-pkgrel=7
++pkgrel=8
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -317,6 +317,10 @@ source="
+ 	0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch
+ 	0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch
+ 	0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch
++	0271-arm64-dts-mediatek-mt6785-xiaomi-begonia-make-the-TC.patch
++	0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
++	0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
++	0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -623,4 +627,8 @@ a16ff09a19bf204437d1b3d516b7cbd9e94e62c9e5d1aedd2a27142696236aea58e84570dc92312b
+ 7b9d971d8db6db568105ea1e74530a10fbe25235ff4b3970459def5da76df6c558175b77ac0f7a749291a3e4fd7b9fa4755c9ccead12def2903ec7d7ae835f75  0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch
+ 93cb6e3b8288ad2094d66b45afce7105762e15fd074f37b7eb2864568a8bcac76e5c6f91b91eb7e83f5df87b78b112a1bab21b518c5955c512ab88be2e547190  0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch
+ 886296aafac194b7122982e51a249cffa1d5a98b6b5d12abab5bf1ed1ad14a5e872f3785caa35896ed9aed47f99cf5f6457e30f40a7613c078aa646697ae4370  0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch
++d466fff7e50adfbb86e78178ca22fe00753c354ecb83dab79031146e164f7e366553a41fae308bc9ae8b411c02d4671865b23c3d94383c39bfc543e2164a0ddf  0271-arm64-dts-mediatek-mt6785-xiaomi-begonia-make-the-TC.patch
++e76f6cdfca8d7d3a874bb11cc47ed80d8b671b85dc27bd1130292bc56892cea2c00097ef01f8bf95ddb1238ccf967a5efdfc6f5b42375914a1e3d9e65e98b308  0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
++b84a7fd5a9d818b901f457fd1bdd73b5320c2dbcaf798a99b894b58d4182582707ce5847b2d22827b617761b8840b64daf1b1ef5783872d29e01cd4be062f36a  0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
++80bbbd1169426f4d52900dea9c947f00fafcab616f85bfd4194ae10bd3099781a2c0c08faa9f706bc4aefb98fabb862aa5c6d407ef70f85ab26bf2b91ca6f348  0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
+ "
+-- 
+2.54.0 (Apple Git-157)
+

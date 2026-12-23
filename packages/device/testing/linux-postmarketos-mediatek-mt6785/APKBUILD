@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4
-pkgrel=4
+pkgrel=9
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -310,6 +310,19 @@ source="
 	0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
 	0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
 	0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
+	0264-wifi-gen4m-schedule-NAPI-so-that-GRO-packets-are-not.patch
+	0265-wifi-gen4m-remove-the-group-keys-from-the-firmware-w.patch
+	0266-misc-mediatek-connectivity-turn-Wi-Fi-on-again-after.patch
+	0267-wifi-gen4m-do-not-reconnect-by-itself-after-a-chip-r.patch
+	0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch
+	0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch
+	0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch
+	0271-arm64-dts-mediatek-mt6785-xiaomi-begonia-make-the-TC.patch
+	0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
+	0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
+	0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
+	0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch
+	0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -609,4 +622,17 @@ dcbc32b2e4cd28a2a570de7f43aa43def221cbeb9ca02ab32f59e5fc97a174889119ca3a7f4b54ec
 f5fdc46da2caf81fca348453e0f49be8d0ff4abc08c6afde1e5f735db6b17e7b2848c91c7d39a273a9ffc9f84bc16d6b751f1cca8273e925f61bcbe35488fb2a  0261-wifi-gen4m-advertise-hostapd-s-RSN-element-in-AP-mod.patch
 199eeb613d0c333dba3aea8c315e27d647ede68768bc1579a8a31bc34b37020eda6f80782b8f5d46c6b3901fb8f68b4ccc61a4f0774046f62debfb2d6414d4af  0262-wifi-gen4m-advertise-hostapd-s-RSNXE-in-AP-mode.patch
 5c4a3fa241d2fa7c2e54887e4eea4dc20c54c89489fb095638587e14d1a5a836429b0960783bea5858f3b0a5ccdadbdcbbc4b7a10b7ccc500d600d7bc8e1704e  0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
+a16ff09a19bf204437d1b3d516b7cbd9e94e62c9e5d1aedd2a27142696236aea58e84570dc92312b833ad723bc4f6395a40bd63832f76b0c0102ecd2b8d6361d  0264-wifi-gen4m-schedule-NAPI-so-that-GRO-packets-are-not.patch
+12ba51c93bc1636c14ce321b2ef51b55c127bb34f54d4b3725e75cea9ec6211ccaffabe005d47ac4f5349068a33fe43c26b4cc1808ee25d2737259b16d484291  0265-wifi-gen4m-remove-the-group-keys-from-the-firmware-w.patch
+54ebce4264e4444ff9ed20655b3adc8a98cbc4ac5336e7711c8ea84552939781d685ebd0324959d2c5fcb023b8636e30eda1a1f990ae6b9dd423a454055e8689  0266-misc-mediatek-connectivity-turn-Wi-Fi-on-again-after.patch
+13c1c3fbfa93564944c6cd1280f47b69aa6d798faf2c115fc03579bcdf7f9bd9ccdd3f2ab125e837c3ad2cd33154d4d673141b2f136d5e03c5cba74ada2a7626  0267-wifi-gen4m-do-not-reconnect-by-itself-after-a-chip-r.patch
+7b9d971d8db6db568105ea1e74530a10fbe25235ff4b3970459def5da76df6c558175b77ac0f7a749291a3e4fd7b9fa4755c9ccead12def2903ec7d7ae835f75  0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch
+93cb6e3b8288ad2094d66b45afce7105762e15fd074f37b7eb2864568a8bcac76e5c6f91b91eb7e83f5df87b78b112a1bab21b518c5955c512ab88be2e547190  0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch
+886296aafac194b7122982e51a249cffa1d5a98b6b5d12abab5bf1ed1ad14a5e872f3785caa35896ed9aed47f99cf5f6457e30f40a7613c078aa646697ae4370  0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch
+d466fff7e50adfbb86e78178ca22fe00753c354ecb83dab79031146e164f7e366553a41fae308bc9ae8b411c02d4671865b23c3d94383c39bfc543e2164a0ddf  0271-arm64-dts-mediatek-mt6785-xiaomi-begonia-make-the-TC.patch
+e76f6cdfca8d7d3a874bb11cc47ed80d8b671b85dc27bd1130292bc56892cea2c00097ef01f8bf95ddb1238ccf967a5efdfc6f5b42375914a1e3d9e65e98b308  0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
+b84a7fd5a9d818b901f457fd1bdd73b5320c2dbcaf798a99b894b58d4182582707ce5847b2d22827b617761b8840b64daf1b1ef5783872d29e01cd4be062f36a  0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
+80bbbd1169426f4d52900dea9c947f00fafcab616f85bfd4194ae10bd3099781a2c0c08faa9f706bc4aefb98fabb862aa5c6d407ef70f85ab26bf2b91ca6f348  0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
+d70ac379062eeea49b14cbf69444f2d00b03a624fa11e6386932d85afc118385f776614a9d91e3a4accc736bdf399daf47ac8825f74176f295c88ab20393309d  0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch
+49818de199b80ab221be9541bfc811dec1537055e36aeac69608de1de4b930cfb6776e22887dc0cae5fc5440ddcc4875fe21ac0698bc97c330ded5f5f134d86a  0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch
 "

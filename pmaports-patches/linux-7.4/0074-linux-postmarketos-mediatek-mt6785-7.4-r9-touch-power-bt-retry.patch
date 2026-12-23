@@ -1,0 +1,275 @@
+From 1916a03f6dc22fa6587632c7e34bf4e5c2390e50 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Wed, 23 Dec 2026 22:36:05 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: touch power and Bluetooth
+ sending (7.4-r9)
+
+0275: novatek-nvt-ts: stop the controller whenever the panel stops. It
+stayed powered after the panel had been switched with touch inhibited.
+0276: btmtk_wmt: send a packet again when STP is busy instead of dropping
+it.
+
+Upstream searched: v7.4 has no panel follower support in novatek-nvt-ts
+and no WMT/STP driver. 0275 does the same as i2c-hid, 0276 the same as
+btmtkuart and btmtksdio.
+
+Tested on begonia: regulator use counts return to 0 with the panel off;
+no packet is lost with every fifth send failing for 100 to 300 ms.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ ...t-ts-stop-the-controller-whenever-th.patch |  98 ++++++++++++++++
+ ...nnectivity-bt-send-a-packet-again-wh.patch | 106 ++++++++++++++++++
+ .../APKBUILD                                  |   6 +-
+ 3 files changed, 209 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch
+new file mode 100644
+index 0000000000..1d5cc1be04
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch
+@@ -0,0 +1,98 @@
++From 6b1a2e0ce6a67f026925ab074555d98d62ed5e23 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 22:04:22 +0800
++Subject: [PATCH 275/276] Input: novatek-nvt-ts - stop the controller whenever
++ the panel stops
++
++As a panel follower the controller is started with the panel, whether or
++not the input device is in use, but it was stopped only if it was in use.
++Turning the panel off and on with the device inhibited enabled the
++regulators and the interrupt once more each time, and the controller was
++never powered off again. Stop it whenever it was started.
++
++Without a panel the input core starts and stops the controller. Restore
++the suspend and resume of mainline for that case: they relied on a work
++item that is only set up for panel followers.
++
++Upstream searched: v7.4 has no panel follower support in this driver.
++i2c-hid powers its device up and down with the panel only, too.
++
++Tested on begonia: the use counts go back to 0 with the panel off, also
++while inhibited; they went up to 3 before.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ .../input/touchscreen/novatek-nvt-ts-core.c   | 34 +++++++++----------
++ 1 file changed, 16 insertions(+), 18 deletions(-)
++
++diff --git a/drivers/input/touchscreen/novatek-nvt-ts-core.c b/drivers/input/touchscreen/novatek-nvt-ts-core.c
++index 554b10a0d34..3192b1e0115 100644
++--- a/drivers/input/touchscreen/novatek-nvt-ts-core.c
+++++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
++@@ -147,16 +147,6 @@ static void nvt_ts_panel_prepare_work(struct work_struct *work)
++ 	}
++ }
++ 
++-static int nvt_ts_input_stop(const struct nvt_ts_data *data)
++-{
++-	guard(mutex)(&data->input->mutex);
++-
++-	if (input_device_enabled(data->input))
++-		nvt_ts_stop(data->input);
++-
++-	return 0;
++-}
++-
++ static int nvt_ts_suspend(struct device *dev)
++ {
++ 	struct nvt_ts_data *data = dev_get_drvdata(dev);
++@@ -164,13 +154,12 @@ static int nvt_ts_suspend(struct device *dev)
++ 	if (drm_is_panel_follower(dev))
++ 		return 0;
++ 
++-	cancel_work_sync(&data->panel_follower_prepare_work);
+++	guard(mutex)(&data->input->mutex);
++ 
++-	smp_rmb();
++-	if (!READ_ONCE(data->prepare_work_finished))
++-		return 0;
+++	if (input_device_enabled(data->input))
+++		nvt_ts_stop(data->input);
++ 
++-	return nvt_ts_input_stop(data);
+++	return 0;
++ }
++ 
++ static int nvt_ts_resume(struct device *dev)
++@@ -180,8 +169,10 @@ static int nvt_ts_resume(struct device *dev)
++ 	if (drm_is_panel_follower(dev))
++ 		return 0;
++ 
++-	WRITE_ONCE(data->prepare_work_finished, false);
++-	schedule_work(&data->panel_follower_prepare_work);
+++	guard(mutex)(&data->input->mutex);
+++
+++	if (input_device_enabled(data->input))
+++		nvt_ts_start(data->input);
++ 
++ 	return 0;
++ }
++@@ -206,7 +197,14 @@ static int panel_unpreparing(struct drm_panel_follower *follower)
++ 	if (!READ_ONCE(data->prepare_work_finished))
++ 		return 0;
++ 
++-	return nvt_ts_input_stop(data);
+++	/*
+++	 * The controller was started together with the panel, whether or not
+++	 * the input device is in use, so stop it unconditionally as well.
+++	 */
+++	WRITE_ONCE(data->prepare_work_finished, false);
+++	nvt_ts_stop(data->input);
+++
+++	return 0;
++ }
++ 
++ static struct drm_panel_follower_funcs nvt_ts_panel_follower_funcs = {
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch
+new file mode 100644
+index 0000000000..45a2e6cc61
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch
+@@ -0,0 +1,106 @@
++From da9b0ef5c82e256b1e4cc271bb4b82eede6f3175 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 22:04:23 +0800
++Subject: [PATCH 276/276] misc: mediatek: connectivity: bt: send a packet again
++ when STP is busy
++
++mtk_wcn_stp_send_data() returns 0 while the window of unacknowledged
++frames is full and leaves it to the caller to try again. The driver
++dropped the packet. Put it back and try again every 5 ms, for up to 2 s,
++the time the HCI core waits for a command.
++
++Upstream searched: mainline has no WMT/STP driver. btmtkuart and btmtksdio
++likewise put a packet back at the head of the queue if it was not sent.
++
++Tested on begonia by making every fifth send fail for 100 to 300 ms: the
++device did not come up before, now no packet is lost.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ .../misc/mediatek/connectivity/bt/btmtk_wmt.c | 30 +++++++++++++++----
++ 1 file changed, 25 insertions(+), 5 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
++index 9d5d3ef65eb..cb48f09422a 100644
++--- a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+++++ b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
++@@ -39,11 +39,20 @@ struct btmtk_wmt {
++ 	struct sk_buff *rx_skb;
++ 
++ 	struct sk_buff_head txq;
++-	struct work_struct tx_work;
+++	struct delayed_work tx_work;
+++	unsigned int tx_retries;	/* of the packet at the head of txq */
++ 
++ 	bool resetting;		/* whole chip reset in progress */
++ };
++ 
+++/*
+++ * STP takes no packet while its window of unacknowledged frames is full, and
+++ * does not tell when there is room again. Try for as long as the HCI core
+++ * waits for a command before giving the packet up.
+++ */
+++#define BTMTK_WMT_TX_RETRY_MS	5
+++#define BTMTK_WMT_TX_RETRIES	(2000 / BTMTK_WMT_TX_RETRY_MS)
+++
++ /* The STP RX hook and the WMT callback carry no context */
++ static struct btmtk_wmt *btmtk_wmt;
++ 
++@@ -121,7 +130,8 @@ static void btmtk_wmt_rx(const PUINT8 data, INT32 size)
++ 
++ static void btmtk_wmt_tx_work(struct work_struct *work)
++ {
++-	struct btmtk_wmt *bw = container_of(work, struct btmtk_wmt, tx_work);
+++	struct btmtk_wmt *bw = container_of(to_delayed_work(work),
+++					    struct btmtk_wmt, tx_work);
++ 	struct sk_buff *skb;
++ 	INT32 ret;
++ 
++@@ -136,6 +146,15 @@ static void btmtk_wmt_tx_work(struct work_struct *work)
++ 		memcpy(skb_push(skb, 1), &hci_skb_pkt_type(skb), 1);
++ 
++ 		ret = mtk_wcn_stp_send_data(skb->data, skb->len, BT_TASK_INDX);
+++		if (!ret && bw->tx_retries < BTMTK_WMT_TX_RETRIES) {
+++			bw->tx_retries++;
+++			skb_pull(skb, 1);
+++			skb_queue_head(&bw->txq, skb);
+++			schedule_delayed_work(&bw->tx_work,
+++					      msecs_to_jiffies(BTMTK_WMT_TX_RETRY_MS));
+++			return;
+++		}
+++		bw->tx_retries = 0;
++ 		if (ret <= 0) {
++ 			bt_dev_err_ratelimited(bw->hdev, "STP send failed (%d)", ret);
++ 			bw->hdev->stat.err_tx++;
++@@ -167,8 +186,9 @@ static int btmtk_wmt_close(struct hci_dev *hdev)
++ 	mtk_wcn_stp_set_bluez(MTK_WCN_BOOL_FALSE);
++ 	mtk_wcn_stp_register_if_rx(NULL);
++ 
++-	cancel_work_sync(&bw->tx_work);
+++	cancel_delayed_work_sync(&bw->tx_work);
++ 	skb_queue_purge(&bw->txq);
+++	bw->tx_retries = 0;
++ 
++ 	spin_lock_irqsave(&bw->rx_lock, flags);
++ 	kfree_skb(bw->rx_skb);
++@@ -209,7 +229,7 @@ static int btmtk_wmt_send(struct hci_dev *hdev, struct sk_buff *skb)
++ 	}
++ 
++ 	skb_queue_tail(&bw->txq, skb);
++-	schedule_work(&bw->tx_work);
+++	schedule_delayed_work(&bw->tx_work, 0);
++ 	return 0;
++ }
++ 
++@@ -313,7 +333,7 @@ static int __init btmtk_wmt_init(void)
++ 	bw->hu.hdev = hdev;
++ 	spin_lock_init(&bw->rx_lock);
++ 	skb_queue_head_init(&bw->txq);
++-	INIT_WORK(&bw->tx_work, btmtk_wmt_tx_work);
+++	INIT_DELAYED_WORK(&bw->tx_work, btmtk_wmt_tx_work);
++ 
++ 	hdev->bus = HCI_UART;
++ 	hci_set_drvdata(hdev, bw);
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index d6b66e54b5..d93b367546 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4
+-pkgrel=8
++pkgrel=9
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -321,6 +321,8 @@ source="
+ 	0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
+ 	0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
+ 	0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
++	0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch
++	0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -631,4 +633,6 @@ d466fff7e50adfbb86e78178ca22fe00753c354ecb83dab79031146e164f7e366553a41fae308bc9
+ e76f6cdfca8d7d3a874bb11cc47ed80d8b671b85dc27bd1130292bc56892cea2c00097ef01f8bf95ddb1238ccf967a5efdfc6f5b42375914a1e3d9e65e98b308  0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
+ b84a7fd5a9d818b901f457fd1bdd73b5320c2dbcaf798a99b894b58d4182582707ce5847b2d22827b617761b8840b64daf1b1ef5783872d29e01cd4be062f36a  0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
+ 80bbbd1169426f4d52900dea9c947f00fafcab616f85bfd4194ae10bd3099781a2c0c08faa9f706bc4aefb98fabb862aa5c6d407ef70f85ab26bf2b91ca6f348  0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
++d70ac379062eeea49b14cbf69444f2d00b03a624fa11e6386932d85afc118385f776614a9d91e3a4accc736bdf399daf47ac8825f74176f295c88ab20393309d  0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch
++49818de199b80ab221be9541bfc811dec1537055e36aeac69608de1de4b930cfb6776e22887dc0cae5fc5440ddcc4875fe21ac0698bc97c330ded5f5f134d86a  0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch
+ "
+-- 
+2.54.0 (Apple Git-157)
+

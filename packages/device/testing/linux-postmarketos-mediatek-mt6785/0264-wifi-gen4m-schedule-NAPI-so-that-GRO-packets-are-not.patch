@@ -1,0 +1,309 @@
+From a78d21139efd2c1f998c8ded4250cc3c95919749 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 12:48:14 +0800
+Subject: [PATCH] wifi: gen4m: schedule NAPI so that GRO packets are not left
+ behind
+
+Above 50 Mbit/s of RX traffic gen4m hands packets to napi_gro_receive()
+from its rx_thread, without ever scheduling the NAPI instance.  The port
+to newer kernels dropped the napi_gro_flush() call on the assumption that
+napi_complete_done() flushes, but nothing calls that either.  Packets GRO
+returns as GRO_NORMAL are batched (net.core.gro_normal_batch, 8), so after
+a download ends the last few stay queued until the next burst: a DNS
+reply or a ping was delivered 12-22 s late.
+
+Enable the NAPI instances, schedule them after napi_gro_receive() and let
+the poll function call napi_complete_done(), which flushes both the GRO
+and the GRO_NORMAL lists.  Keep BH disabled for up to NAPI_POLL_WEIGHT
+packets in rx_thread so that GRO still has a batch to merge.
+
+iwlwifi had the same problem and also ended up scheduling NAPI instead
+of flushing GRO by hand.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../connectivity/wlan/gen4m/common/wlan_lib.c |  2 -
+ .../wlan/gen4m/include/nic/adapter.h          |  1 -
+ .../wlan/gen4m/os/linux/gl_init.c             | 27 +++------
+ .../connectivity/wlan/gen4m/os/linux/gl_kal.c | 60 +++++++++++--------
+ .../connectivity/wlan/gen4m/os/linux/gl_p2p.c | 31 ++++------
+ .../wlan/gen4m/os/linux/include/gl_kal.h      |  2 +-
+ .../wlan/gen4m/os/linux/include/gl_os.h       |  1 -
+ 7 files changed, 55 insertions(+), 69 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
+index 3b1abb27ba7..f3ba79b4e97 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/common/wlan_lib.c
+@@ -7666,8 +7666,6 @@ void wlanInitFeatureOption(IN struct ADAPTER *prAdapter)
+ 	prWifiVar->u4MTU = wlanCfgGetUint32(prAdapter, "MTU", 0);
+ 
+ #if CFG_SUPPORT_RX_GRO
+-	prWifiVar->ucGROFlushTimeout = (uint32_t) wlanCfgGetUint32(
+-			prAdapter, "GROFlushTimeout", 1);
+ 	prWifiVar->ucGROEnableTput = (uint32_t) wlanCfgGetUint32(
+ 			prAdapter, "GROEnableTput", 6250000);
+ #endif
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/adapter.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/adapter.h
+index eba2ffb4d8a..1b2d3c7f4aa 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/adapter.h
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/include/nic/adapter.h
+@@ -1115,7 +1115,6 @@ struct WIFI_VAR {
+ 
+ 	uint32_t u4MTU; /* net device maximum transmission unit */
+ #if CFG_SUPPORT_RX_GRO
+-	uint32_t ucGROFlushTimeout; /* Flush packet timeout (ms) */
+ 	uint32_t ucGROEnableTput; /* Threshold of enable GRO Tput */
+ #endif
+ 
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+index af5c4f276bf..b097b804cff 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+@@ -1639,25 +1639,6 @@ void wlanDebugInit(void)
+ 
+ }
+ 
+-#if CFG_SUPPORT_RX_GRO
+-/*----------------------------------------------------------------------------*/
+-/*!
+- * \brief A method of callback function for napi struct
+- *
+- * It just return false because driver indicate Rx packet directly.
+- *
+- * \param[in] napi      Pointer to struct napi_struct.
+- * \param[in] budget    Polling time interval.
+- *
+- * \return false
+- */
+-/*----------------------------------------------------------------------------*/
+-static int kal_napi_poll(struct napi_struct *napi, int budget)
+-{
+-	return 0;
+-}
+-#endif
+-
+ /*----------------------------------------------------------------------------*/
+ /*!
+  * \brief A function for prDev->init
+@@ -1708,6 +1689,7 @@ static int wlanInit(struct net_device *prDev)
+ 	netif_napi_add(prNetDevPrivate->napi.dev,
+ 		&prNetDevPrivate->napi, kal_napi_poll, 64);
+ #endif
++	napi_enable(&prNetDevPrivate->napi);
+ 	DBGLOG(INIT, INFO,
+ 		"GRO interface added successfully:%p\n", prDev);
+ #endif
+@@ -1725,6 +1707,13 @@ static int wlanInit(struct net_device *prDev)
+ /*----------------------------------------------------------------------------*/
+ static void wlanUninit(struct net_device *prDev)
+ {
++#if CFG_SUPPORT_RX_GRO
++	struct NETDEV_PRIVATE_GLUE_INFO *prNetDevPrivate =
++		(struct NETDEV_PRIVATE_GLUE_INFO *) netdev_priv(prDev);
++
++	/* free_netdev() deletes the NAPI instance */
++	napi_disable(&prNetDevPrivate->napi);
++#endif
+ }				/* end of wlanUninit() */
+ 
+ /*----------------------------------------------------------------------------*/
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
+index 2013d919a01..e92cde118ea 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
+@@ -1056,31 +1056,29 @@ uint32_t kal_is_skb_gro(struct ADAPTER *prAdapter, uint8_t ucBssIdx)
+ 
+ /*----------------------------------------------------------------------------*/
+ /*!
+- * @brief flush Rx packet to kernel if kernel buffer is full or timeout(1ms)
++ * @brief NAPI poll shared by the AIS and P2P net devices
+  *
+- * @param[in] prAdapter Pointer to the Adapter structure.
++ * Packets are handed to GRO by kalRxIndicateOnePkt(), so there is nothing to
++ * receive here. Completing the NAPI instance is what makes the core flush the
++ * packets GRO still holds, including those batched on the GRO_NORMAL list.
+  *
+- * @retval VOID
++ * @param[in] napi      Pointer to struct napi_struct.
++ * @param[in] budget    Polling budget.
++ *
++ * @retval 0
+  *
+  */
+ /*----------------------------------------------------------------------------*/
+-void kal_gro_flush(struct ADAPTER *prAdapter, struct net_device *prDev)
++int kal_napi_poll(struct napi_struct *napi, int budget)
+ {
+-	struct WIFI_VAR *prWifiVar = &prAdapter->rWifiVar;
+ 	struct NETDEV_PRIVATE_GLUE_INFO *prNetDevPrivate =
+-			(struct NETDEV_PRIVATE_GLUE_INFO *) netdev_priv(prDev);
++		container_of(napi, struct NETDEV_PRIVATE_GLUE_INFO, napi);
+ 
+-	if (CHECK_FOR_TIMEOUT(kalGetTimeTick(),
+-		prNetDevPrivate->tmGROFlushTimeout,
+-		prWifiVar->ucGROFlushTimeout)) {
+-		/* napi_gro_flush() was removed from the driver API in 6.1;
+-		 * GRO is flushed automatically on napi_complete_done(). */
+-#if KERNEL_VERSION(6, 1, 0) > CFG80211_VERSION_CODE
+-		napi_gro_flush(&prNetDevPrivate->napi, false);
+-#endif
+-		DBGLOG_LIMITED(INIT, TRACE, "napi_gro_flush:%p\n", prDev);
+-	}
+-	GET_CURRENT_SYSTIME(&prNetDevPrivate->tmGROFlushTimeout);
++	spin_lock(&prNetDevPrivate->napi_spinlock);
++	napi_complete_done(napi, 0);
++	spin_unlock(&prNetDevPrivate->napi_spinlock);
++
++	return 0;
+ }
+ #endif
+ /*----------------------------------------------------------------------------*/
+@@ -1272,17 +1270,18 @@ uint32_t kalRxIndicateOnePkt(IN struct GLUE_INFO
+ #if CFG_SUPPORT_RX_GRO
+ 	if (ucBssIdx < MAX_BSSID_NUM &&
+ 		kal_is_skb_gro(prGlueInfo->prAdapter, ucBssIdx)) {
+-		/* GRO receive function can't be interrupt so it need to
+-		 * disable preempt and protect by spin lock
++		/* GRO needs BH disabled and is shared with kal_napi_poll().
++		 * Schedule NAPI so that the packet is flushed from GRO even if
++		 * no other packet follows it.
+ 		 */
+-		preempt_disable();
++		local_bh_disable();
+ 		prNetDevPrivate = (struct NETDEV_PRIVATE_GLUE_INFO *)
+ 			netdev_priv(prNetDev);
+-		spin_lock_bh(&prNetDevPrivate->napi_spinlock);
++		spin_lock(&prNetDevPrivate->napi_spinlock);
+ 		napi_gro_receive(&prNetDevPrivate->napi, prSkb);
+-		kal_gro_flush(prGlueInfo->prAdapter, prNetDev);
+-		spin_unlock_bh(&prNetDevPrivate->napi_spinlock);
+-		preempt_enable();
++		spin_unlock(&prNetDevPrivate->napi_spinlock);
++		napi_schedule(&prNetDevPrivate->napi);
++		local_bh_enable();
+ 		DBGLOG_LIMITED(INIT, INFO, "napi_gro_receive:%p\n", prNetDev);
+ 		return WLAN_STATUS_SUCCESS;
+ 	}
+@@ -4023,6 +4022,7 @@ int rx_thread(void *data)
+ 	KAL_WAKE_LOCK_T *prRxThreadWakeLock;
+ #endif
+ 	uint32_t u4LoopCount;
++	uint32_t u4RxBatch;
+ 
+ 	/* for spin lock acquire and release */
+ 	KAL_SPIN_LOCK_DECLARATION();
+@@ -4091,6 +4091,11 @@ int rx_thread(void *data)
+ 					GLUE_RELEASE_SPIN_LOCK(prGlueInfo,
+ 					    SPIN_LOCK_RX_TO_OS_QUE);
+ 
++					/* Keep BH disabled for a batch so that
++					 * GRO can merge it before NAPI flushes.
++					 */
++					u4RxBatch = 0;
++					local_bh_disable();
+ 					while (QUEUE_IS_NOT_EMPTY(
+ 						prTempRxQue)) {
+ 						QUEUE_REMOVE_HEAD(prTempRxQue,
+@@ -4100,7 +4105,14 @@ int rx_thread(void *data)
+ 						    (void *)
+ 						    GLUE_GET_PKT_DESCRIPTOR(
+ 						    prQueueEntry));
++						if (++u4RxBatch >=
++						    NAPI_POLL_WEIGHT) {
++							u4RxBatch = 0;
++							local_bh_enable();
++							local_bh_disable();
++						}
+ 					}
++					local_bh_enable();
+ 
+ 				    KAL_WAKE_LOCK_TIMEOUT(prGlueInfo->prAdapter,
+ 					prGlueInfo->rTimeoutWakeLock,
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c
+index 36efded58cd..f72566e33df 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p.c
+@@ -511,25 +511,6 @@ static int p2pDoIOCTL(struct net_device *prDev,
+ 		struct ifreq *prIFReq,
+ 		int i4Cmd);
+ 
+-#if CFG_SUPPORT_RX_GRO
+-/*----------------------------------------------------------------------------*/
+-/*!
+- * \brief A method of callback function for napi struct
+- *
+- * It just return false because driver indicate Rx packet directly.
+- *
+- * \param[in] napi      Pointer to struct napi_struct.
+- * \param[in] budget    Polling time interval.
+- *
+- * \return false
+- */
+-/*----------------------------------------------------------------------------*/
+-static int p2p_napi_poll(struct napi_struct *napi, int budget)
+-{
+-	return 0;
+-}
+-#endif
+-
+ /*---------------------------------------------------------------------------*/
+ /*!
+  * \brief A function for prDev->init
+@@ -557,11 +538,12 @@ static int p2pInit(struct net_device *prDev)
+ 	/* netif_napi_add() dropped the weight arg in 6.1 (default 64). */
+ #if KERNEL_VERSION(6, 1, 0) <= CFG80211_VERSION_CODE
+ 	netif_napi_add(prNetDevPrivate->napi.dev,
+-		&prNetDevPrivate->napi, p2p_napi_poll);
++		&prNetDevPrivate->napi, kal_napi_poll);
+ #else
+ 	netif_napi_add(prNetDevPrivate->napi.dev,
+-		&prNetDevPrivate->napi, p2p_napi_poll, 64);
++		&prNetDevPrivate->napi, kal_napi_poll, 64);
+ #endif
++	napi_enable(&prNetDevPrivate->napi);
+ 	DBGLOG(INIT, TRACE,
+ 		"GRO interface added successfully:%p\n", prDev);
+ #endif
+@@ -579,6 +561,13 @@ static int p2pInit(struct net_device *prDev)
+ /*----------------------------------------------------------------------------*/
+ static void p2pUninit(IN struct net_device *prDev)
+ {
++#if CFG_SUPPORT_RX_GRO
++	struct NETDEV_PRIVATE_GLUE_INFO *prNetDevPrivate =
++		(struct NETDEV_PRIVATE_GLUE_INFO *) netdev_priv(prDev);
++
++	/* free_netdev() deletes the NAPI instance */
++	napi_disable(&prNetDevPrivate->napi);
++#endif
+ }				/* end of p2pUninit() */
+ 
+ const struct net_device_ops p2p_netdev_ops = {
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_kal.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_kal.h
+index 813690b4c01..5f5c051110a 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_kal.h
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_kal.h
+@@ -1806,7 +1806,7 @@ kalChannelFormatSwitch(IN struct cfg80211_chan_def *channel_def,
+ 
+ #if CFG_SUPPORT_RX_GRO
+ uint32_t kal_is_skb_gro(struct ADAPTER *prAdapter, uint8_t ucBssIdx);
+-void kal_gro_flush(struct ADAPTER *prAdapter, struct net_device *prDev);
++int kal_napi_poll(struct napi_struct *napi, int budget);
+ #endif
+ 
+ void kalRemoveBss(struct GLUE_INFO *prGlueInfo,
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_os.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_os.h
+index 8ebf2d6216a..d2f0e08987e 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_os.h
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_os.h
+@@ -928,7 +928,6 @@ struct NETDEV_PRIVATE_GLUE_INFO {
+ 	u_int8_t ucMddpSupport;
+ #if CFG_SUPPORT_RX_GRO
+ 	struct napi_struct napi;
+-	OS_SYSTIME tmGROFlushTimeout;
+ 	spinlock_t napi_spinlock;
+ #endif
+ 	struct net_device_stats stats;
+-- 
+2.43.0
+

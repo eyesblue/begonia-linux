@@ -1,0 +1,98 @@
+From 6b1a2e0ce6a67f026925ab074555d98d62ed5e23 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 22:04:22 +0800
+Subject: [PATCH 275/276] Input: novatek-nvt-ts - stop the controller whenever
+ the panel stops
+
+As a panel follower the controller is started with the panel, whether or
+not the input device is in use, but it was stopped only if it was in use.
+Turning the panel off and on with the device inhibited enabled the
+regulators and the interrupt once more each time, and the controller was
+never powered off again. Stop it whenever it was started.
+
+Without a panel the input core starts and stops the controller. Restore
+the suspend and resume of mainline for that case: they relied on a work
+item that is only set up for panel followers.
+
+Upstream searched: v7.4 has no panel follower support in this driver.
+i2c-hid powers its device up and down with the panel only, too.
+
+Tested on begonia: the use counts go back to 0 with the panel off, also
+while inhibited; they went up to 3 before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../input/touchscreen/novatek-nvt-ts-core.c   | 34 +++++++++----------
+ 1 file changed, 16 insertions(+), 18 deletions(-)
+
+diff --git a/drivers/input/touchscreen/novatek-nvt-ts-core.c b/drivers/input/touchscreen/novatek-nvt-ts-core.c
+index 554b10a0d34..3192b1e0115 100644
+--- a/drivers/input/touchscreen/novatek-nvt-ts-core.c
++++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
+@@ -147,16 +147,6 @@ static void nvt_ts_panel_prepare_work(struct work_struct *work)
+ 	}
+ }
+ 
+-static int nvt_ts_input_stop(const struct nvt_ts_data *data)
+-{
+-	guard(mutex)(&data->input->mutex);
+-
+-	if (input_device_enabled(data->input))
+-		nvt_ts_stop(data->input);
+-
+-	return 0;
+-}
+-
+ static int nvt_ts_suspend(struct device *dev)
+ {
+ 	struct nvt_ts_data *data = dev_get_drvdata(dev);
+@@ -164,13 +154,12 @@ static int nvt_ts_suspend(struct device *dev)
+ 	if (drm_is_panel_follower(dev))
+ 		return 0;
+ 
+-	cancel_work_sync(&data->panel_follower_prepare_work);
++	guard(mutex)(&data->input->mutex);
+ 
+-	smp_rmb();
+-	if (!READ_ONCE(data->prepare_work_finished))
+-		return 0;
++	if (input_device_enabled(data->input))
++		nvt_ts_stop(data->input);
+ 
+-	return nvt_ts_input_stop(data);
++	return 0;
+ }
+ 
+ static int nvt_ts_resume(struct device *dev)
+@@ -180,8 +169,10 @@ static int nvt_ts_resume(struct device *dev)
+ 	if (drm_is_panel_follower(dev))
+ 		return 0;
+ 
+-	WRITE_ONCE(data->prepare_work_finished, false);
+-	schedule_work(&data->panel_follower_prepare_work);
++	guard(mutex)(&data->input->mutex);
++
++	if (input_device_enabled(data->input))
++		nvt_ts_start(data->input);
+ 
+ 	return 0;
+ }
+@@ -206,7 +197,14 @@ static int panel_unpreparing(struct drm_panel_follower *follower)
+ 	if (!READ_ONCE(data->prepare_work_finished))
+ 		return 0;
+ 
+-	return nvt_ts_input_stop(data);
++	/*
++	 * The controller was started together with the panel, whether or not
++	 * the input device is in use, so stop it unconditionally as well.
++	 */
++	WRITE_ONCE(data->prepare_work_finished, false);
++	nvt_ts_stop(data->input);
++
++	return 0;
+ }
+ 
+ static struct drm_panel_follower_funcs nvt_ts_panel_follower_funcs = {
+-- 
+2.43.0
+

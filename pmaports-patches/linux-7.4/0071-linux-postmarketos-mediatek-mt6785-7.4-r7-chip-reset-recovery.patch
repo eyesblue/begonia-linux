@@ -1,0 +1,669 @@
+From e809c17aaeb6e0306800c1e206689ed1d4e37462 Mon Sep 17 00:00:00 2001
+From: Eyes Blue <kingofeyesblue@gmail.com>
+Date: Wed, 23 Dec 2026 17:32:29 +0800
+Subject: [PATCH] linux-postmarketos-mediatek-mt6785: recover Wi-Fi and
+ Bluetooth after a chip reset (7.4-r7)
+
+After a reset of the whole connectivity chip, e.g. when its firmware
+crashes, Wi-Fi was dead until a reboot and Bluetooth stayed down.
+
+0266: implement wifi_reset_start/end(), which were empty stubs
+0267: gen4m no longer reconnects by itself after a chip reset
+0268: reset the HCI device when the chip reset is over, not when it starts
+0269: stop an AP on wlan0 when Wi-Fi goes away. Restarting the Wi-Fi
+      service with a running hotspot crashed the phone.
+0270: keep wlan0's address and TX queues when Wi-Fi starts again. The
+      first connection after a service restart always failed.
+
+Upstream searched: Linux 7.4 has no gen4m or WMT driver. 0266 follows
+wmt_cdev_wifi.c of the vendor kernel, 0268 mainline btmtksdio, 0269 and
+0270 what mac80211 does when it restarts the hardware.
+
+Tested on begonia: 5 chip resets and a firmware assert, Wi-Fi back in
+3-5 s without loss, Bluetooth back up; 3 service restarts, connected
+in 3 s; a reset and a service restart with a hotspot; 256/328 Mbit/s
+down/up afterwards. No kernel warnings.
+
+Known limit: a hotspot is not started again after a chip reset.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ ...nnectivity-turn-Wi-Fi-on-again-after.patch | 208 ++++++++++++++++++
+ ...t-reconnect-by-itself-after-a-chip-r.patch |  49 +++++
+ ...wmt-reset-the-HCI-device-once-the-ch.patch |  79 +++++++
+ ...-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch | 127 +++++++++++
+ ...wlan0-s-address-and-queues-when-Wi-F.patch |  95 ++++++++
+ .../APKBUILD                                  |  12 +-
+ 6 files changed, 569 insertions(+), 1 deletion(-)
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0266-misc-mediatek-connectivity-turn-Wi-Fi-on-again-after.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0267-wifi-gen4m-do-not-reconnect-by-itself-after-a-chip-r.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch
+ create mode 100644 device/testing/linux-postmarketos-mediatek-mt6785/0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch
+
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0266-misc-mediatek-connectivity-turn-Wi-Fi-on-again-after.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0266-misc-mediatek-connectivity-turn-Wi-Fi-on-again-after.patch
+new file mode 100644
+index 0000000000..faca9830c0
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0266-misc-mediatek-connectivity-turn-Wi-Fi-on-again-after.patch
+@@ -0,0 +1,208 @@
++From 26375b9a0c1a2442087f0c1869391bb2d44aa141 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 16:37:47 +0800
++Subject: [PATCH 266/270] misc: mediatek: connectivity: turn Wi-Fi on again
++ after a chip reset
++
++After a whole chip reset wlan0 still looked connected, but nothing went
++through any more, and restarting the Wi-Fi service failed with double
++registrations. Only a reboot helped.
++
++WMT removes the Wi-Fi function for the reset. gen4m then keeps its
++interfaces and expects wifi_reset_end() to turn the function on again,
++which restarts the firmware for them. The vendor node behind
++/dev/wmtWifi does that, but in this port both reset functions were empty
++stubs in gen4m.
++
++Implement them in our /dev/wmtWifi node as the vendor's does: keep
++requests to the node waiting during the reset, and turn Wi-Fi on
++afterwards if it was on before. Leave out the vendor's P2P mode
++handling, because gen4m registers p2p0 by itself here.
++
++Upstream sources searched: mainline has no WMT or gen4m driver. The
++model is wmt_cdev_wifi.c in the begonia vendor kernel
++(xiaomi-begonia-dev/android_kernel_xiaomi_mt6785) and in MediaTek's
++connectivity wlan adaptor.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ .../common_main/linux/wmt_wifi_trigger.c      | 99 +++++++++++++++----
++ .../wlan/gen4m/os/linux/gen4m_compat_stubs.c  | 22 +----
++ 2 files changed, 86 insertions(+), 35 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c
++index 01d3b5dbd92..400206db2c1 100644
++--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c
+++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_wifi_trigger.c
++@@ -13,7 +13,8 @@
++  * invokes the gen4m-registered wlan probe -> wlan0. Compiled INTO wmt_drv so it
++  * links the export directly (no cross-module symbol-version concerns).
++  *
++- * It also takes the NVRAM record for gen4m (see wmt_wifi_write_nvram()).
+++ * It also takes the NVRAM record for gen4m (see wmt_wifi_write_nvram()) and
+++ * turns Wi-Fi on again after a whole chip reset (see wifi_reset_end()).
++  *
++  * RUNTIME-UNPROVEN: compile/link verified only. Validate on hardware (the exact
++  * func_on ordering / return semantics are confirmed from wmt_exp.c source, but
++@@ -27,6 +28,7 @@
++ #include <linux/string.h>
++ #include <linux/uaccess.h>
++ #include <linux/printk.h>
+++#include <linux/semaphore.h>
++ 
++ #include "osal_typedef.h"
++ #include "wmt_exp.h"
++@@ -108,9 +110,81 @@ static ssize_t wmt_wifi_write_nvram(const char __user *buf, size_t count)
++ 	return ret;
++ }
++ 
+++/*
+++ * Whole chip reset, as in the stock node: WMT removes the Wi-Fi function and
+++ * resets the chip, but does not turn the function on again. gen4m reports the
+++ * start and the end of the reset here. Requests to the node have to wait in
+++ * between, and Wi-Fi is turned on again afterwards if it was on; gen4m then
+++ * restarts the firmware for the interfaces it kept.
+++ *
+++ * This is a semaphore because the reset starts and ends in different threads.
+++ */
+++static DEFINE_SEMAPHORE(wmt_wifi_sem, 1);
+++static bool wmt_wifi_powered;
+++
+++/* Same values as in gen4m's gl_rst.h */
+++enum ENUM_RESET_STATUS {
+++	RESET_FAIL,
+++	RESET_SUCCESS
+++};
+++
+++int wifi_reset_start(void)
+++{
+++	down(&wmt_wifi_sem);
+++	return 0;
+++}
+++EXPORT_SYMBOL(wifi_reset_start);
+++
+++int wifi_reset_end(enum ENUM_RESET_STATUS status)
+++{
+++	int ret = 0;
+++
+++	if (status == RESET_SUCCESS && wmt_wifi_powered) {
+++		if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
+++			pr_err("[wmtWifi] func_on(WIFI) failed after chip reset\n");
+++			ret = -1;
+++		} else {
+++			pr_info("[wmtWifi] WIFI function ON after chip reset\n");
+++		}
+++	}
+++	up(&wmt_wifi_sem);
+++
+++	return ret;
+++}
+++EXPORT_SYMBOL(wifi_reset_end);
+++
+++static int wmt_wifi_set_power(bool on)
+++{
+++	int ret = 0;
+++
+++	if (down_interruptible(&wmt_wifi_sem))
+++		return -ERESTARTSYS;
+++
+++	if (on) {
+++		/* register BTIF as the STP transport first (else stp_init has no
+++		 * hif info); idempotent after the first call. */
+++		wmt_dev_set_hif_btif();
+++		if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE)
+++			ret = -EIO;
+++	} else if (mtk_wcn_wmt_func_off(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
+++		ret = -EIO;
+++	}
+++
+++	if (ret) {
+++		pr_err("[wmtWifi] func_%s(WIFI) failed\n", on ? "on" : "off");
+++	} else {
+++		wmt_wifi_powered = on;
+++		pr_info("[wmtWifi] WIFI function %s\n", on ? "ON" : "OFF");
+++	}
+++	up(&wmt_wifi_sem);
+++
+++	return ret;
+++}
+++
++ static ssize_t wmt_wifi_trigger_write(struct file *filp, const char __user *buf,
++ 				      size_t count, loff_t *ppos)
++ {
+++	int ret = 0;
++ 	char c = 0;
++ 
++ 	if (count == 0)
++@@ -126,23 +200,12 @@ static ssize_t wmt_wifi_trigger_write(struct file *filp, const char __user *buf,
++ 	if (get_user(c, buf))
++ 		return -EFAULT;
++ 
++-	if (c == '1' || c == 1) {
++-		/* register BTIF as the STP transport first (else stp_init has no
++-		 * hif info); idempotent after the first call. */
++-		wmt_dev_set_hif_btif();
++-		if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
++-			pr_err("[wmtWifi] func_on(WIFI) failed\n");
++-			return -EIO;
++-		}
++-		pr_info("[wmtWifi] WIFI function ON\n");
++-	} else if (c == '0' || c == 0) {
++-		if (mtk_wcn_wmt_func_off(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
++-			pr_err("[wmtWifi] func_off(WIFI) failed\n");
++-			return -EIO;
++-		}
++-		pr_info("[wmtWifi] WIFI function OFF\n");
++-	}
++-	return count;
+++	if (c == '1' || c == 1)
+++		ret = wmt_wifi_set_power(true);
+++	else if (c == '0' || c == 0)
+++		ret = wmt_wifi_set_power(false);
+++
+++	return ret ? ret : count;
++ }
++ 
++ static const struct file_operations wmt_wifi_trigger_fops = {
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c
++index b956dc19835..2e2ab5af6c4 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gen4m_compat_stubs.c
++@@ -10,29 +10,17 @@
++  *
++  * These are bring-up-time link stubs so the module loads. They are inert
++  * no-ops: none touch a connectivity register, an EMI seed, or a PMIC/clk
++- * rail. The real wiring (e.g. routing wifi_reset_start() into the Stage-1
++- * wmt_drv reset path) is a later integration step, intentionally out of scope
++- * for the Stage-2 "gen4m compiles + links" milestone.
+++ * rail.
++  *
++  * Each is __weak: if a real provider is linked in later, it overrides these.
++  */
++ 
++ #include "gl_os.h"
++ 
++-/* connsys -> gen4m: request a WiFi subsystem reset. The vendor connsys driver
++- * calls these; the bodies live in gen4m's gl_rst.c reset state machine only
++- * when CFG_WMT_RESET_API_SUPPORT pulls them in. Stub returns "reset complete"
++- * so callers proceed; no actual reset is performed here. */
++-int __weak wifi_reset_start(void)
++-{
++-	return 0;
++-}
++-
++-int __weak wifi_reset_end(enum ENUM_RESET_STATUS status)
++-{
++-	(void)status;
++-	return 0;
++-}
+++/*
+++ * wifi_reset_start() and wifi_reset_end() are provided by wmt_drv
+++ * (wmt_wifi_trigger.c), which turns Wi-Fi on again after a chip reset.
+++ */
++ 
++ /* connsys/cdev -> gen4m: low-latency-mode query. Default: not in LL mode. */
++ uint32_t __weak get_low_latency_mode(void)
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0267-wifi-gen4m-do-not-reconnect-by-itself-after-a-chip-r.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0267-wifi-gen4m-do-not-reconnect-by-itself-after-a-chip-r.patch
+new file mode 100644
+index 0000000000..0bda095703
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0267-wifi-gen4m-do-not-reconnect-by-itself-after-a-chip-r.patch
+@@ -0,0 +1,49 @@
++From cf10e9acd840e03d262f27181a479ad88476ebdf Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 16:37:47 +0800
++Subject: [PATCH 267/270] wifi: gen4m: do not reconnect by itself after a chip
++ reset
++
++If the chip was reset while wlan0 was not connected, gen4m joined the
++last network on its own as soon as it was back. cfg80211 had not asked
++for that connection and no longer had an entry for the BSS, so it
++warned in __cfg80211_connect_result(), and wpa_supplicant
++disconnected again.
++
++The driver tells the host that the connection is gone after a reset, and
++the host decides whether to connect again. Treat the reset like a
++disconnect requested by the host and do not queue a reconnect. In the
++other cases aisFsmDisconnect() drops that request when the driver was
++connected, but after a reset its state has just been initialized.
++
++Upstream sources searched: mainline has no gen4m driver; with cfg80211
++the connection is up to user space. Searching public gen4m trees for
++the reset reason found no handling of it in ais_fsm.c.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ .../misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c  | 8 +++++++-
++ 1 file changed, 7 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c
++index 0593399f6d3..24f3f8206fc 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c
++@@ -2530,7 +2530,13 @@ void aisFsmRunEventAbort(IN struct ADAPTER *prAdapter,
++ 	/* end Support AP Selection */
++ 
++ 	aisFsmClearRequest(prAdapter, AIS_REQUEST_RECONNECT, ucBssIndex);
++-	if (ucReasonOfDisconnect != DISCONNECT_REASON_CODE_LOCALLY) {
+++	/*
+++	 * After a chip reset the host is told that the connection is gone and
+++	 * decides itself whether to connect again. Connecting from here would
+++	 * report a connection that nobody asked cfg80211 for.
+++	 */
+++	if (ucReasonOfDisconnect != DISCONNECT_REASON_CODE_LOCALLY &&
+++	    ucReasonOfDisconnect != DISCONNECT_REASON_CODE_CHIPRESET) {
++ 		aisFsmInsertRequestToHead(prAdapter,
++ 			AIS_REQUEST_RECONNECT, ucBssIndex);
++ 	}
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch
+new file mode 100644
+index 0000000000..1a3b5d01b6
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch
+@@ -0,0 +1,79 @@
++From 14050ad4bb5f6d68a7f60a1727b02452c9dace42 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 16:37:48 +0800
++Subject: [PATCH 268/270] Bluetooth: btmtk_wmt: reset the HCI device once the
++ chip reset is over
++
++After a whole chip reset hci0 stayed down until it was brought up by
++hand. The driver called hci_reset_dev() when the reset started, so the
++core closed and reopened the device while WMT was still resetting the
++chip and refused to turn functions on.
++
++Only stop sending when the reset starts, and call hci_reset_dev() when
++it has ended. If the reset failed, reopening fails as well and the
++device ends up down as before.
++
++Upstream sources searched: mainline has no WMT Bluetooth driver.
++btmtksdio does the same in btmtksdio_reset(): it blocks TX while the
++reset is active and calls hci_reset_dev() after it.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ .../misc/mediatek/connectivity/bt/btmtk_wmt.c | 24 ++++++++++++++++++-
++ 1 file changed, 23 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
++index 7e17b2dcc15..9d5d3ef65eb 100644
++--- a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+++++ b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
++@@ -40,6 +40,8 @@ struct btmtk_wmt {
++ 
++ 	struct sk_buff_head txq;
++ 	struct work_struct tx_work;
+++
+++	bool resetting;		/* whole chip reset in progress */
++ };
++ 
++ /* The STP RX hook and the WMT callback carry no context */
++@@ -124,6 +126,12 @@ static void btmtk_wmt_tx_work(struct work_struct *work)
++ 	INT32 ret;
++ 
++ 	while ((skb = skb_dequeue(&bw->txq))) {
+++		/* Nobody is listening, the core starts over after the reset */
+++		if (READ_ONCE(bw->resetting)) {
+++			kfree_skb(skb);
+++			continue;
+++		}
+++
++ 		/* STP carries H4: packet type indicator, then the packet */
++ 		memcpy(skb_push(skb, 1), &hci_skb_pkt_type(skb), 1);
++ 
++@@ -264,10 +272,24 @@ static void btmtk_wmt_msg_cb(ENUM_WMTDRV_TYPE_T src, ENUM_WMTDRV_TYPE_T dst,
++ 	if (!bw || type != WMTMSG_TYPE_RESET || !buf || sz < sizeof(rst))
++ 		return;
++ 
+++	/*
+++	 * WMT turns every function off for the reset and refuses to turn them
+++	 * on until it has finished, so only then let the core close and reopen
+++	 * the device.
+++	 */
++ 	memcpy(&rst, buf, sizeof(rst));
++-	if (rst == WMTRSTMSG_RESET_START) {
+++	switch (rst) {
+++	case WMTRSTMSG_RESET_START:
++ 		bt_dev_warn(bw->hdev, "WMT whole-chip reset");
+++		WRITE_ONCE(bw->resetting, true);
+++		break;
+++	case WMTRSTMSG_RESET_END:
+++	case WMTRSTMSG_RESET_END_FAIL:
+++		WRITE_ONCE(bw->resetting, false);
++ 		hci_reset_dev(bw->hdev);
+++		break;
+++	default:
+++		break;
++ 	}
++ }
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch
+new file mode 100644
+index 0000000000..c4af122ecf
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch
+@@ -0,0 +1,127 @@
++From 23b46e6121c8f7172fc5ae68e986bd952f10e3f0 Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 16:52:53 +0800
++Subject: [PATCH 269/270] wifi: gen4m: stop an AP on wlan0 when Wi-Fi goes away
++
++wlan0 stays registered when the Wi-Fi function is turned off or the chip
++is reset, and the driver starts again with wlan0 as a station. If a
++hotspot was running, cfg80211 and wpa_supplicant went on treating it as
++an AP: after a chip reset neither the hotspot nor a normal connection
++could be started until a reboot, and restarting the Wi-Fi service with a
++running hotspot crashed the phone.
++
++Close the interface, so that cfg80211 stops the AP and wpa_supplicant
++learns about it, and give wlan0 its station role back. Do this before
++the driver shuts down, or after a chip reset once it runs again. The
++role is already gone then, so stop_ap has to succeed without one, or
++cfg80211 keeps the AP state.
++
++Upstream sources searched: mainline has no gen4m driver. mac80211 also
++closes the interfaces when it cannot restore them after a restart
++(cfg80211_shutdown_all_interfaces()). The vendor node only turns off its
++separate SoftAP interface in wifi_reset_start(), which Linux user space
++does not use.
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ .../wlan/gen4m/os/linux/gl_init.c             | 34 +++++++++++++++++++
++ .../wlan/gen4m/os/linux/gl_p2p_cfg80211.c     |  5 ++-
++ .../wlan/gen4m/os/linux/include/gl_cfg80211.h |  6 ++++
++ 3 files changed, 44 insertions(+), 1 deletion(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++index b097b804cff..9fbdeaac7d9 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++@@ -4438,6 +4438,35 @@ int32_t wlanOnWhenProbeSuccess(struct GLUE_INFO *prGlueInfo,
++ 	return 0;
++ }
++ 
+++/*
+++ * wlan0 outlives the Wi-Fi function and the driver always starts again with
+++ * wlan0 as a station. If it is an AP, let cfg80211 stop the AP by closing the
+++ * interface, and make it a station again. Leave it closed, as mac80211 does
+++ * when it cannot restore an interface: wpa_supplicant ignores the event if the
+++ * interface is up again by the time it looks.
+++ */
+++static void wlanResetApToSta(struct GLUE_INFO *prGlueInfo)
+++{
+++	struct net_device *prDev = gprWdev[0] ? gprWdev[0]->netdev : NULL;
+++
+++	if (!prDev)
+++		return;
+++
+++	rtnl_lock();
+++	if (prDev->ieee80211_ptr->iftype == NL80211_IFTYPE_AP) {
+++		dev_close(prDev);
+++
+++		wiphy_lock(prDev->ieee80211_ptr->wiphy);
+++		/* The role is already gone after a chip reset */
+++		mtk_uninit_ap_role(prGlueInfo, prDev);
+++		((struct NETDEV_PRIVATE_GLUE_INFO *)
+++			netdev_priv(prDev))->ucBssIdx = AIS_DEFAULT_INDEX;
+++		mtk_init_sta_role(prGlueInfo->prAdapter, prDev);
+++		wiphy_unlock(prDev->ieee80211_ptr->wiphy);
+++	}
+++	rtnl_unlock();
+++}
+++
++ void wlanOffStopWlanThreads(IN struct GLUE_INFO *prGlueInfo)
++ {
++ 	DBGLOG(INIT, TRACE, "start.\n");
++@@ -4696,6 +4725,7 @@ static int32_t wlanOnAtReset(void)
++ 
++ 	if (rStatus == WLAN_STATUS_SUCCESS) {
++ 		wlanOnWhenProbeSuccess(prGlueInfo, prAdapter, TRUE);
+++		wlanResetApToSta(prGlueInfo);
++ 		DBGLOG(INIT, INFO, "reset success\n");
++ 
++ 		/* Send disconnect */
++@@ -5150,6 +5180,10 @@ static void wlanRemove(void)
++ 	wlanServiceExit(prGlueInfo);
++ #endif
++ 
+++	/* The AP can only be stopped while the driver still works */
+++	if (prGlueInfo->u4ReadyFlag && !fgSimplifyResetFlow)
+++		wlanResetApToSta(prGlueInfo);
+++
++ 	/* to avoid that wpa_supplicant/hostapd triogger new cfg80211 command */
++ 	prGlueInfo->u4ReadyFlag = 0;
++ #if CFG_MTK_ANDROID_WMT
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c
++index b1196b022fa..d79167189ec 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c
++@@ -2201,8 +2201,11 @@ int mtk_p2p_cfg80211_stop_ap(struct wiphy *wiphy, struct net_device *dev)
++ 		}
++ #endif
++ 
++-		if (mtk_Netdev_To_RoleIdx(prGlueInfo, dev, &ucRoleIdx) < 0)
+++		if (mtk_Netdev_To_RoleIdx(prGlueInfo, dev, &ucRoleIdx) < 0) {
+++			/* The AP went away with a chip reset */
+++			i4Rslt = 0;
++ 			break;
+++		}
++ 
++ 		prP2pStopApMsg = cnmMemAlloc(prGlueInfo->prAdapter,
++ 			RAM_TYPE_MSG, sizeof(struct MSG_P2P_STOP_AP));
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
++index c49c12cc35f..b558006ca40 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
++@@ -870,6 +870,12 @@ int mtk_cfg80211_external_auth(struct wiphy *wiphy, struct net_device *dev,
++ 			       struct cfg80211_external_auth_params *params);
++ #endif
++ 
+++int mtk_init_sta_role(struct ADAPTER *prAdapter,
+++		      struct net_device *ndev);
+++
+++int mtk_uninit_ap_role(struct GLUE_INFO *prGlueInfo,
+++		       struct net_device *ndev);
+++
++ int mtk_IsP2PNetDevice(struct GLUE_INFO *prGlueInfo,
++ 			  struct net_device *ndev);
++ 
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch b/device/testing/linux-postmarketos-mediatek-mt6785/0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch
+new file mode 100644
+index 0000000000..62e3804699
+--- /dev/null
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch
+@@ -0,0 +1,95 @@
++From 9e8c8e08f65202a6f489ea1bd9fb8b7fe928415a Mon Sep 17 00:00:00 2001
++From: begonia-dev <dev@redmi-nura>
++Date: Wed, 23 Dec 2026 16:52:54 +0800
++Subject: [PATCH 270/270] wifi: gen4m: keep wlan0's address and queues when
++ Wi-Fi starts again
++
++After restarting the Wi-Fi service the first 4-way handshake always
++failed and it took about 17 s to connect. There were two reasons, both
++because wlan0 stays registered and up:
++
++- wlanNetCreate() stops the TX queues, and only ndo_open starts them,
++  which does not run again. The reply to the first handshake message was
++  never sent.
++
++- The driver put the permanent MAC address back without telling anyone.
++  NetworkManager had set another one, and wpa_supplicant kept using it
++  to derive the keys.
++
++Start the queues if the interface is up, and keep the address of a
++registered interface and hand it to the driver instead.
++
++It now takes about 2 s to connect again.
++
++Upstream sources searched: mainline has no gen4m driver; mac80211
++likewise keeps the interface address over a restart and passes it to the
++driver again in ieee80211_reconfig().
++
++Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
++---
++ .../wlan/gen4m/os/linux/gl_init.c             | 25 +++++++++++++++++--
++ .../connectivity/wlan/gen4m/os/linux/gl_kal.c |  4 +++
++ 2 files changed, 27 insertions(+), 2 deletions(-)
++
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++index 9fbdeaac7d9..b6de446ab9a 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++@@ -2170,8 +2170,17 @@ static int32_t wlanNetRegister(struct wireless_dev *prWdev)
++ 				     u4Idx,
++ 				     (void *)gprWdev[u4Idx]->netdev);
++ #if CFG_SUPPORT_PERSIST_NETDEV
++-			if (gprNetdev[u4Idx]->reg_state == NETREG_REGISTERED)
+++			if (gprNetdev[u4Idx]->reg_state == NETREG_REGISTERED) {
+++				/*
+++				 * wlanNetCreate() stopped the queues. If the
+++				 * interface stayed up, wlanOpen() does not run
+++				 * again to start them.
+++				 */
+++				if (netif_running(gprNetdev[u4Idx]))
+++					netif_tx_start_all_queues(
+++						gprNetdev[u4Idx]);
++ 				continue;
+++			}
++ #endif
++ 			if (register_netdev(gprWdev[u4Idx]->netdev)
++ 				< 0) {
++@@ -4181,7 +4190,19 @@ static int32_t wlanOnPreNetRegister(struct GLUE_INFO *prGlueInfo,
++ 	rlmDomainSendInfoToFirmware(prAdapter);
++ 
++ 	/* set MAC address */
++-	if (!bAtResetFlow) {
+++	if (prGlueInfo->prDevHandler->reg_state == NETREG_REGISTERED) {
+++		/*
+++		 * wlan0 was there before, so user space may have set its
+++		 * address and still uses it, for example to derive keys. Keep
+++		 * it and tell the driver, which starts with the permanent one.
+++		 */
+++		struct BSS_INFO *prAisBssInfo =
+++			aisGetAisBssInfo(prAdapter, AIS_DEFAULT_INDEX);
+++
+++		if (prAisBssInfo)
+++			COPY_MAC_ADDR(prAisBssInfo->aucOwnMacAddr,
+++				      prGlueInfo->prDevHandler->dev_addr);
+++	} else if (!bAtResetFlow) {
++ 		uint32_t rStatus = WLAN_STATUS_FAILURE;
++ 		struct sockaddr MacAddr;
++ 		uint32_t u4SetInfoLen = 0;
++diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
++index e92cde118ea..e897501236b 100644
++--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
+++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_kal.c
++@@ -745,6 +745,10 @@ void kalUpdateMACAddress(IN struct GLUE_INFO *prGlueInfo,
++ 			prGlueInfo->prDevHandler->dev_addr,
++ 			MAC2STR(pucMacAddr));
++ 
+++	/* User space may have set another one, see wlanOnPreNetRegister() */
+++	if (prGlueInfo->prDevHandler->reg_state == NETREG_REGISTERED)
+++		return;
+++
++ 	if (UNEQUAL_MAC_ADDR(prGlueInfo->prDevHandler->dev_addr,
++ 			     pucMacAddr))
++ 		/* mainline 6.x: dev_addr is const + hw_addr-list tracked */
++-- 
++2.43.0
++
+diff --git a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+index 6a3fef9f42..d0dfe6cc25 100644
+--- a/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
++++ b/device/testing/linux-postmarketos-mediatek-mt6785/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
+ _flavor="postmarketos-mediatek-mt6785"
+ pkgname=linux-$_flavor
+ pkgver=7.4
+-pkgrel=6
++pkgrel=7
+ pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
+ arch="aarch64"
+ _carch="arm64"
+@@ -312,6 +312,11 @@ source="
+ 	0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
+ 	0264-wifi-gen4m-schedule-NAPI-so-that-GRO-packets-are-not.patch
+ 	0265-wifi-gen4m-remove-the-group-keys-from-the-firmware-w.patch
++	0266-misc-mediatek-connectivity-turn-Wi-Fi-on-again-after.patch
++	0267-wifi-gen4m-do-not-reconnect-by-itself-after-a-chip-r.patch
++	0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch
++	0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch
++	0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch
+ "
+ builddir="$srcdir/linux-$_kver"
+ 
+@@ -613,4 +618,9 @@ f5fdc46da2caf81fca348453e0f49be8d0ff4abc08c6afde1e5f735db6b17e7b2848c91c7d39a273
+ 5c4a3fa241d2fa7c2e54887e4eea4dc20c54c89489fb095638587e14d1a5a836429b0960783bea5858f3b0a5ccdadbdcbbc4b7a10b7ccc500d600d7bc8e1704e  0263-wifi-gen4m-use-cfg80211-s-world-rules-as-the-default.patch
+ a16ff09a19bf204437d1b3d516b7cbd9e94e62c9e5d1aedd2a27142696236aea58e84570dc92312b833ad723bc4f6395a40bd63832f76b0c0102ecd2b8d6361d  0264-wifi-gen4m-schedule-NAPI-so-that-GRO-packets-are-not.patch
+ 12ba51c93bc1636c14ce321b2ef51b55c127bb34f54d4b3725e75cea9ec6211ccaffabe005d47ac4f5349068a33fe43c26b4cc1808ee25d2737259b16d484291  0265-wifi-gen4m-remove-the-group-keys-from-the-firmware-w.patch
++54ebce4264e4444ff9ed20655b3adc8a98cbc4ac5336e7711c8ea84552939781d685ebd0324959d2c5fcb023b8636e30eda1a1f990ae6b9dd423a454055e8689  0266-misc-mediatek-connectivity-turn-Wi-Fi-on-again-after.patch
++13c1c3fbfa93564944c6cd1280f47b69aa6d798faf2c115fc03579bcdf7f9bd9ccdd3f2ab125e837c3ad2cd33154d4d673141b2f136d5e03c5cba74ada2a7626  0267-wifi-gen4m-do-not-reconnect-by-itself-after-a-chip-r.patch
++7b9d971d8db6db568105ea1e74530a10fbe25235ff4b3970459def5da76df6c558175b77ac0f7a749291a3e4fd7b9fa4755c9ccead12def2903ec7d7ae835f75  0268-Bluetooth-btmtk_wmt-reset-the-HCI-device-once-the-ch.patch
++93cb6e3b8288ad2094d66b45afce7105762e15fd074f37b7eb2864568a8bcac76e5c6f91b91eb7e83f5df87b78b112a1bab21b518c5955c512ab88be2e547190  0269-wifi-gen4m-stop-an-AP-on-wlan0-when-Wi-Fi-goes-away.patch
++886296aafac194b7122982e51a249cffa1d5a98b6b5d12abab5bf1ed1ad14a5e872f3785caa35896ed9aed47f99cf5f6457e30f40a7613c078aa646697ae4370  0270-wifi-gen4m-keep-wlan0-s-address-and-queues-when-Wi-F.patch
+ "
+-- 
+2.54.0 (Apple Git-157)
+

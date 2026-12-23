@@ -1,0 +1,49 @@
+From cf10e9acd840e03d262f27181a479ad88476ebdf Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 16:37:47 +0800
+Subject: [PATCH 267/270] wifi: gen4m: do not reconnect by itself after a chip
+ reset
+
+If the chip was reset while wlan0 was not connected, gen4m joined the
+last network on its own as soon as it was back. cfg80211 had not asked
+for that connection and no longer had an entry for the BSS, so it
+warned in __cfg80211_connect_result(), and wpa_supplicant
+disconnected again.
+
+The driver tells the host that the connection is gone after a reset, and
+the host decides whether to connect again. Treat the reset like a
+disconnect requested by the host and do not queue a reconnect. In the
+other cases aisFsmDisconnect() drops that request when the driver was
+connected, but after a reset its state has just been initialized.
+
+Upstream sources searched: mainline has no gen4m driver; with cfg80211
+the connection is up to user space. Searching public gen4m trees for
+the reset reason found no handling of it in ais_fsm.c.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c  | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c
+index 0593399f6d3..24f3f8206fc 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/mgmt/ais_fsm.c
+@@ -2530,7 +2530,13 @@ void aisFsmRunEventAbort(IN struct ADAPTER *prAdapter,
+ 	/* end Support AP Selection */
+ 
+ 	aisFsmClearRequest(prAdapter, AIS_REQUEST_RECONNECT, ucBssIndex);
+-	if (ucReasonOfDisconnect != DISCONNECT_REASON_CODE_LOCALLY) {
++	/*
++	 * After a chip reset the host is told that the connection is gone and
++	 * decides itself whether to connect again. Connecting from here would
++	 * report a connection that nobody asked cfg80211 for.
++	 */
++	if (ucReasonOfDisconnect != DISCONNECT_REASON_CODE_LOCALLY &&
++	    ucReasonOfDisconnect != DISCONNECT_REASON_CODE_CHIPRESET) {
+ 		aisFsmInsertRequestToHead(prAdapter,
+ 			AIS_REQUEST_RECONNECT, ucBssIndex);
+ 	}
+-- 
+2.43.0
+

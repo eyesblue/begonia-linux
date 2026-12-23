@@ -8,8 +8,8 @@
 
 | 功能 | 狀態 | 相關補丁／套件 | 最後驗證 |
 | --- | --- | --- | --- |
-| 目前 kernel | ✅ 可用 | 7.4-r4（實機與發布版 v0.2.0） | 2026-12-22 |
-| 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r41（v0.2.0） | 2026-12-22 |
+| 目前 kernel | ✅ 可用 | 7.4-r9（實機與發布版 v0.2.1） | 2026-12-23 |
+| 目前 device | ✅ 可用 | `device-xiaomi-begonia` 7-r42（v0.2.1） | 2026-12-23 |
 | 韌體 | ✅ 可用 | `firmware-xiaomi-begonia` 20260618-r1 | 2026-12-08（r1 內容紀錄缺漏） |
 | 其他 | ✅ 可用 | buffybox 3.6.0-r2、postmarketos-ui-buffyboard 4-r2、networkmanager r3、temp/pulseaudio 999917.0-r0（pmaports fork 版號；temp/onboard 已移除，改用 Alpine 1.4.4.6-r0） | 2026-12-11 |
 
@@ -219,6 +219,13 @@
 | 12-22 | linux-postmarketos-mediatek-mt6785 | 7.4-r3、7.4-r4 | NetworkManager 熱點（0258～0262：wlan0 轉 AP、PSK-SHA256、SAE 交給 hostapd、RSN／RSNXE）；預設法規改用 world 規則（0263） | [docs/39](../39-NetworkManager熱點-2026-12-22.md) |
 | 12-22 | device-xiaomi-begonia | 7-r41 | `-systemd` 子套件：熱點 DNS 由 systemd-resolved 回答（同 device-asus-z01r） | [docs/39](../39-NetworkManager熱點-2026-12-22.md) |
 | 12-22 | （發布） | v0.2.0 | 預製映像（kernel 7.4-r4、device 7-r41）。CSOT 刷測：rootfs 擴展到 50.2G、無失敗服務、Wi-Fi、熱點第 11 頻道、第二次開機正常 | [docs/39](../39-NetworkManager熱點-2026-12-22.md) |
+| 12-23 | linux-postmarketos-mediatek-mt6785 | 7.4-r5 | gen4m 收包卡住十幾秒：GRO 改由 NAPI 排程送出（0264） | [docs/39](../39-NetworkManager熱點-2026-12-22.md) |
+| 12-23 | linux-postmarketos-mediatek-mt6785 | 7.4-r6 | 關熱點時移除韌體裡的群組金鑰，修正之後 Wi-Fi 只剩約 1/9 速度（0265） | [docs/39](../39-NetworkManager熱點-2026-12-22.md) |
+| 12-23 | linux-postmarketos-mediatek-mt6785 | 7.4-r7 | 晶片重設後 Wi-Fi／藍牙自動恢復；熱點中重啟 Wi-Fi 服務不再當機（0266～0270） | [docs/41](../41-自改驅動收尾檢查-2026-12-23.md) |
+| 12-23 | linux-postmarketos-mediatek-mt6785 | 7.4-r8 | Type-C 晶片重設後恢復警示遮罩、TCPC 中斷改低準位觸發；背光與 WMT 溫度鎖的潛在錯誤（0271～0274） | [docs/42](../42-除錯版核心檢查-2026-12-23.md) |
+| 12-23 | device-xiaomi-begonia | 7-r42 | 快速開關熱點不再讓 systemd-resolved 超過啟動次數限制 | [docs/42](../42-除錯版核心檢查-2026-12-23.md) |
+| 12-23 | linux-postmarketos-mediatek-mt6785 | 7.4-r9 | 觸控隨面板停止時一律斷電（0275）；藍牙遇 STP 忙碌改為重送（0276） | [docs/42](../42-除錯版核心檢查-2026-12-23.md) |
+| 12-23 | （發布） | v0.2.1 | 修正版，預製映像（kernel 7.4-r9、device 7-r42）。CSOT 刷測：rootfs 擴展到 50.1G、無失敗服務、Wi-Fi、熱點與 DNS、重開 2 次正常 | [docs/42](../42-除錯版核心檢查-2026-12-23.md) |
 
 ## 試過但不採用的做法
 

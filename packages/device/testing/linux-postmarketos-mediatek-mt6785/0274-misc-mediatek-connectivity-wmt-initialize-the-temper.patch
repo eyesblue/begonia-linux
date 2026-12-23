@@ -1,0 +1,43 @@
+From ad0598766e859c84c7f1df17b5ede5bb69dd515b Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 20:24:44 +0800
+Subject: [PATCH 274/274] misc: mediatek: connectivity: wmt: initialize the
+ temperature lock statically
+
+The thermal zone is registered, and its temperature read, before WMT_init()
+initializes g_temp_query_spinlock. DEBUG_SPINLOCK reports a bad magic and
+turns lockdep off. Harmless otherwise, as an all-zero lock is unlocked.
+
+Upstream searched: mainline has no WMT driver; this is the vendor code.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../mediatek/connectivity/common/common_main/linux/wmt_dev.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
+index 4c505e6714a..15d110c5d44 100644
+--- a/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
++++ b/drivers/misc/mediatek/connectivity/common/common_main/linux/wmt_dev.c
+@@ -184,7 +184,9 @@ static atomic_t g_es_lr_flag_for_blank = ATOMIC_INIT(0); /* for ctrl blank flag
+ static atomic_t g_late_pwr_on_for_blank = ATOMIC_INIT(0); /* PwrOnOff Late flag */
+ 
+ /* Prevent race condition when wmt_dev_tm_temp_query is called concurrently */
+-static OSAL_UNSLEEPABLE_LOCK g_temp_query_spinlock;
++static OSAL_UNSLEEPABLE_LOCK g_temp_query_spinlock = {
++	.lock = __SPIN_LOCK_UNLOCKED(g_temp_query_spinlock.lock),
++};
+ 
+ #ifdef CONFIG_EARLYSUSPEND
+ static VOID wmt_dev_early_suspend(struct early_suspend *h)
+@@ -1722,7 +1724,6 @@ static INT32 WMT_init(VOID)
+ 	/* begonia: COMBO/SDIO hif transport removed — SoC path only */
+ 
+ 	WMT_DBG_FUNC("wmt_dev register thermal cb\n");
+-	osal_unsleepable_lock_init(&g_temp_query_spinlock);
+ 	wmt_lib_register_thermal_ctrl_cb(wmt_dev_tm_temp_query);
+ 	wmt_lib_register_trigger_assert_cb(wmt_lib_trigger_assert);
+ 
+-- 
+2.43.0
+
