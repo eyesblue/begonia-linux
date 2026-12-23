@@ -3,7 +3,7 @@ maintainer="Dinolek <git@dinolek.me>"
 _flavor="postmarketos-mediatek-mt6785"
 pkgname=linux-$_flavor
 pkgver=7.4
-pkgrel=8
+pkgrel=9
 pkgdesc="Linux mainline with the MT6785 (mt6785-mainline) patches"
 arch="aarch64"
 _carch="arm64"
@@ -321,6 +321,8 @@ source="
 	0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
 	0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
 	0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
+	0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch
+	0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch
 "
 builddir="$srcdir/linux-$_kver"
 
@@ -631,4 +633,6 @@ d466fff7e50adfbb86e78178ca22fe00753c354ecb83dab79031146e164f7e366553a41fae308bc9
 e76f6cdfca8d7d3a874bb11cc47ed80d8b671b85dc27bd1130292bc56892cea2c00097ef01f8bf95ddb1238ccf967a5efdfc6f5b42375914a1e3d9e65e98b308  0272-usb-typec-tcpci_mt6360-restore-the-alert-mask-when-t.patch
 b84a7fd5a9d818b901f457fd1bdd73b5320c2dbcaf798a99b894b58d4182582707ce5847b2d22827b617761b8840b64daf1b1ef5783872d29e01cd4be062f36a  0273-backlight-lm36274-return-when-the-backlight-cannot-b.patch
 80bbbd1169426f4d52900dea9c947f00fafcab616f85bfd4194ae10bd3099781a2c0c08faa9f706bc4aefb98fabb862aa5c6d407ef70f85ab26bf2b91ca6f348  0274-misc-mediatek-connectivity-wmt-initialize-the-temper.patch
+d70ac379062eeea49b14cbf69444f2d00b03a624fa11e6386932d85afc118385f776614a9d91e3a4accc736bdf399daf47ac8825f74176f295c88ab20393309d  0275-Input-novatek-nvt-ts-stop-the-controller-whenever-th.patch
+49818de199b80ab221be9541bfc811dec1537055e36aeac69608de1de4b930cfb6776e22887dc0cae5fc5440ddcc4875fe21ac0698bc97c330ded5f5f134d86a  0276-misc-mediatek-connectivity-bt-send-a-packet-again-wh.patch
 "
