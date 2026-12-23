@@ -39,10 +39,19 @@ struct btmtk_wmt {
 	struct sk_buff *rx_skb;
 
 	struct sk_buff_head txq;
-	struct work_struct tx_work;
+	struct delayed_work tx_work;
+	unsigned int tx_retries;	/* of the packet at the head of txq */
 
 	bool resetting;		/* whole chip reset in progress */
 };
+
+/*
+ * STP takes no packet while its window of unacknowledged frames is full, and
+ * does not tell when there is room again. Try for as long as the HCI core
+ * waits for a command before giving the packet up.
+ */
+#define BTMTK_WMT_TX_RETRY_MS	5
+#define BTMTK_WMT_TX_RETRIES	(2000 / BTMTK_WMT_TX_RETRY_MS)
 
 /* The STP RX hook and the WMT callback carry no context */
 static struct btmtk_wmt *btmtk_wmt;
@@ -121,7 +130,8 @@ static void btmtk_wmt_rx(const PUINT8 data, INT32 size)
 
 static void btmtk_wmt_tx_work(struct work_struct *work)
 {
-	struct btmtk_wmt *bw = container_of(work, struct btmtk_wmt, tx_work);
+	struct btmtk_wmt *bw = container_of(to_delayed_work(work),
+					    struct btmtk_wmt, tx_work);
 	struct sk_buff *skb;
 	INT32 ret;
 
@@ -136,6 +146,15 @@ static void btmtk_wmt_tx_work(struct work_struct *work)
 		memcpy(skb_push(skb, 1), &hci_skb_pkt_type(skb), 1);
 
 		ret = mtk_wcn_stp_send_data(skb->data, skb->len, BT_TASK_INDX);
+		if (!ret && bw->tx_retries < BTMTK_WMT_TX_RETRIES) {
+			bw->tx_retries++;
+			skb_pull(skb, 1);
+			skb_queue_head(&bw->txq, skb);
+			schedule_delayed_work(&bw->tx_work,
+					      msecs_to_jiffies(BTMTK_WMT_TX_RETRY_MS));
+			return;
+		}
+		bw->tx_retries = 0;
 		if (ret <= 0) {
 			bt_dev_err_ratelimited(bw->hdev, "STP send failed (%d)", ret);
 			bw->hdev->stat.err_tx++;
@@ -167,8 +186,9 @@ static int btmtk_wmt_close(struct hci_dev *hdev)
 	mtk_wcn_stp_set_bluez(MTK_WCN_BOOL_FALSE);
 	mtk_wcn_stp_register_if_rx(NULL);
 
-	cancel_work_sync(&bw->tx_work);
+	cancel_delayed_work_sync(&bw->tx_work);
 	skb_queue_purge(&bw->txq);
+	bw->tx_retries = 0;
 
 	spin_lock_irqsave(&bw->rx_lock, flags);
 	kfree_skb(bw->rx_skb);
@@ -209,7 +229,7 @@ static int btmtk_wmt_send(struct hci_dev *hdev, struct sk_buff *skb)
 	}
 
 	skb_queue_tail(&bw->txq, skb);
-	schedule_work(&bw->tx_work);
+	schedule_delayed_work(&bw->tx_work, 0);
 	return 0;
 }
 
@@ -313,7 +333,7 @@ static int __init btmtk_wmt_init(void)
 	bw->hu.hdev = hdev;
 	spin_lock_init(&bw->rx_lock);
 	skb_queue_head_init(&bw->txq);
-	INIT_WORK(&bw->tx_work, btmtk_wmt_tx_work);
+	INIT_DELAYED_WORK(&bw->tx_work, btmtk_wmt_tx_work);
 
 	hdev->bus = HCI_UART;
 	hci_set_drvdata(hdev, bw);
