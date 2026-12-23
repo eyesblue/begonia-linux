@@ -112,6 +112,12 @@ sh ~/release-tools/build-apk-repo.sh ~/nura/pmaports ~/release/apk     # VM
 - **libva-v4l2_request**：跟 masterxq 的 `lisbon` 分支；更新時改 `_commit` 與日期。它需要 `temp/mesa` 的修正（未修的 Mesa 在 mpv 零複製時會崩潰），兩者要一起發布。
 - **上游**：修正同時送上游（PulseAudio、Alpine aports、pmaports、buffybox）。上游發布後移除 fork，並在 Release 說明提醒使用者執行一次 `sudo apk upgrade -a`，把 `9999` 前綴的舊版換回官方版。
 
+#### 刷測注意（2026-12-23）
+
+- **同時接兩支手機時**：動手前核對機型（`/proc/device-tree/model` 為 MT6785）與 `/proc/cmdline` 的 `androidboot.serialno`；fastboot 指令一律加 `-s <序號>`，並先看 `getvar product` 是不是 `begonia`。兩支手機的 USB 網路都是 172.16.42.1，改走 Wi-Fi 並嚴格核對主機金鑰。
+- **`boot` 與 rootfs 必須出自同一次建置**：`boot.img` 裡寫了檔案系統的 UUID，不同次建置混用會停在 initramfs 的救援 shell（USB 序列埠可登入，`/dev/cu.usbmodem*`）。以 `SHA256SUMS` 對照 GitHub 上的雜湊，不要只看資料夾名稱。
+- 發布後，從上一個發布版實際執行一次 `apk update`、`apk upgrade` 並重開。
+
 ### 6. 建立 GitHub Release（Mac）
 
 ```sh
