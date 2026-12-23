@@ -1123,6 +1123,34 @@ p2pFuncTxMgmtFrame(IN struct ADAPTER *prAdapter,
 	return rWlanStatus;
 }				/* p2pFuncTxMgmtFrame */
 
+/*
+ * cfg80211 leaves it to the driver to drop the group keys when an AP stops:
+ * hostapd does not delete them. nicDeactivateNetwork() only forgets the
+ * driver's own record of the WTBL entry. The firmware kept the keys in it,
+ * and the next network to be given the entry inherited them.
+ */
+static void p2pFuncRemoveGroupKeys(IN struct ADAPTER *prAdapter,
+		IN struct BSS_INFO *prBssInfo)
+{
+	struct CMD_802_11_KEY rCmdKey;
+	uint8_t i;
+
+	for (i = 0; i < MAX_KEY_NUM; i++) {
+		if (!prBssInfo->ucBMCWlanIndexSUsed[i])
+			continue;
+
+		kalMemZero(&rCmdKey, sizeof(rCmdKey));
+		rCmdKey.ucAddRemove = 0;	/* Remove */
+		rCmdKey.ucBssIdx = prBssInfo->ucBssIndex;
+		rCmdKey.ucKeyId = i;
+		rCmdKey.ucWlanIndex = prBssInfo->ucBMCWlanIndexS[i];
+
+		wlanSendSetQueryCmd(prAdapter, CMD_ID_ADD_REMOVE_KEY,
+			TRUE, FALSE, FALSE, NULL, NULL,
+			sizeof(rCmdKey), (uint8_t *)&rCmdKey, NULL, 0);
+	}
+}
+
 void p2pFuncStopComplete(IN struct ADAPTER *prAdapter,
 		IN struct BSS_INFO *prP2pBssInfo)
 {
@@ -1137,6 +1165,9 @@ void p2pFuncStopComplete(IN struct ADAPTER *prAdapter,
 		nicPmIndicateBssAbort(prAdapter, prP2pBssInfo->ucBssIndex);
 		/* Reset RLM related field of BSSINFO. */
 		rlmBssAborted(prAdapter, prP2pBssInfo);
+
+		if (prP2pBssInfo->eCurrentOPMode == OP_MODE_ACCESS_POINT)
+			p2pFuncRemoveGroupKeys(prAdapter, prP2pBssInfo);
 
 		UNSET_NET_ACTIVE(prAdapter, prP2pBssInfo->ucBssIndex);
 		nicDeactivateNetwork(prAdapter, prP2pBssInfo->ucBssIndex);
