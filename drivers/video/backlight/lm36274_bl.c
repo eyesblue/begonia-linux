@@ -318,15 +318,18 @@ static int lm36274_probe(struct platform_device *pdev)
 	chip->bl_dev = devm_backlight_device_register(&pdev->dev, pdev->name,
 						      &pdev->dev, chip,
 						      &lm36274_bl_ops, &props);
-	if (IS_ERR(chip->bl_dev))
+	if (IS_ERR(chip->bl_dev)) {
 		dev_err(chip->dev,
 			"Failed to register backlight for node %pfw\n",
 			init_data.fwnode);
+		fwnode_handle_put(init_data.fwnode);
+		return PTR_ERR(chip->bl_dev);
+	}
 
 	fwnode_handle_put(init_data.fwnode);
 	backlight_update_status(chip->bl_dev);
 
-	return ret;
+	return 0;
 }
 
 static const struct of_device_id of_lm36274_leds_match[] = {
