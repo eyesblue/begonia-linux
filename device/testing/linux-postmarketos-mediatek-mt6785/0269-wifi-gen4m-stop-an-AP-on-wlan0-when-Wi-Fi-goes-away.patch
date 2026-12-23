@@ -1,0 +1,127 @@
+From 23b46e6121c8f7172fc5ae68e986bd952f10e3f0 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 16:52:53 +0800
+Subject: [PATCH 269/270] wifi: gen4m: stop an AP on wlan0 when Wi-Fi goes away
+
+wlan0 stays registered when the Wi-Fi function is turned off or the chip
+is reset, and the driver starts again with wlan0 as a station. If a
+hotspot was running, cfg80211 and wpa_supplicant went on treating it as
+an AP: after a chip reset neither the hotspot nor a normal connection
+could be started until a reboot, and restarting the Wi-Fi service with a
+running hotspot crashed the phone.
+
+Close the interface, so that cfg80211 stops the AP and wpa_supplicant
+learns about it, and give wlan0 its station role back. Do this before
+the driver shuts down, or after a chip reset once it runs again. The
+role is already gone then, so stop_ap has to succeed without one, or
+cfg80211 keeps the AP state.
+
+Upstream sources searched: mainline has no gen4m driver. mac80211 also
+closes the interfaces when it cannot restore them after a restart
+(cfg80211_shutdown_all_interfaces()). The vendor node only turns off its
+separate SoftAP interface in wifi_reset_start(), which Linux user space
+does not use.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../wlan/gen4m/os/linux/gl_init.c             | 34 +++++++++++++++++++
+ .../wlan/gen4m/os/linux/gl_p2p_cfg80211.c     |  5 ++-
+ .../wlan/gen4m/os/linux/include/gl_cfg80211.h |  6 ++++
+ 3 files changed, 44 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+index b097b804cff..9fbdeaac7d9 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_init.c
+@@ -4438,6 +4438,35 @@ int32_t wlanOnWhenProbeSuccess(struct GLUE_INFO *prGlueInfo,
+ 	return 0;
+ }
+ 
++/*
++ * wlan0 outlives the Wi-Fi function and the driver always starts again with
++ * wlan0 as a station. If it is an AP, let cfg80211 stop the AP by closing the
++ * interface, and make it a station again. Leave it closed, as mac80211 does
++ * when it cannot restore an interface: wpa_supplicant ignores the event if the
++ * interface is up again by the time it looks.
++ */
++static void wlanResetApToSta(struct GLUE_INFO *prGlueInfo)
++{
++	struct net_device *prDev = gprWdev[0] ? gprWdev[0]->netdev : NULL;
++
++	if (!prDev)
++		return;
++
++	rtnl_lock();
++	if (prDev->ieee80211_ptr->iftype == NL80211_IFTYPE_AP) {
++		dev_close(prDev);
++
++		wiphy_lock(prDev->ieee80211_ptr->wiphy);
++		/* The role is already gone after a chip reset */
++		mtk_uninit_ap_role(prGlueInfo, prDev);
++		((struct NETDEV_PRIVATE_GLUE_INFO *)
++			netdev_priv(prDev))->ucBssIdx = AIS_DEFAULT_INDEX;
++		mtk_init_sta_role(prGlueInfo->prAdapter, prDev);
++		wiphy_unlock(prDev->ieee80211_ptr->wiphy);
++	}
++	rtnl_unlock();
++}
++
+ void wlanOffStopWlanThreads(IN struct GLUE_INFO *prGlueInfo)
+ {
+ 	DBGLOG(INIT, TRACE, "start.\n");
+@@ -4696,6 +4725,7 @@ static int32_t wlanOnAtReset(void)
+ 
+ 	if (rStatus == WLAN_STATUS_SUCCESS) {
+ 		wlanOnWhenProbeSuccess(prGlueInfo, prAdapter, TRUE);
++		wlanResetApToSta(prGlueInfo);
+ 		DBGLOG(INIT, INFO, "reset success\n");
+ 
+ 		/* Send disconnect */
+@@ -5150,6 +5180,10 @@ static void wlanRemove(void)
+ 	wlanServiceExit(prGlueInfo);
+ #endif
+ 
++	/* The AP can only be stopped while the driver still works */
++	if (prGlueInfo->u4ReadyFlag && !fgSimplifyResetFlow)
++		wlanResetApToSta(prGlueInfo);
++
+ 	/* to avoid that wpa_supplicant/hostapd triogger new cfg80211 command */
+ 	prGlueInfo->u4ReadyFlag = 0;
+ #if CFG_MTK_ANDROID_WMT
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c
+index b1196b022fa..d79167189ec 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/gl_p2p_cfg80211.c
+@@ -2201,8 +2201,11 @@ int mtk_p2p_cfg80211_stop_ap(struct wiphy *wiphy, struct net_device *dev)
+ 		}
+ #endif
+ 
+-		if (mtk_Netdev_To_RoleIdx(prGlueInfo, dev, &ucRoleIdx) < 0)
++		if (mtk_Netdev_To_RoleIdx(prGlueInfo, dev, &ucRoleIdx) < 0) {
++			/* The AP went away with a chip reset */
++			i4Rslt = 0;
+ 			break;
++		}
+ 
+ 		prP2pStopApMsg = cnmMemAlloc(prGlueInfo->prAdapter,
+ 			RAM_TYPE_MSG, sizeof(struct MSG_P2P_STOP_AP));
+diff --git a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
+index c49c12cc35f..b558006ca40 100644
+--- a/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
++++ b/drivers/misc/mediatek/connectivity/wlan/gen4m/os/linux/include/gl_cfg80211.h
+@@ -870,6 +870,12 @@ int mtk_cfg80211_external_auth(struct wiphy *wiphy, struct net_device *dev,
+ 			       struct cfg80211_external_auth_params *params);
+ #endif
+ 
++int mtk_init_sta_role(struct ADAPTER *prAdapter,
++		      struct net_device *ndev);
++
++int mtk_uninit_ap_role(struct GLUE_INFO *prGlueInfo,
++		       struct net_device *ndev);
++
+ int mtk_IsP2PNetDevice(struct GLUE_INFO *prGlueInfo,
+ 			  struct net_device *ndev);
+ 
+-- 
+2.43.0
+

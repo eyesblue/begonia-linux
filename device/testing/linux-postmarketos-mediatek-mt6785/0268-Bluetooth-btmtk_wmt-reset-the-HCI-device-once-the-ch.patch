@@ -1,0 +1,79 @@
+From 14050ad4bb5f6d68a7f60a1727b02452c9dace42 Mon Sep 17 00:00:00 2001
+From: begonia-dev <dev@redmi-nura>
+Date: Wed, 23 Dec 2026 16:37:48 +0800
+Subject: [PATCH 268/270] Bluetooth: btmtk_wmt: reset the HCI device once the
+ chip reset is over
+
+After a whole chip reset hci0 stayed down until it was brought up by
+hand. The driver called hci_reset_dev() when the reset started, so the
+core closed and reopened the device while WMT was still resetting the
+chip and refused to turn functions on.
+
+Only stop sending when the reset starts, and call hci_reset_dev() when
+it has ended. If the reset failed, reopening fails as well and the
+device ends up down as before.
+
+Upstream sources searched: mainline has no WMT Bluetooth driver.
+btmtksdio does the same in btmtksdio_reset(): it blocks TX while the
+reset is active and calls hci_reset_dev() after it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../misc/mediatek/connectivity/bt/btmtk_wmt.c | 24 ++++++++++++++++++-
+ 1 file changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+index 7e17b2dcc15..9d5d3ef65eb 100644
+--- a/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
++++ b/drivers/misc/mediatek/connectivity/bt/btmtk_wmt.c
+@@ -40,6 +40,8 @@ struct btmtk_wmt {
+ 
+ 	struct sk_buff_head txq;
+ 	struct work_struct tx_work;
++
++	bool resetting;		/* whole chip reset in progress */
+ };
+ 
+ /* The STP RX hook and the WMT callback carry no context */
+@@ -124,6 +126,12 @@ static void btmtk_wmt_tx_work(struct work_struct *work)
+ 	INT32 ret;
+ 
+ 	while ((skb = skb_dequeue(&bw->txq))) {
++		/* Nobody is listening, the core starts over after the reset */
++		if (READ_ONCE(bw->resetting)) {
++			kfree_skb(skb);
++			continue;
++		}
++
+ 		/* STP carries H4: packet type indicator, then the packet */
+ 		memcpy(skb_push(skb, 1), &hci_skb_pkt_type(skb), 1);
+ 
+@@ -264,10 +272,24 @@ static void btmtk_wmt_msg_cb(ENUM_WMTDRV_TYPE_T src, ENUM_WMTDRV_TYPE_T dst,
+ 	if (!bw || type != WMTMSG_TYPE_RESET || !buf || sz < sizeof(rst))
+ 		return;
+ 
++	/*
++	 * WMT turns every function off for the reset and refuses to turn them
++	 * on until it has finished, so only then let the core close and reopen
++	 * the device.
++	 */
+ 	memcpy(&rst, buf, sizeof(rst));
+-	if (rst == WMTRSTMSG_RESET_START) {
++	switch (rst) {
++	case WMTRSTMSG_RESET_START:
+ 		bt_dev_warn(bw->hdev, "WMT whole-chip reset");
++		WRITE_ONCE(bw->resetting, true);
++		break;
++	case WMTRSTMSG_RESET_END:
++	case WMTRSTMSG_RESET_END_FAIL:
++		WRITE_ONCE(bw->resetting, false);
+ 		hci_reset_dev(bw->hdev);
++		break;
++	default:
++		break;
+ 	}
+ }
+ 
+-- 
+2.43.0
+
