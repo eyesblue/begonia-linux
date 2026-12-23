@@ -40,6 +40,8 @@ struct btmtk_wmt {
 
 	struct sk_buff_head txq;
 	struct work_struct tx_work;
+
+	bool resetting;		/* whole chip reset in progress */
 };
 
 /* The STP RX hook and the WMT callback carry no context */
@@ -124,6 +126,12 @@ static void btmtk_wmt_tx_work(struct work_struct *work)
 	INT32 ret;
 
 	while ((skb = skb_dequeue(&bw->txq))) {
+		/* Nobody is listening, the core starts over after the reset */
+		if (READ_ONCE(bw->resetting)) {
+			kfree_skb(skb);
+			continue;
+		}
+
 		/* STP carries H4: packet type indicator, then the packet */
 		memcpy(skb_push(skb, 1), &hci_skb_pkt_type(skb), 1);
 
@@ -264,10 +272,24 @@ static void btmtk_wmt_msg_cb(ENUM_WMTDRV_TYPE_T src, ENUM_WMTDRV_TYPE_T dst,
 	if (!bw || type != WMTMSG_TYPE_RESET || !buf || sz < sizeof(rst))
 		return;
 
+	/*
+	 * WMT turns every function off for the reset and refuses to turn them
+	 * on until it has finished, so only then let the core close and reopen
+	 * the device.
+	 */
 	memcpy(&rst, buf, sizeof(rst));
-	if (rst == WMTRSTMSG_RESET_START) {
+	switch (rst) {
+	case WMTRSTMSG_RESET_START:
 		bt_dev_warn(bw->hdev, "WMT whole-chip reset");
+		WRITE_ONCE(bw->resetting, true);
+		break;
+	case WMTRSTMSG_RESET_END:
+	case WMTRSTMSG_RESET_END_FAIL:
+		WRITE_ONCE(bw->resetting, false);
 		hci_reset_dev(bw->hdev);
+		break;
+	default:
+		break;
 	}
 }
 
