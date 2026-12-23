@@ -685,7 +685,7 @@
 		tcpc {
 			compatible = "mediatek,mt6360-tcpc";
 
-			interrupts-extended = <&pio 7 IRQ_TYPE_EDGE_FALLING>;
+			interrupts-extended = <&pio 7 IRQ_TYPE_LEVEL_LOW>;
 			interrupt-names = "PD_IRQB";
 			vbus-supply = <&otg_vbus_regulator>;
 
