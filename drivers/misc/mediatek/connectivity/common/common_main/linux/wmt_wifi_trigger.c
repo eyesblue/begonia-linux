@@ -13,7 +13,8 @@
  * invokes the gen4m-registered wlan probe -> wlan0. Compiled INTO wmt_drv so it
  * links the export directly (no cross-module symbol-version concerns).
  *
- * It also takes the NVRAM record for gen4m (see wmt_wifi_write_nvram()).
+ * It also takes the NVRAM record for gen4m (see wmt_wifi_write_nvram()) and
+ * turns Wi-Fi on again after a whole chip reset (see wifi_reset_end()).
  *
  * RUNTIME-UNPROVEN: compile/link verified only. Validate on hardware (the exact
  * func_on ordering / return semantics are confirmed from wmt_exp.c source, but
@@ -27,6 +28,7 @@
 #include <linux/string.h>
 #include <linux/uaccess.h>
 #include <linux/printk.h>
+#include <linux/semaphore.h>
 
 #include "osal_typedef.h"
 #include "wmt_exp.h"
@@ -108,9 +110,81 @@ static ssize_t wmt_wifi_write_nvram(const char __user *buf, size_t count)
 	return ret;
 }
 
+/*
+ * Whole chip reset, as in the stock node: WMT removes the Wi-Fi function and
+ * resets the chip, but does not turn the function on again. gen4m reports the
+ * start and the end of the reset here. Requests to the node have to wait in
+ * between, and Wi-Fi is turned on again afterwards if it was on; gen4m then
+ * restarts the firmware for the interfaces it kept.
+ *
+ * This is a semaphore because the reset starts and ends in different threads.
+ */
+static DEFINE_SEMAPHORE(wmt_wifi_sem, 1);
+static bool wmt_wifi_powered;
+
+/* Same values as in gen4m's gl_rst.h */
+enum ENUM_RESET_STATUS {
+	RESET_FAIL,
+	RESET_SUCCESS
+};
+
+int wifi_reset_start(void)
+{
+	down(&wmt_wifi_sem);
+	return 0;
+}
+EXPORT_SYMBOL(wifi_reset_start);
+
+int wifi_reset_end(enum ENUM_RESET_STATUS status)
+{
+	int ret = 0;
+
+	if (status == RESET_SUCCESS && wmt_wifi_powered) {
+		if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
+			pr_err("[wmtWifi] func_on(WIFI) failed after chip reset\n");
+			ret = -1;
+		} else {
+			pr_info("[wmtWifi] WIFI function ON after chip reset\n");
+		}
+	}
+	up(&wmt_wifi_sem);
+
+	return ret;
+}
+EXPORT_SYMBOL(wifi_reset_end);
+
+static int wmt_wifi_set_power(bool on)
+{
+	int ret = 0;
+
+	if (down_interruptible(&wmt_wifi_sem))
+		return -ERESTARTSYS;
+
+	if (on) {
+		/* register BTIF as the STP transport first (else stp_init has no
+		 * hif info); idempotent after the first call. */
+		wmt_dev_set_hif_btif();
+		if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE)
+			ret = -EIO;
+	} else if (mtk_wcn_wmt_func_off(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
+		ret = -EIO;
+	}
+
+	if (ret) {
+		pr_err("[wmtWifi] func_%s(WIFI) failed\n", on ? "on" : "off");
+	} else {
+		wmt_wifi_powered = on;
+		pr_info("[wmtWifi] WIFI function %s\n", on ? "ON" : "OFF");
+	}
+	up(&wmt_wifi_sem);
+
+	return ret;
+}
+
 static ssize_t wmt_wifi_trigger_write(struct file *filp, const char __user *buf,
 				      size_t count, loff_t *ppos)
 {
+	int ret = 0;
 	char c = 0;
 
 	if (count == 0)
@@ -126,23 +200,12 @@ static ssize_t wmt_wifi_trigger_write(struct file *filp, const char __user *buf,
 	if (get_user(c, buf))
 		return -EFAULT;
 
-	if (c == '1' || c == 1) {
-		/* register BTIF as the STP transport first (else stp_init has no
-		 * hif info); idempotent after the first call. */
-		wmt_dev_set_hif_btif();
-		if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
-			pr_err("[wmtWifi] func_on(WIFI) failed\n");
-			return -EIO;
-		}
-		pr_info("[wmtWifi] WIFI function ON\n");
-	} else if (c == '0' || c == 0) {
-		if (mtk_wcn_wmt_func_off(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
-			pr_err("[wmtWifi] func_off(WIFI) failed\n");
-			return -EIO;
-		}
-		pr_info("[wmtWifi] WIFI function OFF\n");
-	}
-	return count;
+	if (c == '1' || c == 1)
+		ret = wmt_wifi_set_power(true);
+	else if (c == '0' || c == 0)
+		ret = wmt_wifi_set_power(false);
+
+	return ret ? ret : count;
 }
 
 static const struct file_operations wmt_wifi_trigger_fops = {

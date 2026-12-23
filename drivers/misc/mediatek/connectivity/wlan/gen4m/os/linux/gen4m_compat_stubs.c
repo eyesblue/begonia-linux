@@ -10,29 +10,17 @@
  *
  * These are bring-up-time link stubs so the module loads. They are inert
  * no-ops: none touch a connectivity register, an EMI seed, or a PMIC/clk
- * rail. The real wiring (e.g. routing wifi_reset_start() into the Stage-1
- * wmt_drv reset path) is a later integration step, intentionally out of scope
- * for the Stage-2 "gen4m compiles + links" milestone.
+ * rail.
  *
  * Each is __weak: if a real provider is linked in later, it overrides these.
  */
 
 #include "gl_os.h"
 
-/* connsys -> gen4m: request a WiFi subsystem reset. The vendor connsys driver
- * calls these; the bodies live in gen4m's gl_rst.c reset state machine only
- * when CFG_WMT_RESET_API_SUPPORT pulls them in. Stub returns "reset complete"
- * so callers proceed; no actual reset is performed here. */
-int __weak wifi_reset_start(void)
-{
-	return 0;
-}
-
-int __weak wifi_reset_end(enum ENUM_RESET_STATUS status)
-{
-	(void)status;
-	return 0;
-}
+/*
+ * wifi_reset_start() and wifi_reset_end() are provided by wmt_drv
+ * (wmt_wifi_trigger.c), which turns Wi-Fi on again after a chip reset.
+ */
 
 /* connsys/cdev -> gen4m: low-latency-mode query. Default: not in LL mode. */
 uint32_t __weak get_low_latency_mode(void)
