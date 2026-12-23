@@ -2170,8 +2170,17 @@ static int32_t wlanNetRegister(struct wireless_dev *prWdev)
 				     u4Idx,
 				     (void *)gprWdev[u4Idx]->netdev);
 #if CFG_SUPPORT_PERSIST_NETDEV
-			if (gprNetdev[u4Idx]->reg_state == NETREG_REGISTERED)
+			if (gprNetdev[u4Idx]->reg_state == NETREG_REGISTERED) {
+				/*
+				 * wlanNetCreate() stopped the queues. If the
+				 * interface stayed up, wlanOpen() does not run
+				 * again to start them.
+				 */
+				if (netif_running(gprNetdev[u4Idx]))
+					netif_tx_start_all_queues(
+						gprNetdev[u4Idx]);
 				continue;
+			}
 #endif
 			if (register_netdev(gprWdev[u4Idx]->netdev)
 				< 0) {
@@ -4181,7 +4190,19 @@ static int32_t wlanOnPreNetRegister(struct GLUE_INFO *prGlueInfo,
 	rlmDomainSendInfoToFirmware(prAdapter);
 
 	/* set MAC address */
-	if (!bAtResetFlow) {
+	if (prGlueInfo->prDevHandler->reg_state == NETREG_REGISTERED) {
+		/*
+		 * wlan0 was there before, so user space may have set its
+		 * address and still uses it, for example to derive keys. Keep
+		 * it and tell the driver, which starts with the permanent one.
+		 */
+		struct BSS_INFO *prAisBssInfo =
+			aisGetAisBssInfo(prAdapter, AIS_DEFAULT_INDEX);
+
+		if (prAisBssInfo)
+			COPY_MAC_ADDR(prAisBssInfo->aucOwnMacAddr,
+				      prGlueInfo->prDevHandler->dev_addr);
+	} else if (!bAtResetFlow) {
 		uint32_t rStatus = WLAN_STATUS_FAILURE;
 		struct sockaddr MacAddr;
 		uint32_t u4SetInfoLen = 0;

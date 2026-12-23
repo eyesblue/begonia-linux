@@ -745,6 +745,10 @@ void kalUpdateMACAddress(IN struct GLUE_INFO *prGlueInfo,
 			prGlueInfo->prDevHandler->dev_addr,
 			MAC2STR(pucMacAddr));
 
+	/* User space may have set another one, see wlanOnPreNetRegister() */
+	if (prGlueInfo->prDevHandler->reg_state == NETREG_REGISTERED)
+		return;
+
 	if (UNEQUAL_MAC_ADDR(prGlueInfo->prDevHandler->dev_addr,
 			     pucMacAddr))
 		/* mainline 6.x: dev_addr is const + hw_addr-list tracked */
