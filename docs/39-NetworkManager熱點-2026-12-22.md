@@ -204,9 +204,35 @@ ZenFone 5Z 當客戶端，與家用 Wi-Fi（5745 MHz）交錯量測。每輪下�
 - 結論：**begonia 開熱點沒有重現偶發逾時**，7-r41 的 DNS 修正不需要改。0/150 只能推論失敗率大約低於 2%，不是保證為零；
   客戶端只有 ZenFone 5Z 一種，總時間約 7 分鐘，長時間穩定性仍未驗證。
 
-### 未解決：begonia 當客戶端時封包卡住
+### begonia 當客戶端時封包卡住（已修正，見下節）
 
 z01r 進一步查到，失敗發生在 **begonia 當客戶端**連 ZenFone 熱點時：回應沒有遺失，而是單一封包卡在 Wi-Fi 上 12～22 秒，
 下一次下載開始才放出；begonia 連家用 2.4 GHz 也出現過一次 15.5 秒，5 GHz 沒有。關閉 begonia 的 Wi-Fi 省電後減為 12 輪 1 次。
 z01r 懷疑是 gen4m 的 Block Ack 接收重排。已讀過程式（`nic/que_mgt.c`、`mgmt/cnm_timer.c`）：
 缺號時的逾時設定是 200 ms，只看程式沒有找到會卡十幾秒的明顯錯誤，原因未確認。
+
+### 封包卡住的原因與修正（kernel 7.4-r5，2026-12-23）
+
+**原因**：接收流量超過 6.25 MB/s（約 50 Mbit/s）時，gen4m 改用 `napi_gro_receive()` 上交封包，但從不排程 NAPI，沒有人呼叫 `napi_complete_done()`。
+不需合併的封包會先累積在 GRO_NORMAL 佇列（`net.core.gro_normal_batch`，預設 8），下載停止後湊不滿 8 個就留著，到下一次高流量才放出。
+vendor 匯入的移植版在 6.1 以上略過 `napi_gro_flush()`，註解稱核心會自動清空，但此驅動不符合該條件；而且 7.4 仍有 `napi_gro_flush()`，它也不清 GRO_NORMAL 佇列。
+先前懷疑的 Block Ack 重排與 Wi-Fi 省電都不是原因。
+
+**修正**：kernel 補丁 0264（`a78d21139ef`）。啟用 NAPI，每批封包後 `napi_schedule()`，poll 呼叫 `napi_complete_done()`；rx_thread 每 64 個封包一批，保留合併。
+做法比照上游 iwlwifi（`pcie/rx.c`），它有過相同症狀。
+
+**重現**：家用 Wi-Fi 當時只有 26～30 Mbit/s，到不了門檻，因此用 `echo "GROEnableTput 1500000" > /proc/net/wlan/cfg` 暫時調低（重開機還原）。
+每輪 iperf3 灌 3 秒、停 4 秒，全程每 0.1 秒 ping。
+
+| 核心與條件 | 停止下載次數 | 卡住超過 1 秒 |
+| --- | --- | --- |
+| r4，batch 8（預設） | 4 | 4（各約 4.2 秒，到下一次下載為止） |
+| r4，batch 1 | 4 | 0 |
+| r5，batch 8，門檻調低 | 10 | 0 |
+| r5，全部預設值 | 6 | 0 |
+| r5，begonia 開熱點、ZenFone 上傳，門檻調低 | 5 | 0 |
+
+- 速度：r5 走與不走 GRO 都是 210～260 Mbit/s，處理器用量 12～16%，沒有可見差異。重開機前的 r4 只有 26～30 Mbit/s，原因未查，**不能算成本修正的效果**。
+- 熱點：上傳 56、下載 67 Mbit/s，193 次 ping 無遺失；熱點與一般連線來回切換 3 次、重開機 2 次，無核心錯誤。
+- 未測：begonia 連 ZenFone 熱點的原始情境（ZenFone 沒有有線上游）；長時間穩定性。
+- 同類檢查：掃描 connectivity 目錄中只對舊核心保留、新核心沒有替代的 26 處程式，查看會影響執行行為的幾處，未發現其他會卡封包的地方。z01r 確認 ZenFone 的上游網路驅動沒有此問題。
